@@ -333,7 +333,7 @@ dd { margin: 0; font-size: 25px; }
 }
 /* A phone on its side: the name on the left, the menu on the right. */
 @media (max-height: 460px) {
-  .layer.title { background: linear-gradient(90deg, #05040ae0 0, #05040a8c 40%, #05040ac9 58%, #05040ad9 100%); grid-template-columns: auto auto; justify-content: start; align-items: center; column-gap: 5vw; padding: 2vh max(3vw, env(safe-area-inset-left)); }
+  .layer.title { background: linear-gradient(90deg, #05040ad9 0, #05040a73 38%, #05040a9e 60%, #05040a80 100%); grid-template-columns: auto auto; justify-content: start; align-items: center; column-gap: 5vw; padding: 2vh max(3vw, env(safe-area-inset-left)); }
   .layer.title .sign { width: 32vw; }
   .layer.title .menu button { font-size: 17px; padding: 4px 11px 5px; }
 }
