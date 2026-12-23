@@ -793,13 +793,21 @@ export class Ui {
     const story = done
       ? this.btn(s.home > 0 ? 'Drive home again' : 'Drive home', () => this.goHome(), { first: s.home === 0, hint: 'the last road' })
       : this.btn('Fall asleep', () => this.fallAsleep(), { first: true, hint: !s.opened ? 'the first night' : at.stop > 0 ? `night ${at.night}, dream ${at.stop + 1} of ${LENGTH}` : `night ${at.night}, ${night.title.toLowerCase()}` });
+    let doors: HTMLElement | null = null;
+    if (open > 0) {
+      const whole = doorFilm(this.soFar(), (id) => this.opened(id));
+      doors = this.btn('Behind the doors', () => this.watch(whole, 'title', 'title'), { hint: `${open} of ${CHAPTERS.length} open. From the start` });
+      // Four seconds of black, or the time it takes to press a key.
+      const soon = (): void => this.game.preload(whole);
+      for (const e of ['focus', 'pointerenter']) doors.addEventListener(e, soon);
+    }
     const progress = awake(s.nights, s.checkpoint?.night === s.nights + 1 ? s.checkpoint.stop : 0);
     return [
       h('div', { class: 'brand' }, roadSign(['FEVER', 'ROAD'], { label: 'Fever Road' }), h('p', { class: 'goal' }, goal), s.opened ? wakeBar(progress, progress) : null),
       h('nav', { class: 'menu' },
         story,
         this.btn('Five nights', () => this.open('nights', true), { first: s.home > 0 }),
-        open > 0 ? this.btn('Behind the doors', () => this.watch(doorFilm(this.soFar(), (id) => this.opened(id)), 'title', 'title'), { hint: `${open} of ${CHAPTERS.length} open. From the start` }) : null,
+        doors,
         this.btn('Just dream', () => this.open('endless', true), { hint: 'no story, no end' }),
         this.btn('Doors and dreams', () => this.open('codex', true), { hint: `${s.memories.length} of ${WINDOWS.length} open, ${seen} of ${DREAMS.length} seen` }),
         this.btn('Settings and controls', () => this.open('settings', true))),

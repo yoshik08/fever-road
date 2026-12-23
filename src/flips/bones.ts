@@ -41,7 +41,7 @@ export default defineFlip({
   id: 'bones',
   name: 'Please Do Not Feed the Exhibits',
   tagline: 'the museum closes at five. it is ten to two',
-  twist: 'She has been extinct for a long time and she is starving. Dawdle and she gains on you. Boost to stay ahead of the teeth.',
+  twist: 'She has been extinct for a long time and she is starving. She comes in rushes: hold the boost to stay ahead, hammer it to get away.',
   order: 6.5,
   car: 'cart',
   palette: { sunDir: [0.35, 0.7, -0.5], sun: 0xc8dcff, sunPower: 1.25, ambient: 0.85, fog: 0x141c2a, fogTint: 0.45, fogFar: 210, hazard: 0xffa21f, edge: 0xe8c88a, accent: 0xffd08a, road: 0x3a3f4a },
@@ -62,23 +62,30 @@ export default defineFlip({
   spawn: { weights: { single: 2.2, pair: 2.4, gate: 2.2, slalom: 2, hurdle: 2, motes: 2.6, pads: 1.8, ramp: 1.4, wall: 1.4 } },
   captions: ['Running is not permitted in the galleries.', 'She was the largest thing in the county, twice.', 'The label says EXTINCT. Somebody has added a question mark.', 'The gift shop is also this way.'],
   start(g) {
-    g.flip.mem['gap'] = 1;
+    // She is already there when he looks round.
+    g.flip.mem['gap'] = 0.16;
   },
   tick(g, dt) {
     // 1 is a safe lead, 0 is teeth.
     const m = g.flip.mem;
     const c = g.car;
-    if (g.flip.t < 5) return;
+    const t = g.flip.t;
     const pace = c.speed / g.flip.nominal;
-    m['gap'] = Math.min(1, Math.max(0, (m['gap'] ?? 1) + (c.boosting ? 0.34 : (pace - 1.12) * 0.32) * dt));
-    const step = Math.floor(g.flip.t * 2.3);
+    // She comes in rushes. Between them holding the boost is enough; in a rush only quick hands get him away.
+    const rush = Math.max(0, Math.sin((t - 6) * 0.78)) ** 2;
+    m['rush'] = t < 5 ? 0 : rush;
+    // She changes sides while she is out of sight.
+    if ((m['gap'] ?? 1) > 0.7) m['side'] = Math.floor(t / 8.06) % 2 ? 1 : -1;
+    const gain = t < 5 ? 0.1 + Math.max(0, pace - 1) * 0.3 : Math.max(-0.27, (pace - 1.42 - 2 * rush) * 0.36);
+    m['gap'] = Math.min(1, Math.max(t < 5 ? 0.12 : 0, (m['gap'] ?? 1) + gain * dt));
+    const step = Math.floor(t * 2.3);
     if (step !== m['step']) {
       m['step'] = step;
       if ((m['gap'] ?? 1) < 0.62) g.events.push({ type: 'cue', name: 'thud', x: c.x, s: c.s - 8, y: 0 });
     }
     if ((m['gap'] ?? 1) <= 0 && c.invuln <= 0 && g.delirium <= 0) {
-      m['gap'] = 0.75;
-      m['bite'] = g.flip.t;
+      m['gap'] = 1;
+      m['bite'] = t;
       c.invuln = 2.4;
       c.speed *= 0.75;
       g.events.push({ type: 'cue', name: 'bite' });
@@ -94,20 +101,24 @@ export default defineFlip({
     w.mem.x = damp(w.mem.x, 1 - gap, 3, dt);
     const t = w.view.flipTime;
     const run = t * 7.2;
-    // Behind the camera most of the time; near the end her head comes down over the roof of the car.
-    const s = w.view.s - 9 - gap * 26;
-    const x = w.view.x * 0.7 + Math.sin(t * 0.9) * 1.2;
+    // Out of sight most of the time. When she catches up she comes past the camera on one side, and leans in.
+    const near = 1 - gap;
+    const reach = near < 0.45 ? 0 : (near - 0.45) / 0.55;
+    const snap = since < 0.35 ? 1 - since / 0.35 : 0;
+    const side = g.flip.mem['side'] ?? -1;
     const bob = Math.abs(Math.sin(run)) * 0.5;
     const k = 1.5;
-    w.pin(body, x, bob - 0.4, s, k, 0, 0.06, Math.sin(run) * 0.04);
+    const hs = w.view.s - 20 + near * near * 27 + Math.sin(t * 1.7) * 0.8;
+    const x = w.view.x * (0.35 + 0.35 * reach) + side * (8.6 - 3.6 * reach - 2.4 * snap) + Math.sin(t * 0.9) * 0.5;
+    const s = hs - 8.2;
+    w.pin(body, x + side * 0.8, bob - 0.4, s, k, 0, 0.06, Math.sin(run) * 0.04);
     w.pin(l, x, -0.3, s, k, 0, Math.sin(run) * 0.5, 0);
     w.pin(r, x, -0.3, s, k, 0, -Math.sin(run) * 0.5, 0);
-    const snap = since < 0.35 ? 1 - since / 0.35 : 0;
-    const lean = (1 - gap) * (1 - gap);
-    const hs = s + 8.2 + lean * 5.5 + snap * 4;
-    const hy = 8.6 + bob - lean * 1.5 - snap * 1.4;
-    w.pin(skull, x, hy, hs, k * 1.25, Math.sin(t * 1.3) * 0.12, -0.12 - lean * 0.25, 0);
-    w.pin(jaw, x, hy, hs, k * 1.25, Math.sin(t * 1.3) * 0.12, -0.12 - lean * 0.25 + (0.15 + 0.5 * lean + 0.1 * Math.sin(t * 5)) * (1 - snap), 0);
+    const lean = reach;
+    const hy = 7.2 + bob - lean * 2.2 - snap * 1.4;
+    const yaw = side * (0.12 + 0.55 * lean) + Math.sin(t * 1.3) * 0.08;
+    w.pin(skull, x, hy, hs, k * 1.25, yaw, -0.12 - lean * 0.12, 0);
+    w.pin(jaw, x, hy, hs, k * 1.25, yaw, -0.12 - lean * 0.12 + (0.15 + 0.45 * lean + 0.1 * Math.sin(t * 5)) * (1 - snap), 0);
   },
   build(w) {
     const bone = 'o.alb*=.7+.5*fbm(o.l*2.2);o.alb=mix(o.alb,vec3(.25,.17,.09),smoothstep(.55,.8,fbm(o.l*4.+3.))*.5);o.fog=.4;';

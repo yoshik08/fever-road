@@ -3,7 +3,7 @@ import { CHAPTERS, type Chapter } from '../doors';
 import type { Flip } from '../flips/types';
 import type { World } from '../render/world';
 import { drive, expression, knock, sit, stand, walk, type Actor } from './cast';
-import { chairAt, CHAIRS, DARK, DARK_PROPS, LAKE, LAKE_PROPS, ROAD_PROPS, troupes, VAN_ROAD, type Troupe } from './doorsets';
+import { chairAt, CHAIRS, CROWD, DARK, DARK_PROPS, LAKE, LAKE_PROPS, ROAD_PROPS, troupes, VAN_ROAD, type Troupe } from './doorsets';
 import { ease, easeIn, easeOut, keys, soft, span, wob, type Film, type Frame, type Line, type Shot } from './film';
 import { HOUSE, STOP, street } from './opening';
 
@@ -222,7 +222,7 @@ const SCENES: Record<string, { set: Flip; cues?: (t: number, end: number) => Cue
     push(s, [[1.9, 1.5, 7.8], [-5.6, 1.4, -2.6], 38], [[1.5, 1.55, 6.6], [-4.4, 1.35, -2.8], 34]);
   } },
   knit: { set: LAKE, cues: () => [[0.4, 'amb:drone:0.5'], [3.4, 'cardoor'], [6.8, 'sting:0']], play: (s) => {
-    show(s, 'facade', 'chairs');
+    show(s, 'facade', ...CROWD);
     s.w.place('facade', 0, 0, 24, 0);
     // One after the other the windows go out
     s.c.u.a.value = 0.15 + 0.8 * span(s.t, 3.6, s.end);
@@ -436,7 +436,7 @@ const SCENES: Record<string, { set: Flip; cues?: (t: number, end: number) => Cue
   } },
 
   jelly: { set: LAKE, cues: () => [[0.4, 'amb:drone:0.5'], [5.0, 'sting:0']], play: (s) => {
-    show(s, 'chairs', 'empty', 'torch');
+    show(s, ...CROWD, 'empty', 'torch');
     const [ex, ez] = chairAt(CHAIRS.free[0], CHAIRS.free[1]);
     s.w.place('empty', ex, 0, ez);
     const k = span(s.p, 0.5, s.end + 2);
@@ -452,7 +452,7 @@ const SCENES: Record<string, { set: Flip; cues?: (t: number, end: number) => Cue
     push(s, [[-4.6, 1.75, 23.6], [-1.6, 1.15, 8], 36], [[-3.6, 2.3, 21.2], [0, 0.95, 4], 40]);
   } },
   kites: { set: LAKE, cues: () => [[0.4, 'amb:drone:0.5'], [2.0, 'breath'], [4.6, 'breath'], [6.8, 'shh']], play: (s) => {
-    show(s, 'chairs');
+    show(s, ...CROWD);
     const k = span(s.p, 0, s.end + 1);
     const r = fresh(s.c.robin);
     walk(r, k * 6, 0.05, 0.3);
@@ -465,7 +465,7 @@ const SCENES: Record<string, { set: Flip; cues?: (t: number, end: number) => Cue
     push(s, [[-5.9, 1.42, 6.0], [-3.6, 1.05, -6], 34], [[-0.6, 1.42, 5.6], [0.4, 1.05, -6], 34], 0.6, s.end + 0.6);
   } },
   eyelids: { set: LAKE, cues: (_t, end) => [[0.4, 'amb:drone:0.4'], [3.0, 'breath'], [end - 3.2, 'theme:5'], ...KNOCKS(end - 2.5, 'wood')], play: (s) => {
-    show(s, 'chairs', 'empty', 'torch');
+    show(s, ...CROWD, 'empty', 'torch');
     const [ex, ez] = chairAt(CHAIRS.free[0], CHAIRS.free[1]);
     s.w.place('empty', ex, 0, ez);
     const near = soft(s.t, 2.0, s.end - 2.0);

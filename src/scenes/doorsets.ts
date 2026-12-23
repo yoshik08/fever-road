@@ -23,7 +23,9 @@ export const troupes = new WeakMap<World, Troupe>();
 
 /** Everything that is only there when a scene asks for it. */
 export const DARK_PROPS = ['table', 'chairN', 'chairS', 'chairW', 'pendant', 'cone', 'envelope', 'watch', 'desk', 'drawer', 'ledger1', 'ledger2', 'phones', 'phone', 'plates', 'photo', 'fort', 'clock', 'second', 'recorder', 'xray', 'box', 'slab', 'pane'] as const;
-export const LAKE_PROPS = ['chairs', 'empty', 'facade', 'torch'] as const;
+/** The people on the lawn, a few at a time: all of them at once would hold up the picture for a quarter of a second. */
+export const CROWD = Array.from({ length: 10 }, (_, i) => `chairs${i}`);
+export const LAKE_PROPS: readonly string[] = [...CROWD, 'empty', 'facade', 'torch'];
 export const ROAD_PROPS = ['van', 'vanwheels', 'vanglow', 'bulkhead', 'crossing', 'train', 'posters', 'lamppost', 'car', 'wheels', 'beams', 'cockpit', 'wheel', 'glass', 'wipers', 'phone', 'house', 'door', 'window', 'glow', 'path', 'gate', 'keys', 'puddle'] as const;
 
 const LIB = 'uniform float uLie;uniform float uPa;uniform float uPb;';
@@ -283,10 +285,12 @@ export const LAKE = defineFlip({
     const uniforms = { uLie: u.lie, uPa: u.a, uPb: u.b };
     w.prop('lawn', { geo: (k) => k.add(new THREE.PlaneGeometry(120, 60, 40, 20).rotateX(-Math.PI / 2), { p: [0, 0, 28.8], c: 0x2a3a24, m: M.matte }), frag: 'vec2 p=o.w.xz;float g=vn(p*vec2(16.,13.))*.5+vn(p*vec2(43.,37.))*.5;o.alb*=(.4+.9*g)*(.8+.3*step(.5,fract(p.x*.28)));o.n=normalize(o.n+(vec3(vn(p*21.),0.,vn(p*21.+5.))-.5)*.7);o.rough=.8;' });
     w.prop('water', { geo: (k) => k.add(new THREE.PlaneGeometry(320, 220, 1, 1).rotateX(-Math.PI / 2), { p: [0, -0.14, -111], c: 0x04070c, m: M.gloss }), frag: 'vec2 p=o.w.xz;float d=length(o.w-uCam);float k=1./(1.+d*.05);o.n=normalize(vec3((fbm(p*vec2(.5,1.6)+uTime*vec2(.10,.24))-.5)*.34*k,1.,(fbm(p*vec2(.4,2.2)-uTime*vec2(.08,.2))-.5)*.5*k));o.rough=.06;vec3 R=reflect(-o.v,o.n);vec3 m=normalize(vec3(.12,.24,-1.));o.emi=vec3(.85,.92,1.)*pow(max(dot(R,m),0.),420.)*2.2+vec3(.30,.40,.62)*pow(max(dot(R,m),0.),26.)*.20;' });
-    w.prop('chairs', {
+    CROWD.forEach((name, part) => w.prop(name, {
       lib: LIB, uniforms,
       geo: (k) => {
-        for (let r = 0; r < CHAIRS.rows; r++) for (let c = 0; c < CHAIRS.cols; c++) {
+        for (let n = part * 4; n < part * 4 + 4; n++) {
+          const c = n % CHAIRS.cols;
+          const r = Math.floor(n / CHAIRS.cols);
           if (c === CHAIRS.free[0] && r === CHAIRS.free[1]) continue;
           const [x, z] = chairAt(c, r);
           const i = r * CHAIRS.cols + c;
@@ -309,7 +313,7 @@ export const LAKE = defineFlip({
         }
       },
       vert: 'if(p.y>.55){float id=floor(p.x/1.9+8.)+floor(p.z/2.3+4.)*3.7;float br=sin(uTime*1.25+id*1.9)*(1.-uLie);p.y+=br*.007*smoothstep(.6,1.,p.y);p.z+=br*.004;}',
-    });
+    }));
     w.prop('empty', {
       lib: LIB, uniforms,
       geo: (k) => { deckchair(k); k.rbox(0.44, 0.09, 0.4, 0.04, { p: [0, 0.505, 0], c: 0x7a3a34, m: M.matte }, 4); k.rbox(0.05, 0.002, 0.18, 0.001, { p: [0.29, 0.679, 0.02], m: [0, 0.9, 0, 0.02], c: 0xb8b4a8 }); },
