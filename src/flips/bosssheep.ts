@@ -31,7 +31,7 @@ export default defineFlip({
   id: 'bosssheep',
   name: 'Sheep, Uncounted',
   tagline: 'you lost track somewhere around your childhood',
-  twist: 'Bump sheep. Each one counts, and every five of them shrinks the big one. Hurdles still have to be jumped.',
+  twist: 'Bump sheep. Each one counts, and every five of them shrinks the big one. They do not mind.',
   kind: 'boss',
   order: 103,
   duration: [44, 50],

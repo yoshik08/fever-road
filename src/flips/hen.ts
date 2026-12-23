@@ -5,7 +5,7 @@ export default defineFlip({
   id: 'hen',
   name: 'Egg Situation',
   tagline: 'they were not counted beforehand',
-  twist: 'Hens the size of churches lay eggs downhill at you. Boost through a cracked one: the yolk is slippery but fast.',
+  twist: 'Hens the size of churches lay eggs downhill at you. Go round them. The cracked ones are not any softer.',
   order: 34,
   car: 'egg',
   palette: { sunDir: [0.4, 0.55, -0.75], sun: 0xfff2c8, sunPower: 1.6, ambient: 0.9, fog: 0x9adfe0, fogTint: 0.3, fogFar: 400, hazard: 0xe8242c, edge: 0xffffff, accent: 0xffa51f, road: 0xb8803a },

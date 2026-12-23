@@ -79,7 +79,7 @@ export const nextUnlock = (s: Progress): Unlock | undefined => UNLOCKS.find((u) 
 export const unlockedSince = (s: Progress, before: number): Unlock[] => UNLOCKS.filter((u) => u.at > before && u.at <= s.shards && news(s, u));
 
 export function describe(u: Unlock): string {
-  if (u.kind === 'depth') return `Dream depth ${u.depth}: three new flips`;
+  if (u.kind === 'depth') return `Dream depth ${u.depth}: three new dreams`;
   if (u.kind === 'car') return `Car: ${CARS[u.id].name}`;
   return `Colour mood: ${(MOODS[u.id] as Mood).name}`;
 }

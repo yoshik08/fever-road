@@ -71,7 +71,7 @@ export const CARS = {
     },
   },
   cart: {
-    name: 'Shopping Cart', line: 'One wheel has opinions.', voice: 'cart',
+    name: 'Shopping Trolley', line: 'One wheel has opinions.', voice: 'cart',
     geo: (k) => {
       const wire: Mat = [1, 0.12, 0, 0];
       const c = 0xdfe6ee;
@@ -460,7 +460,7 @@ export const CARS = {
     vert: 'if(p.y>1.7){float q=length(p.xz);p.y+=sin(uTime*13.+atan(p.z,p.x)*4.)*.03*q+uParts.z*q*.14;}',
   },
   mower: {
-    name: 'Riding Mower', line: 'The neighbours have started a petition.', voice: 'motor',
+    name: 'Ride-On Mower', line: 'The neighbours have started a petition.', voice: 'motor',
     geo: (k) => {
       const red = 0xe3261c;
       k.loft([{ z: -1.9, w: 0.42, y0: 0.55, y1: 1.0, n: 4 }, { z: -1.6, w: 0.5, y0: 0.5, y1: 1.12, n: 4 }, { z: -0.6, w: 0.52, y0: 0.5, y1: 1.2, n: 4 }, { z: -0.35, w: 0.46, y0: 0.5, y1: 1.15, n: 4 }], { c: red, m: M.paint }, 24, 4);
@@ -570,7 +570,7 @@ export const CARS = {
     },
   },
   suitcase: {
-    name: 'Unclaimed Luggage', line: 'Contents: unknown. Ticking: yes.', voice: 'cart',
+    name: 'Unclaimed Suitcase', line: 'Contents: unknown. Ticking: yes.', voice: 'cart',
     geo: (k) => {
       k.rbox(1.7, 1.15, 2.6, 0.2, { p: [0, 0.98, 0], c: 0xa35a2a, m: LEATHER }, 4);
       for (const z of [-0.75, 0.75]) k.rbox(1.76, 1.2, 0.2, 0.08, { p: [0, 0.98, z], c: 0x5b2c14, m: LEATHER });

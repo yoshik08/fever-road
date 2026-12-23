@@ -28,7 +28,7 @@ export default defineFlip({
   },
   music: { bpm: 122, root: 45, scale: 'whole', pad: 'glass', bass: 'acid', lead: 'square', arp: 'glass', drums: 'four', density: 0.6, reverb: 0.35, chords: [0, 2, 4, 1] },
   spawn: { weights: { single: 3, pair: 3, slalom: 2.6, gate: 2, movers: 2, hurdle: 1.6, motes: 2, ramp: 1.4, wall: 1.2 } },
-  captions: ['It stops when you look at it. It has always just stopped.', 'The lines are straight. You are the one who is bent.', 'Do not trust anything that is not red.', 'Somebody chose this carpet.'],
+  captions: ['It stops when you look at it. It has always just stopped.', 'The lines are straight. You are the one who is wavy.', 'Do not trust anything that is not red.', 'Somebody chose this carpet.'],
   build(w) {
     w.terrain({
       width: 340, columns: 90, sink: -0.6,

@@ -38,7 +38,7 @@ export const NIGHTS: readonly Night[] = [
     n: 2, part: 'ears', title: 'The Ears', line: 'Somebody is talking. You only get the music of it.',
     stops: [{ id: 'piano' }, { id: 'train' }, { id: 'fair' }, { id: 'choir' }, { id: 'theatre' }, { id: 'channel' }],
     boss: 'bossalarm', taunt: 'That noise is not for you. Stay where it is quiet.',
-    gift: { name: 'Listening', text: 'You can hear her now. Lights come to you by themselves, and she calls you to the window.' },
+    gift: { name: 'Listening', text: 'You can hear her now. Lights come to you by themselves, and she calls you to the door.' },
   },
   {
     n: 3, part: 'voice', title: 'The Voice', line: 'You know the word. It will not come out.',
