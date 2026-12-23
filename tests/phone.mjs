@@ -46,7 +46,7 @@ await session(async (page, { browser }) => {
   const road = (p) => p.evaluate(() => { const d = window.__FEVER_DEBUG__; d.immortal(true); d.night(2, 1); d.sim.powers.slip = true; window.__slips = 0; const old = d.game.onEvent; d.game.onEvent = (e) => { if (e.type === 'slip') window.__slips++; old(e); }; setInterval(() => { for (const e of d.sim.entities) e.passed = true; d.sim.entities.length = 0; }, 30); });
 
   // ---- Android, from the first tap
-  let p = await phone(ANDROID);
+  let p = await phone(ANDROID, () => { window.__lit = 0; const old = navigator.wakeLock?.request.bind(navigator.wakeLock); if (old) navigator.wakeLock.request = (t) => { window.__lit++; return old(t); }; });
   await p.pose(6);
   await p.tap('.notice-card .choice button:last-child');
   await sleep(350);
@@ -82,6 +82,7 @@ await session(async (page, { browser }) => {
   say(fine > 0.05 && fine < 0.35, `six degrees are a gentle bend (${fine.toFixed(2)})`);
   await p.leanTo(12, 6);
 
+  say((await p.evaluate(() => window.__lit)) > 0, 'the screen is kept awake while he drives');
   // ---- the thumbs
   await p.finger('touchStart', [[120, 250]]);
   await sleep(180);

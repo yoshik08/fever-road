@@ -65,6 +65,27 @@ game.onFalseWake = (on) => {
   sound.curtain(on);
 };
 shelf.onLand = () => sound.film('thud');
+/** Whoever steers by leaning hardly touches the screen, and a phone takes that for sleep. */
+let lamp: WakeLockSentinel | null = null;
+const keepLit = async (): Promise<void> => {
+  const on = !document.hidden && ((game.phase === 'drive' && !game.attract) || game.phase === 'film');
+  try {
+    if (on && (!lamp || lamp.released)) lamp = (await navigator.wakeLock?.request('screen')) ?? null;
+    else if (!on && lamp) {
+      const old = lamp;
+      lamp = null;
+      await old.release();
+    }
+  } catch {
+    // An empty battery or somebody else's page may forbid it.
+  }
+};
+const phased = game.onPhase;
+game.onPhase = (p) => {
+  phased(p);
+  void keepLit();
+};
+document.addEventListener('visibilitychange', () => void keepLit());
 game.onDrawn = () => {
   ui.afterFrame();
   overlay?.update(performance.now());
