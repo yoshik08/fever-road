@@ -170,6 +170,13 @@ const parts = {
       await page.keyboard.press('KeyP');
       await sleep(150);
       await snap('pause');
+      await run((d) => window[d].start('SKIP:3', 9, 'lesson'), d);
+      await sleep(300);
+      await page.keyboard.press('Space');
+      await sleep(250);
+      expect(!(await run((d) => window[d].sim.lesson.over, d)), 'Space jumps in the lesson, it does not skip it');
+      await page.keyboard.press('Enter');
+      expect(await run((d) => window[d].until(() => window[d].sim.flip.plan.index === 1, 15000), d), 'Enter does skip it, straight into a real dream');
       all.push(...names);
     }, { width: 1440, height: 810, limit: 45 });
     await sheet('story-controls', 2, all, 900);

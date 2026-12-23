@@ -10,7 +10,7 @@ const BRAKE = 66;
 /** The real things, one every four seconds or so, in step with what Wren says about them. */
 const THINGS: [CarId, number, number, number][] = (
   ['tub', 'paper', 'cart', 'gramophone', 'piano', 'teapot', 'duck', 'suitcase', 'telly', 'board', 'egg', 'sofa', 'slipper', 'bed'] as const
-).map((id, i) => [id, 300 + i * 272, (i % 2 ? 1 : -1) * (17.5 + (i % 3) * 1.2), 4.2]);
+).map((id, i) => [id, 300 + i * 312, (i % 2 ? 1 : -1) * (17.5 + (i % 3) * 1.2), 4.2]);
 
 /** The last road. Same bed, same hills, first light. Nothing to dodge, somewhere to be. */
 export default defineFlip({

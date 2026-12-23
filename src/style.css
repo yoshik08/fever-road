@@ -82,7 +82,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .teach { position: absolute; left: 50%; top: 13%; width: min(620px, 88vw); margin-left: calc(min(620px, 88vw) / -2); padding: 14px 20px 12px; text-align: center; background: #05040ae0; visibility: hidden; }
 .teach.on { visibility: visible; }
 .teach b { display: block; font-size: clamp(22px, 2.3vw, 34px); font-weight: 600; line-height: 1.2; }
-.teach b, .teach p, .caption.memory, .tell p, .night .bedside { text-wrap: balance; }
+.teach b, .teach p, .caption.memory { text-wrap: balance; }
+.tell p, .night .bedside { text-wrap: pretty; }
 .teach p { margin: 5px 0 10px; font-size: clamp(16px, 1.3vw, 20px); line-height: 1.35; opacity: .86; }
 .teach small { display: block; margin-top: 7px; font-size: 14px; opacity: .6; }
 .teach.done b { color: #9dffb0; }

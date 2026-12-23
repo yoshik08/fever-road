@@ -3,6 +3,9 @@
 An endless drive through a dream that never stops mutating. Every 20 to 40 seconds reality flips: the world,
 the physics, the music and your car become something else. You steer, you boost, you jump. That is all.
 
+Somewhere in every dream there is one lit window. Reach it and somebody tells you something true. Light 24 of the 37 and
+you can find the road home. It takes about half an hour of driving, spread over as many nights as you like.
+
 Everything is made at runtime: geometry, textures, skies, lettering, music. There are no asset files.
 
 ## Play
@@ -15,18 +18,29 @@ npm run preview      # then open the address it prints
 
 `npm run dev` starts a development server instead. Neither opens a browser by itself.
 
-| | Keyboard | Gamepad | Touch |
+The first "Fall asleep" is a lesson: eight small things, one at a time, in your own keys. Enter skips it, Settings brings it back.
+
+| | Keyboard and mouse | Gamepad | Touch |
 | --- | --- | --- | --- |
 | Steer | Arrows or A D | Left stick, d-pad | Hold the left or right side |
-| Boost | Shift, Down, S or X | Right trigger, RB or X | Hold both sides |
-| Jump | Space, Up or W | A or B | Swipe up |
-| New dream, at any time | R | Y or View | |
+| Boost | Shift, right click or Down | Right trigger | Hold both sides |
+| Jump | Space, Up or left click | A | Swipe up |
+| New dream, at any time | R | Y | |
 | Pause | Esc or P | Menu | |
+
+**All of it can be changed** under Settings, Controls: three keys or mouse buttons and one gamepad button for each action,
+all of them working at the same time. A key that is already in use moves over and the screen says so. Settings also has
+three kinds of steering, soft, normal and sharp.
 
 Also: T drives the same dream again after waking, F9 takes a photograph, F3 shows the debug overlay.
 
 ## How it works on you
 
+- **Lit windows** are the point. One per dream, under a tall golden light. It is saved the moment you reach it. The house
+  on the title screen has one window for each. Miss it and it comes round once more in the same dream.
+- **Ramps** carry the car through their rings by themselves. Steering in the air still works.
+- **Momentum**: clean driving slowly makes the car faster, near misses more so, a crash costs most of it. Speed from a boost
+  or a hill fades slowly. Fast corners push the car outwards.
 - **Three eyes** are your lucidity. A crash closes one, surviving a flip opens one. Close all three and you wake up.
 - **Fever** runs from 37 to 42 degrees and multiplies your score. Near misses, air time and lights raise it.
   At 42 you are delirious: for eight seconds you go straight through everything.
@@ -70,12 +84,16 @@ All headless, on the production build, through a Chromium that lives inside `nod
 
 ```
 PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium --no-shell
-npm run check                # 60 s drive, timing, feel, input, saves, seeds, audio
+npm run check                # everything below that can pass or fail, about four minutes
 npm run leak                 # 20 flips and back, memory within 2
 npm run shots                # one picture per flip, contact sheet, transition bursts
 node tests/jank.mjs [ids]    # slow frames in transitions, with their cause
 node tests/calm.mjs          # flash meter for calm mode
 node tests/fair.mjs          # crash rates per flip, simulated
+node tests/ride.mjs          # every ramp in every dream, steering and momentum, in numbers
+node tests/story.mjs [part]  # lesson, controls, windows and the way home, played through
+node tests/moments.mjs       # frame times around the one-off moments
+node tests/pace.mjs          # how long the story takes
 node tests/quality.mjs       # presets side by side
 node tests/ui.mjs            # every screen
 node tests/extras.mjs        # secrets, ghosts, photographs

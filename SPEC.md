@@ -18,6 +18,26 @@ Original concept, all assets procedural. No downloads, no fonts, no samples, no 
 - **Shards**: rare pickups and challenge rewards. They unlock flips (depth), cars and colour moods by
   themselves at thresholds. There is no shop and no menu to visit.
 
+## What it is about
+
+You drove all night, ill, to the sister you had not spoken to for a year, and collapsed on her doorstep. For five nights you
+have been driving in her spare bed. Wren sits beside it and tells you everything she remembers, and the fever turns each story
+into a dream. Every regular dream hides one **lit window**: the plain version of its story. All text is in `src/story.ts`.
+
+- 37 windows, one per regular dream, offered twice per visit on a cleared stretch of road (`Sim.lightWindow`).
+- A window is saved at once, gives two shards, opens an eye, and may trigger the next line at the bedside (`BEDSIDE`).
+- The more are lit, the more often Wren gets through as herself between the jokes (`LEAKS`).
+- With 24 lit, "Drive home" appears: `src/flips/morning.ts`, the real road, the real objects, and an ending.
+- "Fall asleep" picks, out of 14 dream codes, the one that soonest leads past dark windows (`freshCode`). Dream depth grows with
+  lit windows too, so the ending never waits for shards.
+
+**Lesson** (`src/sim/lesson.ts`): steer, jump, boost, near miss, ramp, eyes, fever, window. Each step repeats until it
+works, nothing hurts, and the text names the player's own keys.
+
+**Driving.** Steering has two stages (wheel, then car), so a 100 ms tap moves 1.2 m and holding on crosses 8 m in half a second.
+Ramps and trampolines are guided flights (`Ride`): the arc is fixed by the gravity of the dream, rings sit exactly on it, and
+hands off the wheel the car settles onto their line.
+
 ## Architecture
 
 | Layer | Where | Rule |
