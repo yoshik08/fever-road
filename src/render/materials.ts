@@ -274,6 +274,7 @@ void main(){
 }`,
     `${fragmentHead(o)}
 uniform vec4 uHoles[6];uniform vec4 uGround; // x of car shadow, softness, strength, scale
+uniform float uGlow; // boost, with a little time to come and go
 varying vec3 vT;varying float vTop;
 ${lib}
 void roadF(inout Surf o){${surface}}
@@ -306,6 +307,11 @@ void main(){
     // The car lights the road around it.
     float ah=p.y-uCar.z-2.;float cone=exp(-pw2(dx/(1.3+max(ah,0.)*.16)))*smoothstep(0.,3.,ah)*exp(-max(ah,0.)*.045);
     o.emi+=(o.alb*.55+.012)*(uAcc*.4+vec3(.75,.72,.62))*cone*.85;
+#if QL>0
+    // Behind the car the road takes the colour of the flame.
+    if(uGlow>.004){float bh=-ah-4.;float w2=1.2+max(bh,0.)*.5;
+      o.emi+=(o.alb*.55+.02)*uAcc*exp(-dx*dx/w2)*smoothstep(-1.6,.4,bh)*exp(-max(bh,0.)*.26-max(uCar.w,0.)*.7)*uGlow*1.5;}
+#endif
     c=light(o,N,o.v);
   }else{
     if(!gl_FrontFacing)N=-N;

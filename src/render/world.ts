@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, mod } from '../core/math';
+import { clamp, damp, mod } from '../core/math';
 import { Rng } from '../core/rng';
 import type { Flip, Hex, Vec3 } from '../flips/types';
 import type { FlipPlan } from '../sim/director';
@@ -339,6 +339,8 @@ export class World {
     });
   }
   private flow = v3();
+  /** Boost as the road sees it: a flame, not a switch. */
+  private glow: THREE.IUniform<number> = { value: 0 };
   ghost: THREE.Mesh | null = null;
 
   /** Overrides how one kind of thing on the road looks. */
@@ -497,7 +499,7 @@ export class World {
     geo.setAttribute('aRow', new THREE.Float32BufferAttribute(aRow, 1));
     geo.setIndex(aRow.length > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
     fakePosition(geo, aRow.length);
-    this.addMesh(geo, roadMaterial(this.mat, road.surface, road.lib ?? '', { uStep: { value: new THREE.Vector2(step, 0) }, ...this.roadUniforms }), 2);
+    this.addMesh(geo, roadMaterial(this.mat, road.surface, road.lib ?? '', { uStep: { value: new THREE.Vector2(step, 0) }, uGlow: this.glow, ...this.roadUniforms }), 2);
   }
 
   private buildCar(): void {
@@ -673,6 +675,7 @@ export class World {
     (u['uCar']!.value as THREE.Vector4).set(view.x, view.y, view.s, view.height);
     (u['uDrive']!.value as THREE.Vector4).set(view.speed, view.boost, view.steer, view.fever);
     (u['uBeat']!.value as THREE.Vector4).set(...view.beat);
+    this.glow.value = damp(this.glow.value, view.boost, 7, dt);
     const lift = Math.max(view.height, 0);
     (u['uGround']!.value as THREE.Vector4).set(view.x, 1.6 / (1 + lift * 0.35), 0.92 / (1 + lift * 0.28), 1 + lift * 0.12);
     const o = this.path.origin;
