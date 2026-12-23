@@ -224,7 +224,7 @@ void main(){
     vec4 ph=P(uv);vec3 dark=mix(deep(a,uClock,2.4),ph.rgb,ph.a*smoothstep(.24,.36,p)*smoothstep(.66,.5,p));
     vec3 back=mix(dark,Ns(U(a*mix(.66,1.,smoothstep(.34,1.,p))),a*.03*(1.-p)),smoothstep(.46,.62,p));
     vec3 old=cold(U(q*(1.-.03*ten)),.25*ten+.45*cut);c=mix(back,old*(1.-.35*cut),inside);
-    c+=glow*hot+wire(edge,.0035)*step(.001,cut)*(1.-smoothstep(.55,.9,p))*hot*.8;c+=VIO*exp(-pow((p-.25)*36.,2.))*.2*hot;
+    c+=glow*hot+wire(edge,.0035)*step(.001,cut)*(1.-smoothstep(.55,.9,p))*hot*.8;c+=VIO*exp(-pw2((p-.25)*36.))*.2*hot;
   }else if(uMode==1){ // the face comes out of the picture and swallows it
     float g1=sat(p/.42);float r=length(a);
     vec2 pull=a*(1.-.26*g1*exp(-r*1.4));pull=rot(.40*g1*g1*exp(-r*1.6))*pull;vec3 old=cold(U(pull),smoothstep(0.,.10,p));
@@ -233,7 +233,7 @@ void main(){
     vec2 mp=a-uMouth.xy;float mr=length(mp/max(uMouth.zw,vec2(1e-4)));float mo=smoothstep(.25,.34,p);
     vec3 nw=Ns(U(a*mix(.55,1.,smoothstep(.35,.95,p))),a*.035*(1.-p));nw=mix(deep(a,uClock,3.),nw,smoothstep(.36,.50,p));
     float hole=smoothstep(1.02,.97,mr)*mo;c=mix(c,nw,hole);c+=wire(abs(mr-1.)*min(uMouth.z,.6),.006)*mo*(1.-smoothstep(.5,.72,p))*hot;
-    c=mix(c,nw,smoothstep(.60,.70,p));c+=VIO*exp(-pow((p-.47)*26.,2.))*.12*hot;
+    c=mix(c,nw,smoothstep(.60,.70,p));c+=VIO*exp(-pw2((p-.47)*26.))*.12*hot;
   }else if(uMode==2){ // rip: hands through the picture, and then the picture is in their way
     float e=(fbm(vec2(a.y*4.5,uSeed))-.5)*.20+(vn(vec2(a.y*34.,uSeed))-.5)*.022;float k=sat((p-.16)/.52);float op=.03*smoothstep(.02,.14,p)+pow(k,2.4)*1.25;op*=1.+.25*(1.-abs(a.y)*2.);
     float x=a.x-e*(1.-.6*k);float si=x<0.?-1.:1.;float ed=abs(x)-op;
@@ -269,7 +269,7 @@ void main(){
       for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 n=fi+vec2(i,j);vec2 o=n+h22(n)-sg;float d=dot(o,o);if(d<m){m2=m;m=d;mi=n;}else if(d<m2)m2=d;}
       if(all(lessThan(abs(mi-cell),vec2(.5)))&&t<1.3&&t>=cover){float ed=sqrt(m2)-sqrt(m);cover=max(t,1e-5);vec2 su=U(src)+(h-.5)*.06*min(t*4.,1.)*step(.0001,t);
         vec3 sh=cold(su,.25+.5*min(t*2.,1.))*(1.-t*.35);sh+=ICE*pow(sat(sin(an*2.+h.x*6.+src.x*3.)),12.)*min(t*4.,1.)*.8;float ln=smoothstep(.075,.0,ed);sh+=(VIO*ln*.8+ICE*smoothstep(.022,.0,ed)*.9)*(hit*.8+min(t*6.,1.)*.6)*hot;c=sh;}}
-    c+=ICE*exp(-pow((p-.09)*44.,2.))*.25*hot;c+=wire(abs(length(a-im)-p*2.6),.008)*(1.-smoothstep(.1,.45,p))*.8*hot;
+    c+=ICE*exp(-pw2((p-.09)*44.))*.25*hot;c+=wire(abs(length(a-im)-p*2.6),.008)*(1.-smoothstep(.1,.45,p))*.8*hot;
   }else if(uMode==6){ // bleed: ink soaking through paper
     float n=fbm(a*3.2+uSeed)*.7+fbm(a*11.+uSeed*2.)*.3;vec3 o=O(uv);
     float th=n*.8+length(a)*.16+luma(o)/(1.+luma(o))*.12;float d=th-p*1.25+.05;

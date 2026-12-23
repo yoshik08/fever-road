@@ -804,7 +804,7 @@ const DEFAULT_SKINS: Record<Kind, SkinSpec> = {
       k.torus(1.25, 0.05, { r: [Math.PI / 2, 0, 0], m: M.glow(3) });
     },
     vert: 'float t=uTime*2.2;if(aMat.z<1.)p.xz=rot(t)*p.xz;else p.yz=rot(t*.7)*p.yz;p.y+=1.1+.25*sin(uTime*3.);',
-    frag: 'if(vM.z<1.){vec3 f=pal(o.l.y*.5+uTime*.4+dot(o.n,o.v));o.alb=f;o.emi=f*(1.2+1.6*pow(1.-max(dot(o.n,o.v),0.),2.));}else o.emi=vec3(2.6);',
+    frag: 'if(vM.z<1.){vec3 f=pal(o.l.y*.5+uTime*.4+dot(o.n,o.v));o.alb=f;o.emi=f*(1.2+1.6*pow(1.-sat(dot(o.n,o.v)),2.));}else o.emi=vec3(2.6);',
   },
   ring: {
     geo: (k) => {

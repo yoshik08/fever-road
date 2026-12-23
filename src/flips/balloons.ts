@@ -50,7 +50,7 @@ export default defineFlip({
       count: 46, loop: 700,
       geo: (k) => { for (let i = 0; i < 8; i++) k.ball(3 + (i % 3) * 1.4, { p: [Math.cos(i * 2.4) * (3 + i * 0.7), Math.sin(i * 1.7) * 0.9, Math.sin(i * 2.4) * (2.4 + i * 0.5)], c: 0xffffff, m: M.matte }, 14, 10); },
       place: (_i, r) => ({ s: r.range(0, 700), x: r.sign() * r.range(20, 150), y: r.range(-44, -8), k: r.range(0.9, 3.4), yaw: r.range(0, 6) }),
-      vert: 'p+=n*(vn(position*.6+uTime*.15)-.5)*1.4;', frag: 'o.alb=mix(vec3(.42,.52,.80),vec3(1.,.97,.92),smoothstep(-.5,.7,o.n.y));o.emi=vec3(1.,.70,.40)*pow(1.-max(dot(o.n,o.v),0.),2.5)*.35;o.rough=1.;',
+      vert: 'p+=n*(vn(position*.6+uTime*.15)-.5)*1.4;', frag: 'o.alb=mix(vec3(.42,.52,.80),vec3(1.,.97,.92),smoothstep(-.5,.7,o.n.y));o.emi=vec3(1.,.70,.40)*pow(1.-sat(dot(o.n,o.v)),2.5)*.35;o.rough=1.;',
     });
     w.weather({ count: 140, size: 0.4, box: [90, 50, 110], vel: [3.4, 0.8, 0.6], color: 0xffffff, power: 1, vert: 'p.y+=sin(uTime*2.+r.x*50.)*.5;', frag: 'float f=.3+.3*sin(uTime*9.+r.x*50.);float w0=abs(q.y-f*abs(q.x)*1.4+.1);float a=smoothstep(.14,.06,w0)*step(abs(q.x),.9);return vec4(vec3(.98,.96,.94)*a*.9,a);' });
     w.skin('bounce', { geo: (k) => { k.cyl(1.9, 1.5, 0.3, { p: [0, 0.15, 0], c: 0xffffff, m: M.gloss }, 26); for (let i = 0; i < 5; i++) k.torus(1.2 + i * 0.22, 0.05, { p: [0, 0.9 + i * 1.1, 0], r: [Math.PI / 2, 0, 0], c: 0xffffff, m: M.glow(1.3) }, 5, 30); }, vert: 'if(p.y>.5){float h=mod(p.y-.5+uTime*4.,5.5);p.y=.5+h;p.xz*=.8+.1*h;p.xz=rot(uTime*3.+h)*p.xz;}' });

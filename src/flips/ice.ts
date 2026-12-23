@@ -49,7 +49,7 @@ export default defineFlip({
       count: 120, loop: 560, flat: true,
       geo: (k) => { k.cyl(0.1, 1.5, 11, { p: [0, 5, 0], r: [0, 0, 0.1], c: 0x9fe4ff, m: [0.35, 0.04, 0.1, 0.35] }, 6); k.cyl(0.1, 1.0, 7, { p: [1.4, 3, 0.5], r: [0.2, 0, -0.35], c: 0x9fe4ff, m: [0.35, 0.04, 0.1, 0.35] }, 5); k.cyl(0.1, 0.9, 5.4, { p: [-1.2, 2.3, -0.4], r: [-0.2, 0, 0.45], c: 0x9fe4ff, m: [0.35, 0.04, 0.1, 0.35] }, 5); },
       place: (_i, r) => ({ s: r.range(0, 560), x: r.sign() * (13 + Math.pow(r.next(), 1.5) * 90), y: -0.8, k: r.range(0.5, 2.4), yaw: r.range(0, 6) }),
-      frag: 'float d=smoothstep(9.,0.,o.l.y);o.alb=mix(vec3(.55,.90,1.),vec3(.05,.25,.45),d);o.emi=mix(vec3(.10,.55,.42),vec3(.42,.16,.62),o.sd.x)*(.16+.5*pow(1.-max(dot(o.n,o.v),0.),2.));',
+      frag: 'float d=smoothstep(9.,0.,o.l.y);o.alb=mix(vec3(.55,.90,1.),vec3(.05,.25,.45),d);o.emi=mix(vec3(.10,.55,.42),vec3(.42,.16,.62),o.sd.x)*(.16+.5*pow(1.-sat(dot(o.n,o.v)),2.));',
     });
     // Lanterns hung from nothing
     w.props({

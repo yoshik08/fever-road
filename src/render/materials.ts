@@ -136,8 +136,8 @@ void main(){
 void skinF(inout Surf o){${frag}}
 void main(){${SURF_INIT}${NORMAL(o.flat ?? false)}o.fog=.72;skinF(o);vec3 N=normalize(o.n);vec3 c=light(o,N,o.v);
   ${hazard === true
-    ? `float rim=pow(1.-max(dot(N,o.v),0.),2.2);c+=uHaz*(rim*1.5+.07)*(.85+.15*uBeat.x*(1.-uCalm));if(vSd.y>=0.){c+=uHaz*4.*(1.-sat(vSd.y*2.));}`
-    : `float rim=pow(1.-max(dot(N,o.v),0.),2.);c+=o.alb*rim*.6;`}
+    ? `float rim=pow(1.-sat(dot(N,o.v)),2.2);c+=uHaz*(rim*1.5+.07)*(.85+.15*uBeat.x*(1.-uCalm));if(vSd.y>=0.){c+=uHaz*4.*(1.-sat(vSd.y*2.));}`
+    : `float rim=pow(1.-sat(dot(N,o.v)),2.);c+=o.alb*rim*.6;`}
   ${OUT(o.blend ?? 'opaque')}}`,
     extra,
   );
@@ -166,7 +166,7 @@ void objF(inout Surf o){${frag}}
 void main(){${SURF_INIT}${NORMAL(o.flat ?? false)}objF(o);vec3 N=normalize(o.n);vec3 c=light(o,N,o.v);
   ${car
     ? `// Always readable: a soft fill from behind the camera and a rim in the accent colour.
-  float nv=max(dot(N,o.v),0.);c+=o.alb*(1.-o.metal*.6)*nv*.16;c+=uAcc*pow(1.-nv,3.)*(.2+uDrive.w*.6);
+  float nv=sat(dot(N,o.v));c+=o.alb*(1.-o.metal*.6)*nv*.16;c+=uAcc*pow(1.-nv,3.)*(.2+uDrive.w*.6);
   if(uGhost>0.){float g=.5+.5*sin(uTime*mix(26.,7.,uCalm)+vL.z*3.);c=mix(c,c*.35+uAcc*(.4+pow(1.-nv,1.5)),uGhost*g*.5);}
   if(uMorph<1.)c+=uAcc*3.*(1.-uMorph);
   o.fog=.25;`
@@ -207,7 +207,7 @@ vec3 lamps(Surf o,vec3 N,vec3 V,float own){
     float nl=dot(N,L);float wr=sat(nl*.78+.22);wr*=wr;
     vec3 warm=mix(vec3(1.),vec3(1.25,.82,.72),(1.-smoothstep(0.,.5,nl))*(1.-o.metal)*.7);
     vec3 H=normalize(L+V);float nh=max(dot(N,H),0.);float dd=nh*nh*(a*a-1.)+1.;float sp=min(a*a/(PI*dd*dd)*.25*sat(nl*3.),30.);
-    vec3 F=f0+(1.-f0)*pow(1.-max(dot(H,V),0.),5.);
+    vec3 F=f0+(1.-f0)*pow(1.-sat(dot(H,V)),5.);
     sum+=uLampC[i].rgb*at*sh*(o.alb*(1.-o.metal)*wr*warm+F*sp);}
   return sum;}
 `;
@@ -304,7 +304,7 @@ void main(){
     float sh=exp(-dot(q,q)*uGround.y)*uGround.z;
     o.ao*=1.-sh*.85;o.emi*=1.-sh*.6;
     // The car lights the road around it.
-    float ah=p.y-uCar.z-2.;float cone=exp(-pow(dx/(1.3+max(ah,0.)*.16),2.))*smoothstep(0.,3.,ah)*exp(-max(ah,0.)*.045);
+    float ah=p.y-uCar.z-2.;float cone=exp(-pw2(dx/(1.3+max(ah,0.)*.16)))*smoothstep(0.,3.,ah)*exp(-max(ah,0.)*.045);
     o.emi+=(o.alb*.55+.012)*(uAcc*.4+vec3(.75,.72,.62))*cone*.85;
     c=light(o,N,o.v);
   }else{

@@ -52,7 +52,7 @@ export default defineFlip({
       height: `float a=abs(p.x);float h=fbm(p*vec2(.016,.012))*64.-22.;h=max(h,-5.5);h*=smoothstep(8.,90.,a);h-=drip(p*3.)*6.*smoothstep(12.,60.,a);return h-1.5;`,
       surface: `vec2 p=o.r.xz;float y=o.r.y;float lava=smoothstep(-4.4,-6.2,y);float n=fbm(vec2(p.x*.06,p.y*.06)+vec2(0.,-y*.12));float st=vn(vec2(p.x*.4+p.y*.4,y*.05+uTime*.05));
         o.alb=mix(vec3(.22,.03,.06),vec3(.62,.16,.10),smoothstep(.35,.7,n));o.alb=mix(o.alb,vec3(.80,.62,.46),smoothstep(.6,.75,st)*.6);o.rough=.22;
-        o.emi=vec3(1.,.22,.05)*pow(1.-max(dot(o.n,o.v),0.),2.5)*.55+o.alb*vec3(1.,.4,.2)*.10;if(lava>0.){float fl=fbm(p*.08+uTime*.12);o.emi+=mix(vec3(1.4,.28,.02),vec3(2.4,1.,.2),smoothstep(.5,.7,fl))*lava;}`,
+        o.emi=vec3(1.,.22,.05)*pow(1.-sat(dot(o.n,o.v)),2.5)*.55+o.alb*vec3(1.,.4,.2)*.10;if(lava>0.){float fl=fbm(p*.08+uTime*.12);o.emi+=mix(vec3(1.4,.28,.02),vec3(2.4,1.,.2),smoothstep(.5,.7,fl))*lava;}`,
     });
     // Candles like cathedrals
     w.props({

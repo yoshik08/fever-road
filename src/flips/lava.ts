@@ -50,11 +50,11 @@ export default defineFlip({
       count: 90, loop: 520, geo: (k) => k.ball(1.8, { m: [0, 0.06, 0.12, 0.12] }, 24, 18),
       place: (_i, r) => ({ s: r.range(0, 520), x: r.sign() * r.range(12, 70), y: 0, k: r.range(0.6, 2.4) }),
       vert: 'float t=fract(sd.x+uTime*(.03+.04*sd.y));a.z=t*46.-6.;float sq=1.+.35*sin(uTime*1.3+sd.z*9.);p.y*=sq;p.xz/=sqrt(sq);p+=n*(vn(position+uTime*.6+sd.x*9.)-.5)*.9;',
-      frag: 'vec3 c=mix(vec3(1.,.30,.04),vec3(1.,.72,.10),o.sd.y);c=mix(c,vec3(.95,.10,.45),step(.7,o.sd.x));o.alb=c;o.emi=c*(.22+.6*pow(1.-max(dot(o.n,o.v),0.),2.));',
+      frag: 'vec3 c=mix(vec3(1.,.30,.04),vec3(1.,.72,.10),o.sd.y);c=mix(c,vec3(.95,.10,.45),step(.7,o.sd.x));o.alb=c;o.emi=c*(.22+.6*pow(1.-sat(dot(o.n,o.v)),2.));',
     });
     w.weather({ count: 150, size: 0.5, box: [70, 40, 90], vel: [0, 1.6, 0], color: 0xffa040, power: 0.7, frag: 'float a=smoothstep(.9,.3,length(q));return vec4(mix(uTint,vec3(.9,.1,.4),step(.5,r.x))*a*.35,0.);' });
     const goo = 'p+=n*(vn(position*1.4+uTime*1.1+b.y*9.)-.5)*.5;';
-    const mint = 'o.alb=vec3(.05,.90,.68);o.rough=.05;o.irid=.2;o.emi=vec3(.02,.75,.55)*(.3+.8*pow(1.-max(dot(o.n,o.v),0.),2.));';
+    const mint = 'o.alb=vec3(.05,.90,.68);o.rough=.05;o.irid=.2;o.emi=vec3(.02,.75,.55)*(.3+.8*pow(1.-sat(dot(o.n,o.v)),2.));';
     w.skin('block', { geo: (k) => k.ball(1.35, { p: [0, 1.2, 0], m: M.gloss }, 24, 18), vert: goo, frag: mint });
     w.skin('tower', { geo: (k) => k.lathe([[1.2, 0], [0.75, 0.6], [0.42, 2], [0.62, 3.6], [0.4, 5], [0.85, 6.6], [0.75, 7.6], [0.001, 8.1]], { m: M.gloss }, 24), vert: 'p.x+=sin(p.y*.9+uTime*2.+b.y*9.)*.3;p.xz*=1.+.18*sin(p.y*1.7-uTime*3.);', frag: mint });
     w.skin('bar', { geo: (k, hw) => k.capsule(0.45, hw * 2 - 1, { p: [0, 0.5, 0], r: [0, 0, Math.PI / 2], m: M.gloss }, 8, 18), vert: 'p.y=.5+(p.y-.5)*(1.+.4*sin(p.x*2.+uTime*4.));p.z*=1.+.4*sin(p.x*2.+uTime*4.);', frag: mint });

@@ -262,7 +262,7 @@ const FLESH = /* glsl */ `
   }else if(tag>.005&&tag<.007){ // cloth
     vec3 l=o.l;float w=sin(l.y*620.)*sin((l.x+l.z)*620.);o.alb*=.9+.12*w*uWeave+.16*(fbm(l*9.)-.5);o.emi=vec3(0.);
     float rib=abs(sin(atan(l.x,l.z)*26.));o.alb*=1.-uKnit*.32*smoothstep(.35,.0,rib)*step(.86,l.y);o.n=normalize(o.n+(vec3(vn(l*42.),vn(l*42.+3.),vn(l*42.+9.))-.5)*.35);o.rough=.92;
-    o.emi+=o.alb*pow(1.-max(dot(o.n,o.v),0.),3.)*.18*uAmb;
+    o.emi+=o.alb*pow(1.-sat(dot(o.n,o.v)),3.)*.18*uAmb;
   }else if(tag>.007&&tag<.009){ // hair
     o.alb*=.72+.5*vn(vec3(o.l.x*90.,o.l.y*22.,o.l.z*60.));o.rough=.46;
   }

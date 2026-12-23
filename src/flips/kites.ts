@@ -42,7 +42,7 @@ export default defineFlip({
     w.terrain({
       width: 420, columns: 96,
       height: 'float a=abs(p.x);float h=fbm(p*.009+3.)*44.-13.;return h*smoothstep(9.,130.,a)-.5+.3*vn(p*.5);',
-      surface: `vec2 p=o.r.xz;float wv=sin(p.x*.16+p.y*.05-uTime*2.2*(.5+abs(uMem.x)))*.5+.5;wv*=vn(p*.05+uTime*.12);float bl=vn(p*vec2(7.,2.))*.6+vn(p*vec2(17.,5.))*.4;o.alb=mix(vec3(.46,.30,.09),vec3(.86,.62,.22),bl)*(.62+.5*wv);o.alb=mix(o.alb,vec3(.55,.20,.07),smoothstep(.55,.75,fbm(p*.02+7.))*.6);o.rough=1.;o.emi=o.alb*vec3(1.,.7,.35)*pow(1.-max(dot(o.n,o.v),0.),2.)*(.20+.35*wv);`,
+      surface: `vec2 p=o.r.xz;float wv=sin(p.x*.16+p.y*.05-uTime*2.2*(.5+abs(uMem.x)))*.5+.5;wv*=vn(p*.05+uTime*.12);float bl=vn(p*vec2(7.,2.))*.6+vn(p*vec2(17.,5.))*.4;o.alb=mix(vec3(.46,.30,.09),vec3(.86,.62,.22),bl)*(.62+.5*wv);o.alb=mix(o.alb,vec3(.55,.20,.07),smoothstep(.55,.75,fbm(p*.02+7.))*.6);o.rough=1.;o.emi=o.alb*vec3(1.,.7,.35)*pow(1.-sat(dot(o.n,o.v)),2.)*(.20+.35*wv);`,
     });
     // Tall grass that shows where the wind is
     w.props({

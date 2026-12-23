@@ -49,7 +49,7 @@ vec3 hole(vec3 d){vec3 g=normalize(vec3(-.5,.34,-1.));vec3 u=normalize(cross(vec
       count: 190, loop: 620, flat: true, geo: (k) => k.poly('ico', 1, { c: 0x4a4048, m: [0.2, 0.6, 0, 0] }, 1),
       place: (_i, r) => ({ s: r.range(0, 620), x: r.sign() * r.range(12, 130), y: r.range(-40, 40), k: 0.3 + Math.pow(r.next(), 3) * 6, yaw: r.range(0, 6) }),
       vert: 'p*=1.+.5*(h31(floor(position*3.)+sd.x*9.)-.5);p.xy=rot(uTime*(sd.y-.5)+sd.z*6.)*p.xy;p.x*=1.+uMem.x*.35;a.y-=mod(uTime*(3.+sd.x*6.)+sd.y*40.,40.)-20.;',
-      frag: 'o.alb*=.6+.8*vn(o.l*3.);o.emi=vec3(1.,.40,.10)*pow(1.-max(dot(o.n,o.v),0.),3.)*.6;',
+      frag: 'o.alb*=.6+.8*vn(o.l*3.);o.emi=vec3(1.,.40,.10)*pow(1.-sat(dot(o.n,o.v)),3.)*.6;',
     });
     // Satellites and parking meters, equally lost
     w.props({

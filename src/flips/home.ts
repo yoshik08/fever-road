@@ -45,7 +45,7 @@ export default defineFlip({
       float d1=abs(abs(p.x)-3.);float dash=smoothstep(.02,.0,abs(fract(p.y/12.)-.5)-.2);
       float m=smoothstep(.12,.07,d1)*dash;o.alb=mix(o.alb,vec3(.9),m);o.emi+=vec3(1.,.86,.66)*m*(.55+.6*uBeat.x);
       // Your pulse runs down the middle
-      float hb=p.y*.12-uTime*2.2;float w=exp(-pow((fract(hb*.25)-.5)*14.,2.));float y=p.x-w*sin((fract(hb*.25)-.5)*44.)*1.6;
+      float hb=p.y*.12-uTime*2.2;float w=exp(-pw2((fract(hb*.25)-.5)*14.));float y=p.x-w*sin((fract(hb*.25)-.5)*44.)*1.6;
       o.emi+=vec3(1.,.12,.2)*smoothstep(.09,.0,abs(y))*.7*(.35+w);`,
   },
   music: { bpm: 104, root: 45, scale: 'dorian', pad: 'choir', bass: 'sub', lead: 'glass', arp: 'pluck', drums: 'half', density: 0.4, reverb: 0.5, chords: [0, 5, 3, 4] },
@@ -64,7 +64,7 @@ export default defineFlip({
         o.alb=mix(a,b,pt)*.8;float seam=min(.5-abs(q.x),.5-abs(q.y))*22.;
         o.alb*=.35+.65*smoothstep(0.,1.4,seam);
         float along=abs(q.x)>abs(q.y)?p.y:p.x;o.emi+=vec3(1.,.62,.3)*smoothstep(.12,.04,abs(seam-.9))*step(.42,fract(along*.7))*.5;
-        o.rough=.9;o.emi+=o.alb*pow(1.-max(dot(o.n,o.v),0.),3.)*.5;`,
+        o.rough=.9;o.emi+=o.alb*pow(1.-sat(dot(o.n,o.v)),3.)*.5;`,
     });
     // Bowing street lamps
     w.props({

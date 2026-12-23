@@ -28,7 +28,7 @@ export default defineFlip({
     e.y = u < 0.46 ? 6.4 : u < 0.55 ? 6.4 * (1 - ((u - 0.46) / 0.09) ** 2) : u < 0.76 ? 0 : 6.4 * ((u - 0.76) / 0.24);
   },
   build(w) {
-    const bite = 'float bu=fract(uFt*.62+a.x*.006);float jaw=bu<.46?1.:bu<.55?1.-pow((bu-.46)/.09,2.):bu<.76?0.:(bu-.76)/.24;';
+    const bite = 'float bu=fract(uFt*.62+a.x*.006);float jaw=bu<.46?1.:bu<.55?1.-pw2((bu-.46)/.09):bu<.76?0.:(bu-.76)/.24;';
     const tooth = (k: import('../render/kit').Kit): void => {
       k.loft([{ z: 0, w: 2.2, y0: -2.1, y1: 2.1, n: 3.4 }, { z: 2.4, w: 2.5, y0: -2.4, y1: 2.4, n: 3.4 }, { z: 4.6, w: 2.3, y0: -2.2, y1: 2.2, n: 3 }, { z: 5.4, w: 1.4, y0: -1.3, y1: 1.3, n: 2.6 }], { r: [-Math.PI / 2, 0, 0], c: 0xfff6e6, m: [0, 0.12, 0, 0.08] }, 24, 5);
       for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) k.ball(0.95, { p: [x * 0.95, 5, z * 0.95], c: 0xfff6e6, m: [0, 0.12, 0, 0.08] }, 12, 8);
