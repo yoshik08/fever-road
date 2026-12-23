@@ -11,7 +11,7 @@ const HIDDEN = /* glsl */ `
 float hidden(vec2 q,float k){
   if(k<.5){ // a boat
     float hull=smoothstep(.02,-.02,max(abs(q.y+.42)-.16,abs(q.x)-.80+.9*max(-.30-q.y,0.)));float mast=smoothstep(.02,-.02,max(abs(q.x+.02)-.03,abs(q.y-.25)-.55));
-    float s1=smoothstep(.02,-.02,max(max(-(q.x-.06),q.y-.74),(q.x-.06)*1.3+q.y-.72)-max(0.,-.20-q.y)*9.);float s2=smoothstep(.02,-.02,max(max(q.x+.10,q.y-.56),-(q.x+.10)*1.5+q.y-.52)-max(0.,-.20-q.y)*9.);
+    float s1=smoothstep(.02,-.02,max(max(-(q.x-.06),q.y-.74),(q.x-.06)*1.3+q.y-.72)+max(0.,-.20-q.y)*9.);float s2=smoothstep(.02,-.02,max(max(q.x+.10,q.y-.56),-(q.x+.10)*1.5+q.y-.52)+max(0.,-.20-q.y)*9.);
     return max(max(hull*.85,mast*.6),max(s1,s2*.75));
   }else if(k<1.5){ // a house with somebody up
     float body=smoothstep(.02,-.02,max(abs(q.x)-.55,abs(q.y+.25)-.45));float roof=smoothstep(.02,-.02,max(abs(q.x)*.9+(q.y-.20)*1.1-.62,-(q.y-.18)));
