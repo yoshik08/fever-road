@@ -68,6 +68,9 @@ export class Game {
   onDrawn: () => void = () => {};
   /** Frame times in ms, kept for tests and the first-launch check. */
   trace: number[] | null = null;
+  /** The same, but only frames that belonged to a transition. */
+  tearTrace: number[] = [];
+  private wasTearing = false;
   /** What the game was doing during slow frames. Filled only while tracing. */
   jank: string[] = [];
   private spent: number[] = [0, 0, 0];
@@ -380,6 +383,7 @@ export class Game {
     const dt = clamp(raw, 0.0005, 0.1);
     if (this.trace && raw < 30) {
       this.trace.push(raw * 1000);
+      if (this.wasTearing) this.tearTrace.push(raw * 1000);
       // The gap measured now was caused by the frame before it.
       if (raw > 0.024) this.jank.push(`${(raw * 1000).toFixed(0)} ms after [sim ${this.spent.map((v) => v.toFixed(1)).join(', draw ')}] ${this.doing}`);
     }
@@ -397,7 +401,8 @@ export class Game {
     const t2 = performance.now();
 
     this.onDrawn();
-    if (this.weaveSoon && !this.post.tearing) {
+    const fresh = this.weaveSoon && !this.post.tearing;
+    if (fresh) {
       this.breathe();
       this.prepareNext();
     }
@@ -405,9 +410,10 @@ export class Game {
     this.load.n++;
     const was = this.loom.label;
     // Let a transition breathe before the next dream starts competing for the GPU.
-    if (!this.post.tearing || this.sim.flip.t + 6 > this.sim.flip.plan.duration) this.loom.work(2.5);
+    if (!fresh && (!this.post.tearing || this.sim.flip.t + 6 > this.sim.flip.plan.duration)) this.loom.work(2.5);
     this.spent = [t1 - t0, t2 - t1, performance.now() - t2];
     if (this.trace) this.doing = `${this.sim.flip.def.id} t=${this.sim.flip.t.toFixed(2)} loom ${was} -> ${this.loom.label}`;
+    this.wasTearing = this.post.tearing;
     const t = performance.now();
     const dead = this.graveyard[0];
     if (dead && t > dead.at && dead.world.compiling === 0 && !this.post.tearing) {

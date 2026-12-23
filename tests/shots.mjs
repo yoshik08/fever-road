@@ -22,7 +22,8 @@ const { errors } = await session(
     for (const id of ids) {
       if (id !== 'home') await page.evaluate((id) => window.__FEVER_DEBUG__.flip(id, [], { cut: true }), id);
       await page.evaluate(() => window.__FEVER_DEBUG__.skip(6));
-      await sleep(260);
+      // The first road opens from behind closed eyelids.
+      await sleep(id === 'home' ? 1300 : 900);
       const i = await page.evaluate(() => window.__FEVER_DEBUG__.info());
       cost.push([id, i.triangles, i.calls]);
       await shot(page, `flip-${id}`);

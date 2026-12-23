@@ -76,7 +76,7 @@ export function installDebug(game: Game, audio: (reset?: boolean) => unknown, ta
   };
 
   /** Forces the next flip and waits until it is on screen and the wipe is over. */
-  const flip = async (id: string, mods: string[] = [], opts: { duration?: number; transition?: TransitionId; settle?: boolean; cut?: boolean } = {}): Promise<boolean> => {
+  const flip = async (id: string, mods: string[] = [], opts: { duration?: number; transition?: TransitionId; settle?: boolean; cut?: boolean; rest?: number } = {}): Promise<boolean> => {
     const def = flipById(id);
     if (!def) throw new Error(`no flip ${id}`);
     const i = sim.flip.plan.index + 1;
@@ -87,6 +87,9 @@ export function installDebug(game: Game, audio: (reset?: boolean) => unknown, ta
     game.prepareNext();
     if (opts.cut) await game.loom.finish();
     if (!(await until(() => game.next?.ready === true))) return false;
+    // In play a finished world waits 10 to 30 s for its turn, and the graphics driver uses that time to
+    // replace its quick first version of each shader with the fast one.
+    if (opts.rest) await wait(opts.rest);
     sim.flip.plan = { ...sim.flip.plan, duration: sim.flip.t };
     const ok = await until(() => sim.flip.plan.index === i);
     if (ok && opts.cut) {
@@ -154,6 +157,7 @@ export function installDebug(game: Game, audio: (reset?: boolean) => unknown, ta
       return { log: g.log.map((l) => `${l.tick} ${l.what}`), stats: g.stats, score: g.score, flips: g.flip.plan.index, time: g.time };
     },
     jank: () => game.jank.splice(0),
+    tears: () => game.tearTrace.splice(0),
     flipDef: (id: string) => flipById(id),
     /** A private simulation parked in one flip, for unit checks on driving feel. */
     lab: (id: string) => {

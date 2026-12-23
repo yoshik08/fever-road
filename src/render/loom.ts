@@ -57,7 +57,10 @@ export class Loom {
     const t0 = performance.now();
     do {
       if ((this.stage === 'compile' && this.pending >= this.lanes) || (this.stage === 'wait' && this.pending > 0)) break;
+      const stage = this.stage;
       this.step(w);
+      // These three wait on the graphics process, so one per frame is all a frame can afford.
+      if (this.lanes === 1 && (stage === 'compile' || stage === 'env' || stage === 'draw')) break;
     } while (this.busy && performance.now() - t0 < budget);
     this.worst = Math.max(this.worst, performance.now() - t0);
   }
