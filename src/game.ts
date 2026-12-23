@@ -54,8 +54,14 @@ export class Game {
   onPhase: (p: Phase) => void = () => {};
   onCommand: (c: Command) => void = () => {};
   onFrame: (dt: number) => void = () => {};
+  /** The canvas still holds this frame's picture. */
+  onDrawn: () => void = () => {};
   /** Frame times in ms, kept for tests and the first-launch check. */
   trace: number[] | null = null;
+  /** What the game was doing during slow frames. Filled only while tracing. */
+  jank: string[] = [];
+  private spent: number[] = [0, 0, 0];
+  private doing = '';
   /** Fixed render step for tests that need exact motion. */
   private acc = 0;
   private last = 0;
@@ -113,8 +119,8 @@ export class Game {
 
   // ---------------------------------------------------------------- setup
 
-  /** Builds everything for one quality level. Also used when the player changes it. */
-  async setup(id: QualityId, code: DreamCode): Promise<void> {
+  /** Builds everything for one quality level. Without a code the current run carries on. */
+  async setup(id: QualityId, code: DreamCode | null): Promise<void> {
     this.quality = QUALITIES[id];
     this.loom?.dispose();
     this.post?.dispose();
@@ -122,11 +128,17 @@ export class Game {
     for (const g of this.graveyard) g.world.dispose();
     this.graveyard.length = 0;
     this.next = null;
-    this.sim.reset(code);
+    if (code) this.sim.reset(code);
     this.loom = new Loom(this.renderer, this.rig.camera, this.quality);
-    this.home = this.world = this.weave(this.sim.flip.plan);
+    this.home = this.world = this.weave(this.sim.director.at(0));
     this.loom.start(this.home);
     await this.loom.finish();
+    if (this.sim.flip.plan.index > 0) {
+      this.world = this.weave(this.sim.flip.plan);
+      this.loom.start(this.world);
+      await this.loom.finish();
+      this.world.def.enter(this.world);
+    }
     this.post = new Post(this.renderer, this.world.scene, this.rig.camera, this.quality);
     this.post.calm = this.calm;
     this.resize();
@@ -252,6 +264,17 @@ export class Game {
     this.onFlip(plan);
   }
 
+  setCalm(on: boolean): void {
+    this.save.settings.calm = on;
+    for (const w of [this.world, this.home, this.next]) if (w) w.u['uCalm']!.value = on ? 1 : 0;
+    this.dress(false);
+  }
+
+  /** Applies look changes made in the menus. */
+  redress(): void {
+    this.dress(false);
+  }
+
   slowMo(scale: number, seconds: number): void {
     this.slow = Math.min(this.slow, scale);
     this.slowHold = seconds;
@@ -269,7 +292,11 @@ export class Game {
 
   tick(raw: number): void {
     const dt = clamp(raw, 0.0005, 0.1);
-    if (this.trace && raw < 1) this.trace.push(raw * 1000);
+    if (this.trace && raw < 1) {
+      this.trace.push(raw * 1000);
+      // The gap measured now was caused by the frame before it.
+      if (raw > 0.024) this.jank.push(`${(raw * 1000).toFixed(0)} ms after [sim ${this.spent.map((v) => v.toFixed(1)).join(', draw ')}] ${this.doing}`);
+    }
     this.stats.ms = lerp(this.stats.ms, raw * 1000, 0.08);
     this.stats.fps = 1000 / Math.max(this.stats.ms, 0.1);
     this.renderer.info.reset();
@@ -277,10 +304,18 @@ export class Game {
     this.onFrame(dt);
 
     const running = this.phase !== 'pause';
+    const t0 = performance.now();
     if (running) this.advance(dt);
+    const t1 = performance.now();
     this.present(running ? dt : 0);
+    const t2 = performance.now();
 
-    this.loom.work(this.post.tearing ? 1.5 : 3);
+    this.onDrawn();
+    const was = this.loom.label;
+    // Let a transition breathe before the next dream starts competing for the GPU.
+    if (!this.post.tearing || this.sim.flip.t + 6 > this.sim.flip.plan.duration) this.loom.work(2.5);
+    this.spent = [t1 - t0, t2 - t1, performance.now() - t2];
+    if (this.trace) this.doing = `${this.sim.flip.def.id} t=${this.sim.flip.t.toFixed(2)} loom ${was} -> ${this.loom.label}`;
     const t = performance.now();
     const dead = this.graveyard[0];
     if (dead && t > dead.at && !this.post.tearing) {
@@ -377,6 +412,24 @@ export class Game {
         }
         break;
       }
+      case 'cue':
+        if (e.name === 'bump') {
+          fx.burst(40, e.x ?? c.x, (e.y ?? 0) + 1.2, e.s ?? c.s, { color: p.hazard, speed: 14, life: 0.5, size: 0.16, along: c.speed * 0.8, up: 3, power: 4 });
+          fx.ring(e.x ?? c.x, 0.1, e.s ?? c.s, 7, p.accent, 0.45, 3);
+          this.rig.shake(0.3);
+          this.rig.kick(Math.sign(c.vx) * 14, 6);
+          this.car.spin('y', Math.sign(c.vx), 0.6);
+          this.post.punch = 0.5;
+        } else if (e.name === 'zap') {
+          fx.ring(c.x, 0.2, c.s + 6, 34, p.accent, 0.7, 4);
+          for (let i = 0; i < 5; i++) fx.burst(16, c.x + (i - 2) * 2, 1, c.s + 8 + i * 6, { color: p.accent, speed: 16, life: 0.6, size: 0.13, along: c.speed, power: 6 });
+          this.post.punch = 0.8;
+          this.rig.shake(0.35);
+        } else if (e.name === 'thud') {
+          this.rig.shake(0.3);
+          fx.ring(e.x ?? c.x, 0.1, e.s ?? c.s, 6, p.hazard, 0.5, 2);
+        } else if (e.name === 'surge') this.rig.surge(50);
+        break;
       case 'fall':
         this.post.punch = 1;
         this.post.lids = 0.9;

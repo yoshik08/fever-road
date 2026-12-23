@@ -40,6 +40,10 @@ export interface PropSpec {
   flat?: boolean;
   uniforms?: Uniforms;
   order?: number;
+  /** Two sets with the same seed and `place` land on the same spots. */
+  seed?: string;
+  /** Bend every vertex with the road instead of planting the object stiffly. For long shapes. */
+  bendy?: boolean;
   /** Keep the count on every quality level, for things that carry the composition. */
   fixed?: boolean;
 }
@@ -52,6 +56,7 @@ export interface SkinSpec {
   flat?: boolean;
   blend?: Blend;
   double?: boolean;
+  uniforms?: Uniforms;
   /** Y rotation per entity from its seed. */
   yaw?: (seed: number, tag: number) => number;
 }
@@ -134,6 +139,13 @@ export class World {
   readonly carUniforms: { parts: THREE.IUniform<THREE.Vector4>; morph: THREE.IUniform<number>; ghost: THREE.IUniform<number> };
   view: View = { s: 0, x: 0, y: 0, height: 0, speed: 40, boost: 0, steer: 0, fever: 0, flipTime: 0, beat: [0, 0, 0, 0] };
   jobs: { name: string; run: () => void }[] = [];
+  /** Extra uniforms for the road surface. Fill in `build`. */
+  roadUniforms: Uniforms = {};
+  /** Extra uniforms for the sky. */
+  skyUniforms: Uniforms = {};
+  textures: THREE.Texture[] = [];
+  /** Meshes a flip wants to move by hand. */
+  refs: Record<string, THREE.Mesh | undefined> = {};
   drawables: THREE.Mesh[] = [];
   env: THREE.WebGLCubeRenderTarget;
   sky!: THREE.Mesh;
@@ -146,6 +158,8 @@ export class World {
   private offsets: { u: THREE.IUniform<THREE.Vector3>; box: Vec3 }[] = [];
   private disposed = false;
   ready = false;
+  /** The running simulation, for flips whose look follows their own rules. */
+  sim: Sim | null = null;
   readonly mat: MatOptions;
 
   constructor(
@@ -216,7 +230,7 @@ export class World {
       const loop = spec.loop ?? 640;
       const a = new Float32Array(count * 4);
       const b = new Float32Array(count * 4);
-      const r = this.rng.fork(`props${this.drawables.length}`);
+      const r = this.rng.fork(spec.seed ?? `props${this.drawables.length}`);
       for (let i = 0; i < count; i++) {
         const o = spec.place(i, r);
         a.set([mod(o.s, loop), o.x, o.y ?? 0, o.k ?? 1], i * 4);
@@ -226,7 +240,7 @@ export class World {
       geo.setAttribute('iA', new THREE.InstancedBufferAttribute(a, 4));
       geo.setAttribute('iB', new THREE.InstancedBufferAttribute(b, 4));
       const mat = propMaterial(
-        { ...this.mat, blend: spec.blend ?? 'opaque', double: spec.double ?? false, flat: spec.flat ?? false },
+        { ...this.mat, blend: spec.blend ?? 'opaque', double: spec.double ?? false, flat: spec.flat ?? false, bendy: spec.bendy ?? false },
         spec.vert ?? '', spec.frag ?? '', spec.lib ?? '',
         { uLoop: { value: new THREE.Vector2(loop, spec.behind ?? 40) }, ...spec.uniforms },
       );
@@ -290,6 +304,22 @@ export class World {
     this.skins.set(kind, spec);
   }
 
+  /** Paints a small picture with canvas code: lettering, signs, labels. */
+  texture(width: number, height: number, draw: (c: CanvasRenderingContext2D) => void, repeat = false): THREE.IUniform<THREE.Texture> {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const t = new THREE.CanvasTexture(canvas);
+    t.anisotropy = 8;
+    t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+    this.textures.push(t);
+    this.job('texture', () => {
+      draw(canvas.getContext('2d') as CanvasRenderingContext2D);
+      t.needsUpdate = true;
+    });
+    return { value: t };
+  }
+
   /** A single free-standing mesh with its own matrix. */
   object(spec: { geo: (k: Kit) => void; vert?: string; frag?: string; lib?: string; blend?: Blend; double?: boolean; flat?: boolean; uniforms?: Uniforms; order?: number; ready?: (m: THREE.Mesh) => void }): void {
     this.job('object', () => {
@@ -307,7 +337,7 @@ export class World {
   // ---------------------------------------------------------------- built-in parts
 
   private buildSky(): void {
-    const mat = skyMaterial(this.mat, this.def.sky, this.def.skyLib ?? '', {});
+    const mat = skyMaterial(this.mat, this.def.sky, this.def.skyLib ?? '', this.skyUniforms);
     const geo = new THREE.SphereGeometry(5, 32, 20);
     this.sky = this.addMesh(geo, mat, 10);
     // The reflection probe shares geometry and material; only the scene differs.
@@ -349,7 +379,7 @@ export class World {
     geo.setAttribute('aRow', new THREE.Float32BufferAttribute(aRow, 1));
     geo.setIndex(aRow.length > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
     fakePosition(geo, aRow.length);
-    this.addMesh(geo, roadMaterial(this.mat, road.surface, road.lib ?? '', { uStep: { value: new THREE.Vector2(step, 0) } }), 2);
+    this.addMesh(geo, roadMaterial(this.mat, road.surface, road.lib ?? '', { uStep: { value: new THREE.Vector2(step, 0) }, ...this.roadUniforms }), 2);
   }
 
   private buildCar(): void {
@@ -374,7 +404,7 @@ export class World {
     geo.setAttribute('iB', b);
     const mat = entityMaterial(
       { ...this.mat, blend: spec.blend ?? 'opaque', double: spec.double ?? false, flat: spec.flat ?? false }, isHazard(kind),
-      spec.vert ?? '', spec.frag ?? '', spec.lib ?? '', { uLoop: { value: new THREE.Vector2(1, 0) } },
+      spec.vert ?? '', spec.frag ?? '', spec.lib ?? '', { uLoop: { value: new THREE.Vector2(1, 0) }, ...spec.uniforms },
     );
     const mesh = this.addMesh(geo, mat, (spec.blend ?? 'opaque') === 'opaque' ? -2 : 22);
     this.batches.set(kind, { kind, mesh, geo, a, b, cap, n: 0, ...(spec.yaw ? { yaw: spec.yaw } : {}) });
@@ -418,6 +448,7 @@ export class World {
 
   /** Copies the simulation's entities into instance buffers. */
   syncEntities(g: Sim): void {
+    this.sim = g;
     for (const b of this.batches.values()) b.n = 0;
     const d = this.decal;
     if (!d) return;
@@ -506,6 +537,14 @@ export class World {
     return out;
   }
 
+  /** Parks a free-standing object in road space. */
+  pin(m: THREE.Mesh, x: number, y: number, s: number, scale = 1, yaw = 0, pitch = 0, roll = 0): void {
+    this.path.toWorld(x, y, s, this.curl, TMP_P, TMP_Q);
+    TMP_Q.multiply(TMP_Q2.setFromEuler(TMP_E.set(pitch, yaw, roll, 'YXZ')));
+    m.matrix.compose(TMP_P, TMP_Q, TMP_S.set(scale, scale, scale));
+    m.matrixWorldNeedsUpdate = true;
+  }
+
   /** Reuses the persistent home world for a new run. */
   rewind(seed: number): void {
     this.path.reset(this.def.road.shape, seed);
@@ -526,6 +565,7 @@ export class World {
     this.envScene.clear();
     this.drawables.length = 0;
     this.batches.clear();
+    for (const t of this.textures) t.dispose();
     this.path.dispose();
     this.env.dispose();
   }
@@ -533,6 +573,9 @@ export class World {
 
 const TMP_P = new THREE.Vector3();
 const TMP_Q = new THREE.Quaternion();
+const TMP_Q2 = new THREE.Quaternion();
+const TMP_E = new THREE.Euler();
+const TMP_S = new THREE.Vector3();
 
 export function instanced(base: THREE.BufferGeometry, count: number): THREE.InstancedBufferGeometry {
   const g = new THREE.InstancedBufferGeometry();

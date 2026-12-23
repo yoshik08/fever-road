@@ -32,6 +32,8 @@ export interface RoadSpec {
   shape: PathShape;
   /** Ground height, once for the simulation and once for the GPU. Both must agree. */
   height?: { js: (x: number, s: number, t: number) => number; glsl: string };
+  /** Extra rule for where the road exists. The surface must discard the same places. */
+  solid?: (x: number, s: number, t: number) => boolean;
   /** GLSL body with `inout Surf o`. */
   surface: string;
   /** Extra GLSL functions for the surface. */
@@ -148,6 +150,8 @@ export interface Flip {
   /** Modifier ids this flip must never be stacked with. */
   bans?: string[];
   captions?: string[];
+  /** Obstacles fling the car instead of hurting it. */
+  bumpers?: boolean;
 
   build(w: World): void;
   enter(w: World): void;
@@ -157,6 +161,10 @@ export interface Flip {
   start?(g: Sim): void;
   tick?(g: Sim, dt: number): void;
   hazard?(e: Entity, g: Sim): void;
+  /** Something was picked up. */
+  pickup?(e: Entity, g: Sim): void;
+  /** Something was bounced off, in flips with `bumpers`. */
+  bumped?(e: Entity, g: Sim): void;
 }
 
 type FlipInput = Omit<Flip, 'kind' | 'duration' | 'physics' | 'spawn' | 'look' | 'enter' | 'update' | 'exit'> &

@@ -67,7 +67,7 @@ const OUT = (blend: Blend): string =>
       : 'gl_FragColor=vec4(safe(applyFog(c,vW,o.fog))*o.alpha,o.alpha);';
 
 /** Scenery: static instances that wrap forward on the GPU. */
-export function propMaterial(o: MatOptions, vert: string, frag: string, lib: string, extra: Uniforms): THREE.ShaderMaterial {
+export function propMaterial(o: MatOptions & { bendy?: boolean }, vert: string, frag: string, lib: string, extra: Uniforms): THREE.ShaderMaterial {
   return make(
     o,
     `${vertexHead(o)}${INSTANCE}
@@ -87,7 +87,7 @@ void main(){
   float cy=cos(iB.x),sy=sin(iB.x);
   p.xz=vec2(p.x*cy+p.z*sy,-p.x*sy+p.z*cy);n.xz=vec2(n.x*cy+n.z*sy,-n.x*sy+n.z*cy);
   vR=vec3(a.y+p.x,a.z+p.y,a.x-p.z);
-  vN=n;vW=bend(vR,vN);vU=u;
+  vN=n;vW=${o.bendy ? 'bend(vR,vN)' : 'plant(a.yzx,p,vN)'};vU=u;
   gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);
 }`,
     `${fragmentHead(o)}${lib}
@@ -153,8 +153,8 @@ void objF(inout Surf o){${frag}}
 void main(){${SURF_INIT}${NORMAL(o.flat ?? false)}objF(o);vec3 N=normalize(o.n);vec3 c=light(o,N,o.v);
   ${car
     ? `// Always readable: a soft fill from behind the camera and a rim in the accent colour.
-  float nv=max(dot(N,o.v),0.);c+=o.alb*(1.-o.metal*.6)*nv*.16;c+=uAcc*pow(1.-nv,3.)*(.35+uDrive.w*.8);
-  if(uGhost>0.){float g=.5+.5*sin(uTime*mix(26.,7.,uCalm)+vL.z*3.);c=mix(c,c*.35+uAcc*(.4+pow(1.-nv,1.5)),uGhost*g*.7);}
+  float nv=max(dot(N,o.v),0.);c+=o.alb*(1.-o.metal*.6)*nv*.16;c+=uAcc*pow(1.-nv,3.)*(.2+uDrive.w*.6);
+  if(uGhost>0.){float g=.5+.5*sin(uTime*mix(26.,7.,uCalm)+vL.z*3.);c=mix(c,c*.35+uAcc*(.4+pow(1.-nv,1.5)),uGhost*g*.5);}
   if(uMorph<1.)c+=uAcc*3.*(1.-uMorph);
   o.fog=.25;`
     : ''}

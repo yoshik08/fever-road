@@ -57,12 +57,12 @@ feeds the accumulator; they never change a step.
 - [x] High at 1080p: p95 < 18 ms, < 150 draw calls.
 
 ### Phase 2: flips
-- [ ] Flip interface, FlipDirector, warm-up spread over frames, 4+ transitions, 8 flips.
-- [ ] Calm mode and photosensitivity notice.
-- [ ] No transition frame over 33 ms; same seed gives an identical event log.
+- [x] Flip interface, FlipDirector, warm-up spread over frames, 4+ transitions, 8 flips.
+- [x] Calm mode and photosensitivity notice.
+- [x] No transition frame over 33 ms; same seed gives an identical event log.
 
 ### Phase 3: the game
-- [ ] Score, fever, shards, mini-challenges, versioned save, title / pause / game-over menus.
+- [x] Score, fever, shards, mini-challenges, versioned save, title / pause / game-over menus.
 
 ### Phase 4: the flood
 - [ ] Table of all flips and car forms below. 30+ flips, 10+ cars, modifiers stacked 0-2.

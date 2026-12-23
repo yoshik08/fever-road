@@ -52,10 +52,14 @@ const { errors, warnings } = await session(
       await sleep(Math.max(0, 57500 - (Date.now() - t0)));
       const ms = (await page.evaluate(() => window.__FEVER_DEBUG__.trace(false))).slice(30);
       const info = await page.evaluate(() => ({ ...window.__FEVER_DEBUG__.info(), size: window.__FEVER_DEBUG__.game.drawingSize.toArray(), q: window.__FEVER_DEBUG__.game.quality.id }));
+      const jank = await page.evaluate(() => window.__FEVER_DEBUG__.jank());
+      for (const j of jank.slice(0, 8)) console.log(`     slow frame: ${j}`);
       const p95 = pct(ms, 0.95);
       console.log(`frames ${ms.length}  avg ${(1000 / avg(ms)).toFixed(1)} fps  p50 ${pct(ms, 0.5).toFixed(2)}  p95 ${p95.toFixed(2)}  p99 ${pct(ms, 0.99).toFixed(2)}  max ${Math.max(...ms).toFixed(1)} ms  @ ${info.size.join('x')} ${info.q}`);
       console.log(`flips forced: ${forced.join(', ') || 'none'}  draw calls ${info.calls}  geometries ${info.memory.geometries}  textures ${info.memory.textures}  programs ${info.programs}`);
       expect(p95 < 18, `p95 frame time under 18 ms (${p95.toFixed(2)})`);
+      const worst = Math.max(...ms);
+      expect(worst < 33, `no frame over 33 ms, transitions included (${worst.toFixed(1)})`);
       expect(info.calls < 150, `under 150 draw calls (${info.calls})`);
 
       const before = await page.evaluate(() => window.__FEVER_DEBUG__.sim.tick);
@@ -66,6 +70,32 @@ const { errors, warnings } = await session(
       await sleep(80);
       const after = await page.evaluate(() => ({ t: window.__FEVER_DEBUG__.sim.tick, i: window.__FEVER_DEBUG__.sim.flip.plan.index, p: window.__FEVER_DEBUG__.game.phase }));
       expect(after.t < 60 && after.i === 0 && after.p === 'drive' && before > 1000, `R restarts at once (tick ${before} -> ${after.t})`);
+    }
+
+    if (want('save')) {
+      const load = async (raw) => {
+        await page.evaluate((raw) => localStorage.setItem('fever-road', raw), raw);
+        await page.reload();
+        await page.waitForFunction(() => window.__FEVER_DEBUG__?.ready === true, null, { timeout: 20000 });
+        return page.evaluate(() => window.__FEVER_DEBUG__.game.save);
+      };
+      const v1 = await load(JSON.stringify({ version: 1, noticed: true, autoQuality: 'high', shards: 17, settings: { quality: 'high', calm: true, music: 'loud' }, best: { score: 5, distance: 1, flips: 0, code: 'A:0' } }));
+      expect(v1.version === 2 && v1.shards === 17 && v1.settings.calm === true && v1.settings.music === 0.8 && Array.isArray(v1.secrets), 'version 1 save migrates, wrong types fall back');
+      const bad = await load('{"version":2,"shards":');
+      expect(bad.version === 2 && bad.shards === 0, 'a damaged save starts fresh');
+      const banked = await page.evaluate(async () => {
+        const d = window.__FEVER_DEBUG__;
+        d.game.save.noticed = true;
+        d.game.save.autoQuality = 'high';
+        d.start('BANK:0');
+        await d.until(() => d.sim.tick > 60);
+        d.sim.stats.shards = 4;
+        d.sim.lucidity = 1;
+        d.sim.hurt();
+        await d.until(() => d.game.phase === 'over', 5000);
+        return JSON.parse(localStorage.getItem('fever-road'));
+      });
+      expect(banked.shards === 4 && banked.best.code === 'BANK:0' && banked.runs === 1, 'a finished run is banked in localStorage');
     }
 
     if (want('seed') && has.flips.length >= 2) {

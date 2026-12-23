@@ -275,7 +275,7 @@ export class Sim {
 
   solidAt(x: number, s: number): boolean {
     for (const h of this.holes) if (s > h.s0 && s < h.s1 && Math.abs(x - h.x) >= h.w) return false;
-    return true;
+    return this.flip.def.road.solid?.(x, s, this.flip.t) ?? true;
   }
 
   // ---------------------------------------------------------------- step
@@ -564,6 +564,10 @@ export class Sim {
           continue;
         }
         if (c.invuln > 0) continue;
+        if (this.flip.def.bumpers) {
+          this.bump(e, base);
+          continue;
+        }
         e.hit = this.time;
         c.invuln = 1.9;
         c.speed *= 0.5;
@@ -591,6 +595,23 @@ export class Sim {
         }
       }
     }
+  }
+
+  /** Pinball rules: everything solid is also a spring. */
+  private bump(e: Entity, y: number): void {
+    const c = this.car;
+    c.vx = (Math.sign(-this.dx(e.x)) || 1) * 24;
+    c.vy = 9;
+    c.grounded = false;
+    c.airTime = 0;
+    c.invuln = 0.28;
+    e.phase = this.flip.t;
+    this.score += 200 * this.multiplier;
+    this.heat(0.22);
+    c.boost = Math.min(1, c.boost + 0.08);
+    this.note(`bump #${e.id}`);
+    this.flip.def.bumped?.(e, this);
+    this.events.push({ type: 'cue', name: 'bump', x: e.x, s: e.s, y });
   }
 
   smash(e: Entity): void {
@@ -635,6 +656,7 @@ export class Sim {
         this.flip.plan = { ...this.flip.plan, duration: this.flip.t };
       }
     }
+    this.flip.def.pickup?.(e, this);
     this.events.push({ type: 'pickup', kind: e.kind as never, s: e.s, x: e.x, y: e.y, tag: e.tag });
   }
 
@@ -673,6 +695,11 @@ export class Sim {
     }
     this.note(`challenge ${ch.def.id} ${won ? 'won' : 'lost'}`);
     this.events.push({ type: 'challenge', phase: won ? 'won' : 'lost', id: ch.def.id });
+  }
+
+  /** A boss flip calls this from `start`. */
+  summon(hp: number): void {
+    this.bossHp = this.bossMax = hp;
   }
 
   /** Bosses call this when the car lands a hit. */

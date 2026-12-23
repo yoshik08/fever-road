@@ -54,6 +54,7 @@ void main(){
   vec2 d=A.xy-B.xy;float l=length(d);d=l>1e-4?d/l:vec2(0.,1.);
   float size=iC.w*(1.-t*t);
   A.xy+=d*position.y*(size+l)+vec2(-d.y,d.x)*position.x*size;
+  vK.rgb*=smoothstep(.8,4.5,-A.z);
   gl_Position=projectionMatrix*A;
 }`,
         `${commonHead(w.mat)}varying vec2 vQ;varying vec4 vK;
@@ -90,7 +91,7 @@ void main(){
   gl_Position=projectionMatrix*v;
 }`,
         `${commonHead(w.mat)}varying vec2 vQ;varying float vK;
-void main(){float f=(1.-vQ.y*vQ.y)*(1.-abs(vQ.x));gl_FragColor=vec4(mix(uAcc,vec3(1.),.5)*f*vK*.75,0.);}`,
+void main(){float f=max(1.-vQ.y*vQ.y,0.)*max(1.-abs(vQ.x),0.);gl_FragColor=vec4(mix(uAcc,vec3(1.),.5)*f*vK*.75,0.);}`,
       );
       w.addMesh(geo, mat, 45);
     });
@@ -118,10 +119,11 @@ void main(){
   float wide=(.05+.06*uDrive.y)*(1.-t);
   vec3 r=vec3(h.x+aT.y*.62+aT.z*wide,h.y+.55,h.z);
   vQ=vec2(aT.z,t);vK=h.w;
-  gl_Position=projectionMatrix*viewMatrix*vec4(bend(r),1.);
+  vec4 v=viewMatrix*vec4(bend(r),1.);vK*=smoothstep(1.5,7.,-v.z);
+  gl_Position=projectionMatrix*v;
 }`,
         `${commonHead(w.mat)}varying vec2 vQ;varying float vK;
-void main(){float f=(1.-vQ.y)*(1.-vQ.x*vQ.x);gl_FragColor=vec4(mix(vec3(1.,.08,.12),uAcc,uDrive.y)*f*vK*(.9+.7*uDrive.y),0.);}`,
+void main(){float f=max(1.-vQ.y,0.)*max(1.-vQ.x*vQ.x,0.);gl_FragColor=vec4(mix(vec3(1.,.08,.12),uAcc,uDrive.y)*f*vK*(.9+.7*uDrive.y),0.);}`,
         { uTrail: { value: this.trail } },
       );
       w.addMesh(geo, mat, 44);

@@ -14,6 +14,11 @@ export class Loom {
   private index = 0;
   private textures: THREE.Texture[] = [];
   world: World | null = null;
+  /**
+   * Compiles in flight. The driver works on other threads, but its results still pass through the one
+   * thread that also draws, so during play shaders go in single file.
+   */
+  private lanes = 1;
   /** Longest slice in milliseconds, for the debug overlay. */
   worst = 0;
 
@@ -37,6 +42,10 @@ export class Loom {
     this.stage = 'done';
   }
 
+  get label(): string {
+    return `${this.world?.def.id ?? '-'}:${this.stage}${this.index}`;
+  }
+
   get busy(): boolean {
     return this.stage !== 'done';
   }
@@ -47,9 +56,8 @@ export class Loom {
     if (!w || this.stage === 'done') return;
     const t0 = performance.now();
     do {
-      const before = this.stage;
+      if ((this.stage === 'compile' && this.pending >= this.lanes) || (this.stage === 'wait' && this.pending > 0)) break;
       this.step(w);
-      if (before === 'wait' && this.stage === 'wait') break;
     } while (this.busy && performance.now() - t0 < budget);
     this.worst = Math.max(this.worst, performance.now() - t0);
   }
@@ -63,7 +71,7 @@ export class Loom {
         else {
           this.stage = 'compile';
           this.index = 0;
-          this.textures = [w.path.texture];
+          this.textures = [w.path.texture, ...w.textures];
         }
         return;
       }
@@ -132,10 +140,12 @@ export class Loom {
 
   /** Finishes everything now. Only for boot, before anything is on screen. */
   async finish(): Promise<void> {
+    this.lanes = 64;
     while (this.busy) {
       this.work(24);
       await new Promise((r) => setTimeout(r, 0));
     }
+    this.lanes = 1;
   }
 
   dispose(): void {

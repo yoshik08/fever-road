@@ -89,6 +89,14 @@ vec3 bend(vec3 r,inout vec3 n){
   return P+qrot(Q,o);
 }
 vec3 bend(vec3 r){vec3 n=vec3(0,1,0);return bend(r,n);}
+/** Keeps an object stiff: only its anchor follows the road, so big shapes off to the side do not shear. */
+vec3 plant(vec3 c,vec3 p,inout vec3 n){
+  vec3 P;vec4 Q;frameAt(c.z,P,Q);
+  float k=curlAt(c.z);vec3 o=vec3(c.xy,0.);
+  if(abs(k)>1e-4){float R=1./k,a=c.x*k;float cs=cos(a),sn=sin(a);
+    o=vec3((R-c.y)*sn,R-(R-c.y)*cs,0.);p=vec3(p.x*cs-p.y*sn,p.x*sn+p.y*cs,p.z);n=vec3(n.x*cs-n.y*sn,n.x*sn+n.y*cs,n.z);}
+  n=qrot(Q,n);return P+qrot(Q,o+p);
+}
 `;
 
 export const SHADE = /* glsl */ `

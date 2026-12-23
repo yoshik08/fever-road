@@ -88,7 +88,7 @@ void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){
   c=exp2((log2(c+1e-4)-log2(.18))*gradeA.y+log2(.18));
   float t=smoothstep(0.,.8,l);
   c*=mix(vec3(1.),mix(gradeLo,gradeHi,t),gradeA.w);
-  vec2 d=(uv-.5)*vec2(1.,.86);float r=dot(d,d)*2.;
+  vec2 d=(vUv-.5)*vec2(1.,.86);float r=dot(d,d)*2.;
   if(gradeC.y>0.){float v=pow(l/(1.+l),.7);vec3 th=clamp(vec3(v*2.4-.55,sin(v*3.1416)*1.1-.15+step(.86,v),1.1-abs(v-.28)*3.4),0.,1.);c=mix(c,th*th*2.1,gradeC.y);}
   if(gradeC.z>0.){vec3 v=c/(1.+c);v=1.-v;v=v*v*v;c=mix(c,v*2.2,gradeC.z);}
   if(gradeC.w>0.){vec3 v=c/(1.+c);v=(floor(v*5.+.5*(gh(floor(px/2.))-.5))+.5)/5.;c=mix(c,v/max(1.02-v,.02),gradeC.w);}
@@ -103,9 +103,9 @@ void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){
   float g=(rnd-.5)*gradeB.y*.085;c+=g*(sqrt(max(gl(c),0.))*.55+.012);
   c+=gradeFlash*gradeE.x;
   c=mix(c,vec3(9.),gradeE.y);
-  if(gradeE.z>0.){float k=1.-gradeE.z;float bend=(uv.x-.5)*(uv.x-.5)*.55;float up=.5+k*.62-bend*k*1.6,dn=.5-k*.62+bend*k*1.6;
-    float m=smoothstep(up,up-.05-.1*k,uv.y)*smoothstep(dn,dn+.05+.1*k,uv.y);float glow=(1.-m)*m*4.;c=c*m+vec3(.5,.06,.03)*glow*.35;}
-  if(gradeE.w>0.){c*=step(gradeE.w*.11,uv.y)*step(uv.y,1.-gradeE.w*.11);}
+  if(gradeE.z>0.){float k=1.-gradeE.z;float bend=(vUv.x-.5)*(vUv.x-.5)*.55;float up=.5+k*.62-bend*k*1.6,dn=.5-k*.62+bend*k*1.6;
+    float m=smoothstep(up,up-.05-.1*k,vUv.y)*smoothstep(dn,dn+.05+.1*k,vUv.y);float glow=(1.-m)*m*4.;c=c*m+vec3(.5,.06,.03)*glow*.35;}
+  if(gradeE.w>0.){c*=step(gradeE.w*.11,vUv.y)*step(vUv.y,1.-gradeE.w*.11);}
   outputColor=vec4(max(c,vec3(0.)),inputColor.a);
 }`;
 
@@ -175,6 +175,7 @@ void main(){
       }
     }
   }else if(uMode==1){ // liquid wipe
+    p=.2+.8*p;
     float w=fbm(vec2(uv.x*3.+uSeed,uClock*.35))*.42+.12*sin(uv.x*9.+uClock*2.5+uSeed);
     float f=uv.y+w-.05-(1.-p)*1.65+.2;f=-f+.35;
     float d=f;vec2 rf=vec2(0.,exp(-abs(d)*16.)*.09);
@@ -258,7 +259,8 @@ class TearPass extends Pass {
     this.enabled = false;
   }
 
-  /** Copies the last rendered scene, still in HDR, before the new world is drawn over it. */
+  /** Copies the last rendered scene, still in HDR, before the new world is drawn over it. The target is
+   *  kept between flips: allocating one costs more than a frame. */
   capture(renderer: THREE.WebGLRenderer, source: THREE.WebGLRenderTarget): void {
     if (this.snap.width !== this.w || this.snap.height !== this.h) this.snap.setSize(this.w, this.h);
     this.draw(renderer, this.copy, source.texture, null, this.snap);
@@ -295,11 +297,6 @@ class TearPass extends Pass {
     this.echoAmount = 0;
     this.echoFresh = true;
     for (const h of this.hist) if (h.width > 4) h.setSize(4, 4);
-  }
-
-  /** Frees the snapshot once a transition is over. */
-  release(): void {
-    if (this.snap.width > 4) this.snap.setSize(4, 4);
   }
 
   override setSize(w: number, h: number): void {
@@ -422,13 +419,20 @@ export class Post {
     return this.tear.progress < 1;
   }
 
+  finishTear(): void {
+    this.tear.progress = 1;
+  }
+
   /** Runs every pass once so no shader is compiled mid-game. */
   prime(): void {
     this.tear.enabled = true;
     this.tear.capture(this.renderer, this.composer.inputBuffer);
-    this.tear.progress = 0.5;
     this.tear.echoAmount = 0.5;
-    this.composer.render(0.016);
+    for (let mode = 0; mode < TRANSITIONS.length; mode++) {
+      this.tear.progress = 0.5;
+      this.tear.tear.uniforms['uMode']!.value = mode;
+      this.composer.render(0.016);
+    }
     this.tear.progress = 1;
     this.composer.render(0.016);
     this.tear.stopEcho();
@@ -464,7 +468,6 @@ export class Post {
     const t = this.tear;
     if (t.progress < 1) {
       t.progress = Math.min(1, t.progress + dt / this.tearLength);
-      if (t.progress >= 1) t.release();
     }
     t.tear.uniforms['uP']!.value = t.progress;
     t.tear.uniforms['uClock']!.value = time;

@@ -37,7 +37,8 @@ export class Input {
     addEventListener('keydown', (e) => {
       this.onAnyKey(e);
       if (this.typing) return;
-      if (/^(Arrow|Space|Tab|F3)/.test(e.code)) e.preventDefault();
+      // Enter and Space must not also press the focused button by themselves.
+      if (/^(Arrow|Space|Enter|NumpadEnter|F3)/.test(e.code)) e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
       if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') this.jumpQueued = true;
@@ -165,6 +166,8 @@ const KEY_COMMANDS: Record<string, Command | undefined> = {
   Escape: 'pause',
   KeyP: 'pause',
   Enter: 'confirm',
+  NumpadEnter: 'confirm',
+  Space: 'confirm',
   Backspace: 'back',
   F3: 'debug',
   F9: 'photo',

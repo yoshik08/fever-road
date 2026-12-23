@@ -1,0 +1,74 @@
+// Walks every screen with the keyboard and photographs it.
+import { session, shot, sleep } from './harness.mjs';
+import { sheet } from './sheet.mjs';
+
+const seen = {};
+const names = [];
+const snap = async (page, n) => {
+  await shot(page, `ui-${n}`);
+  names.push(`ui-${n}`);
+};
+const { errors } = await session(
+  async (page) => {
+    const dbg = (fn, a) => page.evaluate(fn, a);
+    const where = () => dbg(() => window.__FEVER_DEBUG__.game.phase);
+    await sleep(500);
+    await snap(page, 'notice');
+    await page.keyboard.press('Enter');
+    await sleep(1500);
+    await snap(page, 'title');
+    await dbg((n) => {
+      const s = window.__FEVER_DEBUG__.game.save;
+      window.__FEVER_DEBUG__.flips().slice(1, 1 + n).forEach((f) => (s.seen[f.id] = 2));
+      s.shards = 60;
+    }, 5);
+    for (const [i, n] of [[3, 'codex'], [4, 'settings'], [2, 'code']]) {
+      for (let k = 0; k < i; k++) await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await sleep(250);
+      if (n === 'codex') await page.keyboard.press('Tab'), await page.keyboard.press('Tab');
+      await snap(page, n);
+      await page.keyboard.press('Escape');
+      await sleep(150);
+    }
+    await page.keyboard.press('Enter');
+    await sleep(400);
+    console.log('after Enter on title:', await where());
+    await dbg(() => window.__FEVER_DEBUG__.autopilot(true));
+    await dbg(() => window.__FEVER_DEBUG__.flip('piano', ['moon', 'tape'], { settle: false }));
+    await sleep(1500);
+    await snap(page, 'flipname');
+    await dbg(() => {
+      const g = window.__FEVER_DEBUG__.sim;
+      g.fever = 40.6;
+      g.lucidity = 2;
+      g.score = 48213;
+      g.challengeAt = 0;
+    });
+    await sleep(2600);
+    await snap(page, 'hud');
+    await page.keyboard.press('Escape');
+    await sleep(300);
+    await snap(page, 'pause');
+    await page.keyboard.press('Escape');
+    await dbg(() => {
+      const d = window.__FEVER_DEBUG__;
+      d.immortal(false);
+      d.sim.stats.shards = 9;
+      d.sim.lucidity = 0;
+      d.sim.hurt();
+    });
+    await sleep(2300);
+    console.log('after last eye closes:', await where());
+    await snap(page, 'over');
+    const t = Date.now();
+    await page.keyboard.press('r');
+    await dbg(() => window.__FEVER_DEBUG__.until(() => window.__FEVER_DEBUG__.sim.tick > 1 && window.__FEVER_DEBUG__.sim.tick < 200, 2000));
+    console.log(`R to moving: ${Date.now() - t} ms, phase ${await where()}`);
+    await sleep(250);
+    await snap(page, 'restart');
+  },
+  { width: 1600, height: 900, save: { noticed: false, ...seen } },
+);
+await sheet('ui-sheet', 2, names, 900);
+console.log(errors.length ? `ERRORS\n${errors.slice(0, 5).join('\n---\n').slice(0, 3000)}` : 'no errors');

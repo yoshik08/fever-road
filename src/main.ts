@@ -1,22 +1,53 @@
 import './style.css';
-import { Game, titleCode } from './game';
+import { makeCode } from './core/rng';
 import { loadSave } from './core/save';
 import { DebugOverlay, installDebug } from './debug';
+import { Game, titleCode } from './game';
+import type { QualityId } from './render/quality';
+import { avgTail, pickQuality } from './render/pick';
+import { Ui } from './ui/ui';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
-const ui = document.querySelector<HTMLElement>('#ui')!;
+const surface = document.querySelector<HTMLElement>('#ui')!;
 const params = new URLSearchParams(location.search);
 const save = loadSave();
-const game = new Game(canvas, ui, save);
+const game = new Game(canvas, surface, save);
+const ui = new Ui(surface, game);
 const overlay = new DebugOverlay(game);
-game.onCommand = (c) => {
-  if (c === 'debug') overlay.toggle();
-  else if (c === 'restart' || c === 'confirm') game.startFresh(99);
-  else if (c === 'pause') game.pause(game.phase !== 'pause');
-};
-game.onFrame = () => overlay.update(performance.now());
 
-await game.setup('high', titleCode());
-game.setPhase('title');
+game.input.onCommand = (c) => {
+  if (c === 'debug') overlay.toggle();
+  else if (c !== 'confirm' || !ui.overIsFresh) ui.command(c);
+};
+game.onEvent = (e) => ui.event(e);
+game.onDrawn = () => {
+  ui.afterFrame();
+  overlay.update(performance.now());
+};
+game.onFrame = () => ui.update(performance.now());
+
+const wanted = (): QualityId => (save.settings.quality === 'auto' ? (save.autoQuality ?? 'high') : save.settings.quality);
+const rebuild = async (q: QualityId): Promise<void> => {
+  if (game.quality.id === q) return;
+  const phase = game.phase;
+  game.phase = 'boot';
+  await game.setup(q, null);
+  game.phase = phase;
+};
+ui.onQuality = () => void rebuild(wanted());
+
+await game.setup(wanted(), titleCode());
 requestAnimationFrame(game.frame);
-if (params.get('debug') === '1') installDebug(game, () => null);
+game.start(makeCode('TITLE-0', 99), true);
+
+if (!save.noticed) {
+  ui.notice();
+  // The first launch reads a page of text anyway: the right moment to time some frames.
+  if (save.autoQuality === null) {
+    const q = await pickQuality(game, rebuild);
+    save.autoQuality = q;
+    game.persist();
+    if (save.settings.quality === 'auto') await rebuild(q);
+  }
+}
+if (params.get('debug') === '1') installDebug(game, () => null, avgTail);

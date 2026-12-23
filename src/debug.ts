@@ -62,7 +62,7 @@ declare global {
 }
 
 /** Exists only with `?debug=1`. Works in the production build. */
-export function installDebug(game: Game, audio: () => unknown): void {
+export function installDebug(game: Game, audio: () => unknown, tail: (l: number[], p: number) => number): void {
   const sim = game.sim;
   const modsOf = (ids: string[] = []): Modifier[] => ids.map((id) => modById(id)).filter((m): m is Modifier => m !== undefined);
   const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -76,7 +76,7 @@ export function installDebug(game: Game, audio: () => unknown): void {
   };
 
   /** Forces the next flip and waits until it is on screen and the wipe is over. */
-  const flip = async (id: string, mods: string[] = [], opts: { duration?: number; transition?: TransitionId; settle?: boolean } = {}): Promise<boolean> => {
+  const flip = async (id: string, mods: string[] = [], opts: { duration?: number; transition?: TransitionId; settle?: boolean; cut?: boolean } = {}): Promise<boolean> => {
     const def = flipById(id);
     if (!def) throw new Error(`no flip ${id}`);
     const i = sim.flip.plan.index + 1;
@@ -84,10 +84,14 @@ export function installDebug(game: Game, audio: () => unknown): void {
     sim.director.force(i, def, modsOf(mods), opts.duration ?? 600);
     if (opts.transition) plan.transition = opts.transition;
     game.prepareNext();
+    if (opts.cut) await game.loom.finish();
     if (!(await until(() => game.next?.ready === true))) return false;
     sim.flip.plan = { ...sim.flip.plan, duration: sim.flip.t };
     const ok = await until(() => sim.flip.plan.index === i);
-    if (ok && opts.settle !== false) await until(() => !game.post.tearing && !game.rig.inShot);
+    if (ok && opts.cut) {
+      game.post.finishTear();
+      game.rig.cut();
+    } else if (ok && opts.settle !== false) await until(() => !game.post.tearing && !game.rig.inShot);
     return ok;
   };
 
@@ -102,7 +106,8 @@ export function installDebug(game: Game, audio: () => unknown): void {
     renderer: () => game.rendererName,
     info: () => ({ memory: { ...game.renderer.info.memory }, programs: game.renderer.info.programs?.length ?? 0, calls: game.stats.calls, triangles: game.stats.triangles }),
     audio,
-    setQuality: (id: QualityId) => game.setup(id, sim.code).then(() => game.start(sim.code)),
+    tail,
+    setQuality: (id: QualityId) => game.setup(id, null),
     start: (seed: string, depth = 99) => game.start(seed.includes(':') ? parseCode(seed, depth) : makeCode(seed, depth)),
     autopilot: (on: boolean) => {
       game.autopilot = on;
@@ -145,6 +150,7 @@ export function installDebug(game: Game, audio: () => unknown): void {
       }
       return { log: g.log.map((l) => `${l.tick} ${l.what}`), stats: g.stats, score: g.score, flips: g.flip.plan.index, time: g.time };
     },
+    jank: () => game.jank.splice(0),
     trace: (on: boolean) => {
       const t = game.trace;
       game.trace = on ? [] : null;

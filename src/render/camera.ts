@@ -63,6 +63,11 @@ export class CameraRig {
     return this.shot !== 'none' && this.shotT < 1;
   }
 
+  cut(): void {
+    this.shot = 'none';
+    this.shotT = 1;
+  }
+
   reset(x = 0, y = 0): void {
     this.x = x;
     this.y = y;

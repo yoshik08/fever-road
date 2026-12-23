@@ -292,3 +292,59 @@ export function capsuleHalf(r = 0.78, len = 0.95): THREE.BufferGeometry {
   }
   return new THREE.LatheGeometry(pts, 30);
 }
+
+/** Outline of an n-pointed star. */
+export function star(n: number, r1: number, r2: number): [number, number][] {
+  return Array.from({ length: n * 2 }, (_, i) => {
+    const a = (i / (n * 2)) * Math.PI * 2 + Math.PI / 2;
+    const r = i % 2 ? r2 : r1;
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  });
+}
+
+/** One gore of a dome, `arc` radians wide, sagging towards the rim: umbrellas, balloons, tents. */
+export function petal(r: number, arc: number, height: number, sag = 0.16): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const n = 8;
+  const m = 6;
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
+    const t = i / n;
+    const u = (j / m - 0.5) * 2;
+    const a = u * arc * 0.5;
+    const q = Math.sin(t * Math.PI * 0.5) * r;
+    // Fabric pulls in between the ribs.
+    const pull = 1 - sag * t * t * (1 - u * u);
+    pos.push(Math.cos(a) * q * pull, Math.cos(t * Math.PI * 0.5) * height, Math.sin(a) * q * pull);
+  }
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+    const a = i * (m + 1) + j;
+    idx.push(a, a + 1, a + m + 1, a + 1, a + m + 2, a + m + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Open cylinder along z with an elliptic section, normals facing in. */
+export function tunnel(rx: number, ry: number, ring: number, rows: number, depth = 8): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const idx: number[] = [];
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= ring; i++) {
+    const a = (i / ring) * Math.PI * 2;
+    pos.push(Math.cos(a) * rx, Math.sin(a) * ry, depth / 2 - (j / rows) * depth);
+    nor.push(-Math.cos(a), -Math.sin(a), 0);
+  }
+  for (let j = 0; j < rows; j++) for (let i = 0; i < ring; i++) {
+    const q = j * (ring + 1) + i;
+    idx.push(q, q + ring + 1, q + 1, q + 1, q + ring + 1, q + ring + 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  return g;
+}
