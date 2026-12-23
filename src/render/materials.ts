@@ -111,7 +111,7 @@ void main(){
   float age=max(iB.z,0.);
   ${hazard === 'planks'
     // Wood: long pieces, thrown forwards and to the sides, tumbling. The light over it just goes out.
-    ? `if(iB.z>=0.){if(position.y>4.)p*=0.;else{vec3 c=(floor(position*vec3(2.45,.9,.01))+.5)/vec3(2.45,.9,1.);c.z=0.;vec3 h=h33(c+iB.y*9.+3.);vec3 q=p-c*1.38;float t=age;q.xy=rot((h.x-.5)*22.*t)*q.xy;q.yz=rot((h.y-.3)*26.*t)*q.yz;n.xy=rot((h.x-.5)*22.*t)*n.xy;p=c*1.38+q*max(0.,1.-t*.75);p.x+=((h.z-.5)*13.+sign(c.x)*5.)*t;p.y+=(4.+9.*h.x)*t-17.*t*t;p.z-=(26.+34.*h.y)*t;}}`
+    ? `if(iB.z>=0.){if(position.y<.125||aMat.z>.3)p*=0.;else{float up=step(1.9,position.y);vec3 c=vec3(floor(position.x/.41+.5)*.41,mix(.98,2.65,up),0.);vec3 h=h33(vec3(c.x*3.1+7.,up*5.+iB.y*9.,iB.y*3.));float t=age;vec3 q=p-c*1.38;float a1=(h.x-.5)*20.*t,a2=(h.y-.25)*24.*t;q.yz=rot(a2)*q.yz;n.yz=rot(a2)*n.yz;q.xy=rot(a1)*q.xy;n.xy=rot(a1)*n.xy;p=c*1.38+q*(1.-smoothstep(.10,.40,t));p.x+=(c.x*6.+(h.z-.5)*7.)*t;p.y+=(3.+8.*h.x)*t-15.*t*t;p.z-=(52.+38.*h.y)*t;}}`
     : hazard
     ? `if(iB.z>=0.){vec3 d=h33(floor(position*1.7)+iB.y*9.)-.5;p+=d*age*vec3(16.,12.,10.)+n*age*3.;p.y+=age*5.-age*age*13.;p*=max(0.,1.-age*1.15);}`
     : `if(iB.z>=0.){float q=sat(age*2.6);p=p*(1.+q*1.4)*(1.-q);p.xz=rot(q*5.)*p.xz;p.y+=q*2.2;}`}

@@ -308,6 +308,7 @@ const parts = {
         d.autopilot(true);
         d.night(1, 5);
         await d.until(() => d.sim.flip.plan.index === 1);
+        await d.until(() => d.sim.flip.t > 4.6);
         const g = d.sim;
         const e = g.spawn('memory', g.car.s + 90, g.car.x);
         window.__door = e;
