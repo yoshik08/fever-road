@@ -497,7 +497,8 @@ export class Game {
     w.setCamera(this.rig.camera.position);
     this.projectSun(w);
     for (const key of ['lids', 'white', 'flash', 'cracks', 'delirium', 'speed', 'swim', 'fever', 'dark', 'drift', 'trip', 'heat'] as const) p[key] = damp(p[key], 0, 5, dt);
-    p.punch = 0;
+    // The frame of ink after a crash as well: whoever paused in it and went home had a bedroom of ink.
+    p.punch = p.impact = 0;
     p.bars = damp(p.bars, 0, 5, dt);
     w.probe(this.renderer);
     p.render(Math.max(dt, 1e-4), this.time);
