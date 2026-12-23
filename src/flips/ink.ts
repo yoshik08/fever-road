@@ -13,8 +13,8 @@ export default defineFlip({
   skyLib: 'float brush(vec2 q){return fbm(vec2(q.x*1.2,q.y*14.));}',
   sky: `float y=d.y,a=atan(d.x,-d.z);float pap=.93+.05*fbm(d*40.)+.03*fbm(d*9.);vec3 c=vec3(.93,.89,.79)*pap;
     // Mountains as single strokes, paler with distance
-    for(int i=0;i<4;i++){float f=float(i);float h=.36-f*.075+ .16*(fbm(vec2(a*(1.3+f*.7)+f*7.,f))-.5)*2.+.03*fbm(vec2(a*14.,f*3.));float e=h-y;float w=smoothstep(0.,.015,e)*(smoothstep(.34,.0,e)*.75+.05);w*=.55+.65*brush(vec2(a*3.+f*5.,y*2.));c=mix(c,vec3(.10,.10,.13)+(3.-f)*.13,clamp(w*(.35+f*.17),0.,1.));}
-    vec3 u=normalize(cross(vec3(0,1,0),uSunDir)),v=cross(uSunDir,u);vec2 s=vec2(dot(d,u),dot(d,v));float r=length(s)+.012*fbm(s*22.);c=mix(c,vec3(.80,.10,.06),smoothstep(.135,.125,r)*step(0.,dot(d,uSunDir))*(.80+.25*fbm(vec2(s.x*4.,s.y*38.))));
+    for(int i=0;i<4;i++){float f=float(i);if(y>.56-f*.075)continue;float h=.36-f*.075+ .16*(fbm(vec2(a*(1.3+f*.7)+f*7.,f))-.5)*2.+.03*fbm(vec2(a*14.,f*3.));float e=h-y;if(e<=0.)continue;float w=smoothstep(0.,.015,e)*(smoothstep(.34,.0,e)*.75+.05);w*=.55+.65*brush(vec2(a*3.+f*5.,y*2.));c=mix(c,vec3(.10,.10,.13)+(3.-f)*.13,clamp(w*(.35+f*.17),0.,1.));}
+    vec3 u=normalize(cross(vec3(0,1,0),uSunDir)),v=cross(uSunDir,u);vec2 s=vec2(dot(d,u),dot(d,v));if(dot(d,uSunDir)>0.&&length(s)<.135){float r=length(s)+.012*fbm(s*22.);c=mix(c,vec3(.80,.10,.06),smoothstep(.135,.125,r)*(.80+.25*fbm(vec2(s.x*4.,s.y*38.))));}
     // Birds, two strokes each
     vec2 b=vec2(a*6.-uTime*.12,y*8.);vec2 id=floor(b);vec2 f=(fract(b)-.5)*2.;float fl=.35+.2*sin(uTime*5.+h21(id)*30.);float wg=abs(f.y-fl*abs(f.x)+.2)*3.;c=mix(c,vec3(.08),smoothstep(.16,.05,wg)*step(abs(f.x),.5)*step(.86,h21(id+5.))*step(.22,y)*step(y,.8));return c;`,
   road: {

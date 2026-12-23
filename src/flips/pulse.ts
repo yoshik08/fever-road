@@ -15,7 +15,7 @@ export default defineFlip({
   look: { shadows: 0x1a5a9a, highlights: 0xe8fbff, tint: 0.4, bloom: 0.95, saturation: 1.1, contrast: 1.25, grain: 1.8, vignette: 0.6, rays: 0 },
   sky: `float r=length(d.xy);vec3 c=vec3(.004,.012,.022);
     // The heart, a long way down the corridor
-    vec2 q=vec2(d.x,-d.y+.02)/(.20+.035*uBeat.x);q.x=abs(q.x);float h=length(q-vec2(.42,-.32))-.52;h=min(h,max(abs(q.x)*.78+q.y*.62-.60,-q.y-.3));float g=exp(-max(h,0.)*5.);if(d.z<0.)c+=vec3(1.6,.42,.10)*(smoothstep(.04,-.04,h)*(.45+.35*fbm(q*4.+uTime*.3))+g*.35)*(.5+.9*uBeat.x*(1.-.6*uCalm));return c;`,
+    vec2 q=vec2(d.x,-d.y+.02)/(.20+.035*uBeat.x);q.x=abs(q.x);float h=length(q-vec2(.42,-.32))-.52;h=min(h,max(abs(q.x)*.78+q.y*.62-.60,-q.y-.3));float g=exp(-max(h,0.)*5.);if(d.z<0.){float body=smoothstep(.04,-.04,h);if(body>0.)body*=.45+.35*fbm(q*4.+uTime*.3);c+=vec3(1.6,.42,.10)*(body+g*.35)*(.5+.9*uBeat.x*(1.-.6*uCalm));}return c;`,
   road: {
     halfWidth: Math.PI * R, edge: 'wrap', curl: 1 / R,
     shape: { yaw: 1.2, yawLen: 330, pitch: 0.6, pitchLen: 290, bank: 0 },

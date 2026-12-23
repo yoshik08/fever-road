@@ -12,12 +12,13 @@ export default defineFlip({
   car: 'umbrella',
   palette: { sunDir: [0.3, 0.55, -0.8], sun: 0xb8c8ff, sunPower: 0.9, ambient: 1.05, fog: 0x1a2a4a, fogFar: 260, fogTint: 0.35, hazard: 0xff7a1a, edge: 0xd8e4ff, accent: 0xfff27a, road: 0x0d1220 },
   look: { shadows: 0x2a4a9a, highlights: 0xe8f0ff, tint: 0.3, bloom: 0.75, contrast: 1.2, saturation: 0.95, rays: 0.2 },
-  sky: `float y=d.y,a=atan(d.x,-d.z);vec2 q=d.xz/(abs(y)+.12);float n=fbm(q*.55+vec2(uTime*.05,0.)),m=fbm(q*1.6+n*2.-uTime*.03);
+  sky: `float y=d.y,a=atan(d.x,-d.z);vec2 q=d.xz/(abs(y)+.12);vec3 bl=vec3(.8,.9,1.3)*uMem.y;
+    if(y<0.){float w=fbm(q*3.+uTime*.6);return mix(vec3(.01,.02,.05),vec3(.10,.16,.28),w)+bl*.1;}
+    float n=fbm(q*.55+vec2(uTime*.05,0.)),m=fbm(q*1.6+n*2.-uTime*.03);
     vec3 c=mix(vec3(.05,.08,.17),vec3(.30,.38,.55),smoothstep(.35,.8,m)*smoothstep(-.02,.5,y));c=mix(c,vec3(.16,.24,.42),smoothstep(.12,.0,abs(y)));
-    float t=uMem.x;vec3 bl=vec3(.8,.9,1.3)*uMem.y;c+=bl*smoothstep(.4,.9,m)*mix(1.6,.35,uCalm)*smoothstep(1.4,.0,abs(a-t));
+    float t=uMem.x;c+=bl*smoothstep(.4,.9,m)*mix(1.6,.35,uCalm)*smoothstep(1.4,.0,abs(a-t));
     // Bolts
-    float bx=a-t-(fbm(vec2(y*7.,t*9.))-.5)*.5-(vn(vec2(y*38.,t*5.))-.5)*.07;float bolt=smoothstep(.02,.0,abs(bx))*smoothstep(-.1,.0,y);c+=vec3(1.4,1.6,2.4)*bolt*uMem.y*mix(3.,.8,uCalm);
-    if(y<0.){float w=fbm(q*3.+uTime*.6);c=mix(vec3(.01,.02,.05),vec3(.10,.16,.28),w)+bl*.1;}return c;`,
+    if(uMem.y>0.){float bx=a-t-(fbm(vec2(y*7.,t*9.))-.5)*.5-(vn(vec2(y*38.,t*5.))-.5)*.07;float bolt=smoothstep(.02,.0,abs(bx))*smoothstep(-.1,.0,y);c+=vec3(1.4,1.6,2.4)*bolt*uMem.y*mix(3.,.8,uCalm);}return c;`,
   road: {
     halfWidth: 8, edge: 'void', thickness: 1.2,
     shape: { yaw: 0.7, yawLen: 460, pitch: 0.2, pitchLen: 300, bank: 1.1 },

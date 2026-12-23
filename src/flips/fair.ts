@@ -15,7 +15,7 @@ export default defineFlip({
   sky: `float y=d.y,a=atan(d.x,-d.z);vec3 c=mix(vec3(.34,.10,.30),vec3(.035,.018,.13),smoothstep(-.02,.45,y));c=mix(c,vec3(.006,.005,.03),smoothstep(.4,1.,y));c+=stars(d,80.,.06)*1.5*smoothstep(.12,.5,y);
     // Searchlights, and the glow of a town that has gone to bed
     for(int i=0;i<4;i++){float f=float(i);float an=-1.5+f*1.05+.35*sin(uTime*.35+f*2.);float w=abs(a-an-(y*.25)*sin(uTime*.35+f*2.));c+=mix(vec3(.55,.75,1.),vec3(1.,.6,.8),f*.33)*smoothstep(.030+y*.03,.0,w)*smoothstep(-.02,.1,y)*smoothstep(.95,.1,y)*.16;}
-    float cl=fbm(vec2(a*2.4,y*8.+uTime*.01));c+=vec3(.5,.16,.3)*smoothstep(.55,.9,cl)*smoothstep(.45,.0,y)*.4;return c;`,
+    if(y<.45){float cl=fbm(vec2(a*2.4,y*8.+uTime*.01));c+=vec3(.5,.16,.3)*smoothstep(.55,.9,cl)*smoothstep(.45,.0,y)*.4;}return c;`,
   road: {
     halfWidth: 7.5, edge: 'rail', thickness: 0.5,
     shape: { yaw: 0.6, yawLen: 460, pitch: 0.46, pitchLen: 330, bank: 1.7, features: { loop: 0.7, drop: 0.6 } },

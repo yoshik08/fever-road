@@ -25,7 +25,7 @@ export default defineFlip({
   palette: { sunDir: [0.12, 0.13, -1], sun: 0xffd9a0, sunPower: 1.5, ambient: 1.05, fog: 0xf3c9a8, fogTint: 0.35, fogFar: 420, hazard: 0xffb46a, edge: 0xfff2d8, accent: 0xffd98a, road: 0x4a4650 },
   look: { exposure: 0.84, shadows: 0x7a8ac8, highlights: 0xffe9c8, tint: 0.24, bloom: 0.5, saturation: 1.05, contrast: 1.06, aberration: 0.3, vignette: 0.28, grain: 0.4, rays: 1.1 },
   sky: `float y=d.y,a=atan(d.x,-d.z);vec3 c=mix(vec3(1.05,.66,.42),vec3(.92,.70,.66),smoothstep(-.02,.12,y));c=mix(c,vec3(.42,.58,.80),smoothstep(.08,.5,y));c=mix(c,vec3(.16,.30,.58),smoothstep(.4,1.,y));
-    float s=acos(clamp(dot(d,uSunDir),-1.,1.));c+=vec3(1.6,1.1,.6)*smoothstep(.075,.07,s)+vec3(1.,.55,.25)*exp(-s*3.2)*.55;float cl=fbm(vec2(a*2.6+uTime*.004,y*12.));c=mix(c,vec3(1.25,.92,.78),smoothstep(.52,.8,cl)*smoothstep(.02,.1,y)*smoothstep(.5,.15,y)*.75);
+    float s=acos(clamp(dot(d,uSunDir),-1.,1.));c+=vec3(1.6,1.1,.6)*smoothstep(.075,.07,s)+vec3(1.,.55,.25)*exp(-s*3.2)*.55;if(y>.02&&y<.5){float cl=fbm(vec2(a*2.6+uTime*.004,y*12.));c=mix(c,vec3(1.25,.92,.78),smoothstep(.52,.8,cl)*smoothstep(.02,.1,y)*smoothstep(.5,.15,y)*.75);}
     c+=stars(d,90.,.04)*smoothstep(.45,.9,y)*.5;
     // Last night's moon, awake now, going the other way
     vec3 md=normalize(vec3(-.8,.5,-.55));float m=acos(clamp(dot(d,md),-1.,1.));c=mix(c,vec3(.95,.95,.98),smoothstep(.075,.07,m)*.42);return c;`,

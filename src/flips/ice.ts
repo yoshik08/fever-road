@@ -12,8 +12,8 @@ export default defineFlip({
   look: { shadows: 0x1a4ab0, highlights: 0xd8fff6, tint: 0.3, bloom: 0.7, saturation: 1.15, rays: 0.3 },
   sky: `float y=d.y,a=atan(d.x,-d.z);vec3 c=mix(vec3(.05,.16,.28),vec3(.004,.010,.04),smoothstep(-.02,.5,y));c+=(stars(d,80.,.08)+stars(d.zxy,150.,.06)*.6)*vec3(.9,1.,1.3)*1.6*smoothstep(-.02,.2,y);
     // Three curtains of light
-    for(int i=0;i<3;i++){float f=float(i);float w=sin(a*(1.6+f*.7)+f*2.1+uTime*.10)*.16+.10*sin(a*(4.+f)-uTime*.17);float b=.20+f*.17+w;float h=y-b;float ray=.45+.55*vn(vec2(a*(30.+f*9.)+uTime*.5,f*3.))*(.7+.5*vn(vec2(a*80.,uTime*.9)));float v=smoothstep(0.,.03,h)*exp(-h*(4.6+f))*ray;c+=mix(vec3(.08,1.25,.62),vec3(.75,.22,1.25),smoothstep(.0,.34,h+f*.05))*v*1.05*(1.+.4*uBeat.x);}
-    float m=acos(clamp(dot(d,uSunDir),-1.,1.));c+=vec3(1.3,1.4,1.5)*smoothstep(.052,.049,m)*(.75+.35*fbm(d*30.));c+=vec3(.2,.35,.5)*smoothstep(.02,.0,abs(m-.20))*.35+vec3(.2,.3,.4)*exp(-m*7.)*.5;return c;`,
+    for(int i=0;i<3;i++){float f=float(i);float w=sin(a*(1.6+f*.7)+f*2.1+uTime*.10)*.16+.10*sin(a*(4.+f)-uTime*.17);float b=.20+f*.17+w;float h=y-b;if(h<=0.)continue;float ray=.45+.55*vn(vec2(a*(30.+f*9.)+uTime*.5,f*3.))*(.7+.5*vn(vec2(a*80.,uTime*.9)));float v=smoothstep(0.,.03,h)*exp(-h*(4.6+f))*ray;c+=mix(vec3(.08,1.25,.62),vec3(.75,.22,1.25),smoothstep(.0,.34,h+f*.05))*v*1.05*(1.+.4*uBeat.x);}
+    float m=acos(clamp(dot(d,uSunDir),-1.,1.));if(m<.052)c+=vec3(1.3,1.4,1.5)*smoothstep(.052,.049,m)*(.75+.35*fbm(d*30.));c+=vec3(.2,.35,.5)*smoothstep(.02,.0,abs(m-.20))*.35+vec3(.2,.3,.4)*exp(-m*7.)*.5;return c;`,
   road: {
     halfWidth: 10, edge: 'soft', thickness: 0.4,
     shape: { yaw: 0.9, yawLen: 520, pitch: 0.08, pitchLen: 400, bank: 0.3 },

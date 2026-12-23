@@ -16,7 +16,7 @@ export default defineFlip({
   sky: `float y=d.y,a=atan(d.x,-d.z);float dr=vn(vec2(a*7.,1.))*.5+vn(vec2(a*21.,4.))*.25;float yy=y+dr*.35*(.6+.4*sin(uTime*.2+a*4.));
     vec3 c=mix(vec3(.80,.17,.05),vec3(.24,.02,.07),smoothstep(-.05,.30,yy));c=mix(c,vec3(.035,.008,.055),smoothstep(.22,.8,yy));
     float m=acos(clamp(dot(d,uSunDir),-1.,1.));vec3 u=normalize(cross(vec3(0,1,0),uSunDir)),v=cross(uSunDir,u);vec2 q=vec2(dot(d,u),dot(d,v));
-    float R=.26;float run=0.;for(int i=0;i<6;i++){float x=(h11(float(i)+3.)-.5)*.42;float l=.12+.42*h11(float(i)*7.)*(.7+.3*sin(uTime*.35+float(i)));float w=.018+.016*h11(float(i)+9.);
+    float R=.26;float run=0.;if(dot(d,uSunDir)>0.&&abs(q.x)<.28&&q.y<.01&&q.y>-.61)for(int i=0;i<6;i++){float x=(h11(float(i)+3.)-.5)*.42;float l=.12+.42*h11(float(i)*7.)*(.7+.3*sin(uTime*.35+float(i)));float w=.018+.016*h11(float(i)+9.);
       float t=sat(-(q.y)/l);run=max(run,smoothstep(w,w*.5,abs(q.x-x)*(1.-.3*smoothstep(.8,1.,t)))*step(-l,q.y)*step(q.y,0.));run=max(run,smoothstep(w*1.7,w*1.3,length(q-vec2(x,-l))));}
     float disc=max(smoothstep(R,R-.012,length(q)),run)*step(0.,dot(d,uSunDir));
     c=mix(c,mix(vec3(1.9,.62,.14),vec3(1.7,.16,.05),smoothstep(.14,-.3,q.y)),disc);c+=vec3(1.,.18,.05)*exp(-m*3.6)*.45;return c;`,
@@ -52,7 +52,7 @@ export default defineFlip({
       height: `float a=abs(p.x);float h=fbm(p*vec2(.016,.012))*64.-22.;h=max(h,-5.5);h*=smoothstep(8.,90.,a);h-=drip(p*3.)*6.*smoothstep(12.,60.,a);return h-1.5;`,
       surface: `vec2 p=o.r.xz;float y=o.r.y;float lava=smoothstep(-4.4,-6.2,y);float n=fbm(vec2(p.x*.06,p.y*.06)+vec2(0.,-y*.12));float st=vn(vec2(p.x*.4+p.y*.4,y*.05+uTime*.05));
         o.alb=mix(vec3(.22,.03,.06),vec3(.62,.16,.10),smoothstep(.35,.7,n));o.alb=mix(o.alb,vec3(.80,.62,.46),smoothstep(.6,.75,st)*.6);o.rough=.22;
-        o.emi=vec3(1.,.22,.05)*pow(1.-max(dot(o.n,o.v),0.),2.5)*.55+o.alb*vec3(1.,.4,.2)*.10;float fl=fbm(p*.08+uTime*.12);o.emi+=mix(vec3(1.4,.28,.02),vec3(2.4,1.,.2),smoothstep(.5,.7,fl))*lava;`,
+        o.emi=vec3(1.,.22,.05)*pow(1.-max(dot(o.n,o.v),0.),2.5)*.55+o.alb*vec3(1.,.4,.2)*.10;if(lava>0.){float fl=fbm(p*.08+uTime*.12);o.emi+=mix(vec3(1.4,.28,.02),vec3(2.4,1.,.2),smoothstep(.5,.7,fl))*lava;}`,
     });
     // Candles like cathedrals
     w.props({

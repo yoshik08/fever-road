@@ -30,8 +30,8 @@ export default defineFlip({
 vec3 view_(vec2 q){float a=q.x,y=q.y; // a holiday, seen from a car
   vec3 c=mix(vec3(1.,.74,.42),vec3(.98,.42,.50),smoothstep(.0,.20,y));c=mix(c,vec3(.34,.42,.92),smoothstep(.14,.55,y));c=mix(c,vec3(.06,.10,.46),smoothstep(.5,1.,y));
   float s=length(vec2(a-.34,y-.20));c=mix(c,vec3(1.5,1.25,.62),smoothstep(.115,.105,s));c+=vec3(1.,.5,.25)*exp(-s*5.)*.45;
-  float cl=fbm(vec2(a*2.2+uTime*.008,y*8.));c=mix(c,vec3(1.1,.95,.95),smoothstep(.52,.70,cl)*smoothstep(.10,.24,y)*smoothstep(.85,.4,y)*.9);
-  for(int i=0;i<3;i++){float f=float(i);float h=.045+.10*fbm(vec2(a*(2.2+f)+f*7.,f))*(1.-f*.2)-.012*f;c=mix(c,mix(vec3(.40,.38,.76),vec3(.10,.26,.44),f*.5),smoothstep(h+.004,h-.004,y));}
+  if(y>.10&&y<.85){float cl=fbm(vec2(a*2.2+uTime*.008,y*8.));c=mix(c,vec3(1.1,.95,.95),smoothstep(.52,.70,cl)*smoothstep(.10,.24,y)*smoothstep(.85,.4,y)*.9);}
+  if(y<.15)for(int i=0;i<3;i++){float f=float(i);float h=.045+.10*fbm(vec2(a*(2.2+f)+f*7.,f))*(1.-f*.2)-.012*f;c=mix(c,mix(vec3(.40,.38,.76),vec3(.10,.26,.44),f*.5),smoothstep(h+.004,h-.004,y));}
   // The sea, and a boat. It was always a boat.
   float sea=smoothstep(.022,.018,y);c=mix(c,mix(vec3(.10,.42,.72),vec3(1.,.80,.50),smoothstep(.22,.0,abs(a-.34))*(.5+.5*sin(y*900.+uTime*3.))),sea);
   vec2 b=vec2(a+.30-.02*sin(uTime*.12),y-.028-.002*sin(uTime*1.3));float hull=step(abs(b.x),.030-.35*max(-b.y,0.))*step(abs(b.y),.008);float sail=step(0.,b.y-.010)*step(b.y,.062)*step(abs(b.x-.002),(.064-b.y)*.42);c=mix(c,vec3(.62,.12,.14),hull);c=mix(c,vec3(1.1,1.05,.95),sail);return c;}`,

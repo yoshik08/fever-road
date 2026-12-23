@@ -19,8 +19,8 @@ export default defineFlip({
     vec2 t=vec2(a*7.,y*8.);vec2 id=floor(t);vec2 f=fract(t);float chk=mod(id.x+id.y,2.);vec3 c=mix(vec3(.16,.62,.66),vec3(.74,.90,.84),chk);c*=.88+.16*h21(id);float gr=min(min(f.x,1.-f.x),min(f.y,1.-f.y));c=mix(vec3(.92,.96,.94),c,smoothstep(.02,.05,gr));c+=vec3(.25)*smoothstep(.20,.05,length(f-vec2(.25,.78)))*.6;
     c=mix(c,vec3(.96,.90,.78),smoothstep(.86,.88,y));c=mix(c,vec3(.95,.45,.22),smoothstep(.012,.0,abs(y-.87)-.012));
     vec2 w=vec2(a+.50,y-.40);float win=box2(w,vec2(.42,.29));float fr=min(abs(w.x),abs(w.y-.02));
-    vec3 day=mix(vec3(1.9,1.15,.55),vec3(.45,.78,1.35),smoothstep(-.2,.25,w.y));day=mix(day,vec3(1.7),smoothstep(.55,.75,fbm(w*5.+uTime*.02))*.7);day+=vec3(2.,1.3,.5)*exp(-length(w-vec2(-.08,-.06))*9.);
-    c=mix(c,day,smoothstep(.012,-.012,win)*smoothstep(.012,.022,fr));c=mix(c,vec3(.98,.95,.88),smoothstep(.05,.03,abs(win-.025)));
+    if(win<.012){vec3 day=mix(vec3(1.9,1.15,.55),vec3(.45,.78,1.35),smoothstep(-.2,.25,w.y));day=mix(day,vec3(1.7),smoothstep(.55,.75,fbm(w*5.+uTime*.02))*.7);day+=vec3(2.,1.3,.5)*exp(-length(w-vec2(-.08,-.06))*9.);
+    c=mix(c,day,smoothstep(.012,-.012,win)*smoothstep(.012,.022,fr));}c=mix(c,vec3(.98,.95,.88),smoothstep(.05,.03,abs(win-.025)));
     // Gingham, red
     float side=sign(w.x);vec2 cq=w-vec2(side*(.50+.03*sin(y*9.+uTime*.6)),.04);float cu=smoothstep(.004,-.004,box2(cq,vec2(.11,.40)));vec2 g=step(.5,fract(vec2(a*34.,y*34.)));c=mix(c,mix(vec3(1.,.96,.92),vec3(.92,.10,.12),(g.x+g.y)*.5)*(.78+.26*sin(a*70.)),cu);
     // A shelf, and what stands on it
@@ -52,12 +52,12 @@ export default defineFlip({
     w.terrain({
       width: 420, columns: 100, sink: -1.2,
       height: `float a=abs(p.x);float m=${A}*sin(p.y*.075+uFt*1.3)+.4*sin(p.y*.031-uFt*.8+p.x*.06)-.3+.7*sin(p.x*.05+uTime*.8+p.y*.02);float rim=smoothstep(120.,250.,a);return m*(1.-rim)+rim*rim*95.;`,
-      surface: `vec2 p=o.r.xz;float a=abs(p.x);float rim=smoothstep(118.,134.,a);float n=fbm(p*.1+uTime*.08);
+      surface: `vec2 p=o.r.xz;float a=abs(p.x);float rim=smoothstep(118.,134.,a);float n=0.;if(rim<1.)n=fbm(p*.1+uTime*.08);
         o.alb=mix(vec3(.80,.86,.98)*(.86+.18*n),vec3(.88,.91,.98),rim);o.rough=mix(.10,.05,rim);
-        float wv=fbm(p*vec2(.05,.03)+uTime*.02)*6.;float rb=sin(p.x*.16+wv*2.);float on=smoothstep(.36,.58,fbm(p*.018+4.));o.alb=mix(o.alb,vec3(1.,.55,.72),smoothstep(.3,.9,rb)*on*.6*(1.-rim));o.alb=mix(o.alb,vec3(.55,.80,1.),smoothstep(.3,.9,-rb)*on*.55*(1.-rim));
+        if(rim<1.){float wv=fbm(p*vec2(.05,.03)+uTime*.02)*6.;float rb=sin(p.x*.16+wv*2.);float on=smoothstep(.36,.58,fbm(p*.018+4.));o.alb=mix(o.alb,vec3(1.,.55,.72),smoothstep(.3,.9,rb)*on*.6*(1.-rim));o.alb=mix(o.alb,vec3(.55,.80,1.),smoothstep(.3,.9,-rb)*on*.55*(1.-rim));}
         // Blue and white china
-        vec2 q=vec2(fract(p.y/34.)-.5,(a-196.)/34.);float r=length(q),an=atan(q.y,q.x);float fl=smoothstep(.02,.0,r-.24-.09*cos(an*6.))*step(.09,r);float vine=smoothstep(.05,.02,abs((a-164.)/34.-.16*sin(p.y*.37)));float dot_=smoothstep(.02,.0,length(vec2(fract(p.y/8.5)-.5,(a-146.)/8.5))-.24);float band=smoothstep(.06,.03,abs(abs((a-196.)/34.)-.62));
-        o.alb=mix(o.alb,vec3(.05,.20,.70),rim*max(max(fl,vine),max(dot_,band)));o.emi+=vec3(.4,.6,1.)*smoothstep(4.,.0,abs(a-126.))*.12;`,
+        if(rim>0.){vec2 q=vec2(fract(p.y/34.)-.5,(a-196.)/34.);float r=length(q),an=atan(q.y,q.x);float fl=smoothstep(.02,.0,r-.24-.09*cos(an*6.))*step(.09,r);float vine=smoothstep(.05,.02,abs((a-164.)/34.-.16*sin(p.y*.37)));float dot_=smoothstep(.02,.0,length(vec2(fract(p.y/8.5)-.5,(a-146.)/8.5))-.24);float band=smoothstep(.06,.03,abs(abs((a-196.)/34.)-.62));
+        o.alb=mix(o.alb,vec3(.05,.20,.70),rim*max(max(fl,vine),max(dot_,band)));}o.emi+=vec3(.4,.6,1.)*smoothstep(4.,.0,abs(a-126.))*.12;`,
     });
     // Drifting loops, big as islands
     w.props({

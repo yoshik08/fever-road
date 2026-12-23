@@ -17,7 +17,7 @@ export default defineFlip({
   palette: { sunDir: [-0.8, 0.16, -0.6], sun: 0xff8a4a, sunPower: 1.9, ambient: 0.85, fog: 0xc85a4a, fogTint: 0.35, fogFar: 460, hazard: 0x1ae0c0, edge: 0xffd27a, accent: 0xffd27a, road: 0x7a2420 },
   look: { exposure: 0.8, shadows: 0x4a3ac0, highlights: 0xffc890, tint: 0.36, bloom: 0.45, saturation: 1.18, rays: 1 },
   sky: `float y=d.y,a=atan(d.x,-d.z);vec3 c=mix(vec3(1.35,.48,.20),vec3(.42,.20,.52),smoothstep(-.02,.34,y));c=mix(c,vec3(.05,.07,.26),smoothstep(.25,.95,y));float s=acos(clamp(dot(d,uSunDir),-1.,1.));c+=vec3(1.7,.7,.25)*smoothstep(.125,.12,s)*1.2+vec3(1.,.35,.12)*exp(-s*3.)*.6;
-    for(int i=0;i<4;i++){float f=float(i);float b=.10+f*.085+.02*sin(a*3.+f*4.);float w=smoothstep(.028,.0,abs(y-b-.02*fbm(vec2(a*4.+f*9.,f))))*smoothstep(.40,.62,fbm(vec2(a*2.4+f*5.+uTime*.01,f*3.)));c=mix(c,vec3(1.5,.62,.40)-f*.12,w*.75);}
+    for(int i=0;i<4;i++){float f=float(i);float b=.10+f*.085+.02*sin(a*3.+f*4.);if(y-b<-.028||y-b>.048)continue;float w=smoothstep(.028,.0,abs(y-b-.02*fbm(vec2(a*4.+f*9.,f))))*smoothstep(.40,.62,fbm(vec2(a*2.4+f*5.+uTime*.01,f*3.)));c=mix(c,vec3(1.5,.62,.40)-f*.12,w*.75);}
     // Thoughts drifting past, unfinished
     vec2 q=vec2(a*1.6+uTime*.015,(y-.52)*2.4);vec2 id=floor(q);vec2 f=fract(q)-.5;float bb=min(length(f*vec2(1.,1.5))-.20,min(length((f-vec2(.17,.02))*vec2(1.,1.4))-.14,length((f+vec2(.17,-.02))*vec2(1.,1.4))-.14));bb=min(bb,min(length(f+vec2(.12,.26))-.035,length(f+vec2(.17,.34))-.02));float on=step(.45,h11(id.x+3.))*step(abs(id.y),.5);c=mix(c,vec3(1.35,1.05,.95),smoothstep(.015,-.005,bb)*on*.9);float dt=0.;for(int i=-1;i<=1;i++)dt+=smoothstep(.028,.02,length(f-vec2(float(i)*.09,0.)))*step(float(i)+1.,mod(floor(uTime*1.6),4.));c=mix(c,vec3(.25,.10,.25),dt*on);return c;`,
   road: {

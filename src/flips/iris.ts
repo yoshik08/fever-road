@@ -22,12 +22,13 @@ export default defineFlip({
     float fold=abs(q.y>0.?q.y-lidU:lidD-q.y);vec3 lid=bg*(.55+.6*smoothstep(0.,.5,fold))+vec3(.5,.1,.1)*exp(-fold*26.)*.9;
     lid*=1.-.45*smoothstep(.02,.0,abs(fold-.12)-.004);
     float lash=smoothstep(.02,.0,abs(fract(atan(q.x,abs(q.y)+.35)*9.)-.5)-.06)*smoothstep(.34,.02,fold)*step(0.,q.y);lid*=1.-lash*.85;
+    if(in_<=0.)return lid;
     vec2 look=vec2(uMem.y*.20,-.12+uMem.z*.05);vec2 e=q-look;float r=length(e),a=atan(e.y,e.x);
-    float vein=smoothstep(.60,.64,fbm(vec2(a*3.,r*5.)+fbm(e*7.)))*smoothstep(.35,1.,length(q));
+    float vein=0.;if(r>.385&&length(q)>.35)vein=smoothstep(.60,.64,fbm(vec2(a*3.,r*5.)+fbm(e*7.)))*smoothstep(.35,1.,length(q));
     vec3 ball=mix(vec3(.95,.93,.92),vec3(.75,.12,.12),vein*.85)*(1.15-.55*dot(q,q));
-    float fib=fbm(vec2(a*14.,r*3.-uTime*.05))*.6+fbm(vec2(a*42.,r*7.))*.5;
-    vec3 ir=mix(vec3(1.,.42,.06),vec3(.75,.03,.12),smoothstep(.10,.38,r))*(.35+1.3*fib);ir+=vec3(1.4,.9,.25)*smoothstep(.05,.0,abs(r-.17-.02*fib))*.8;
-    ir*=smoothstep(.40,.33,r);float iris=smoothstep(.40,.385,r);
+    vec3 ir=vec3(0.);if(r<.40){float fib=fbm(vec2(a*14.,r*3.-uTime*.05))*.6+fbm(vec2(a*42.,r*7.))*.5;
+    ir=mix(vec3(1.,.42,.06),vec3(.75,.03,.12),smoothstep(.10,.38,r))*(.35+1.3*fib);ir+=vec3(1.4,.9,.25)*smoothstep(.05,.0,abs(r-.17-.02*fib))*.8;
+    ir*=smoothstep(.40,.33,r);}float iris=smoothstep(.40,.385,r);
     float pu=.105+.035*uBeat.x*(1.-uCalm)+.03*uDrive.y+.05*uMem.w;float pupil=smoothstep(pu+.012,pu,r*(1.+.05*sin(a*2.)));
     vec3 c=mix(ball,ir,iris);c=mix(c,vec3(.002),pupil);c+=vec3(2.6)*smoothstep(.055,.03,length(e-vec2(-.11,.13)))+vec3(1.)*smoothstep(.03,.01,length(e-vec2(.09,-.10)));
     c*=smoothstep(.0,.16,lidU-q.y)*.65+.35;
