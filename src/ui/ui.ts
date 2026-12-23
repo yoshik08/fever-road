@@ -756,6 +756,7 @@ export class Ui {
         h('h2', {}, 'Before you fall asleep'),
         h('p', {}, 'This dream contains flashing lights, strobing patterns, fast motion and a camera that misbehaves. A small number of people may have seizures from images like these, even without any history of them.'),
         h('p', {}, 'If you feel dizzy or unwell, stop at once. Calm mode removes flashing, strobing and heavy camera shake. You can switch it in Settings at any time.'),
+        h('p', {}, 'The story behind the doors is a dark one. It is about somebody who disappears.'),
         h('div', { class: 'choice' },
           this.btn('Calm mode', choose(true), { hint: 'soft wipes, no flashes, steady camera' }),
           this.btn('Full fever', choose(false), { hint: 'everything, all at once', first: true }))),

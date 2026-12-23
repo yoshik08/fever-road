@@ -3,7 +3,7 @@
 You have been asleep for five nights, and something would like to keep it that way. It holds you by five strings. Every night is a road
 through six dreams with somebody waiting at the end. Win, and a string is cut and a part of you wakes up: hands, ears, voice, eyes.
 
-Somewhere in every dream there is one lit window. Reach it and your sister tells you something true, and whoever waits at the end gets weaker.
+Somewhere in every dream there is a door. Drive straight through it: behind it is something you have locked away, and whoever waits at the end gets weaker.
 After the fifth night there is only the road home. There is also an endless dream, for when you just want to drive.
 
 Everything is made at runtime: geometry, textures, skies, lettering, music. There are no asset files.
@@ -39,7 +39,9 @@ Also: T drives the same dream again after waking, F9 takes a photograph, F3 show
 ## How it works on you
 
 - **Five nights**, each with a checkpoint at every dream. Finished nights can be driven again for a better rank, S to D.
-- **Lit windows**: one per dream, under a tall golden light, saved the moment you reach it. Every two of a night take a hit off its boss.
+- **Doors**: one per dream, under a tall golden light, open for good the moment you go through. Every two of a night take a hit off its boss.
+  After the night you see what was behind them, tonight's or from the first one on. A door you missed is told by somebody else, and he lies.
+- **Eyes**: some dreams play tricks on them, and above 38.7 degrees all of them do. One hides a real magic eye picture in its sky.
 - **Chains**: near misses, rings, smashes and slips add up in a pot that grows with every link. It is paid out when the chain ends by itself.
   A crash takes it. Lights keep it alive.
 - **Slip** takes you sideways straight through things. Two charges, near misses bring them back faster.
@@ -97,7 +99,7 @@ node tests/jank.mjs [ids]    # slow frames in transitions, with their cause
 node tests/calm.mjs          # flash meter for calm mode
 node tests/fair.mjs          # crash rates per flip, simulated
 node tests/ride.mjs          # every ramp in every dream, steering and momentum, in numbers
-node tests/story.mjs [part]  # lesson, controls, windows and the way home, played through
+node tests/story.mjs [part]  # lesson, controls, doors and the way home, played through
 node tests/human.mjs         # how far three clumsy driver models get in a night
 node tests/moments.mjs       # frame times around the one-off moments
 node tests/pace.mjs [night]  # all five nights, driven by three clumsy models

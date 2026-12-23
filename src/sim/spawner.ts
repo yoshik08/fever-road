@@ -33,7 +33,7 @@ export function spawnAhead(g: Sim): void {
     const used = custom ? custom(g, s) : pattern(g, s);
     // The first dreams of a night leave more road between things. By the fifth it is all there.
     const calm = f.def.kind === 'normal' ? clamp((5 - f.plan.level) / 4, 0, 1) : 0;
-    f.nextRow = s + Math.max(used, 6) * (1 + CALM * calm);
+    f.nextRow = s + Math.max(used, 6) * (1 + CALM * calm + Math.min(g.mercy, 6) * 0.16);
   }
 }
 

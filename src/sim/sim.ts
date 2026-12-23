@@ -207,6 +207,10 @@ export class Sim {
   bossMax = 0;
   /** What the freed parts of him can do. */
   powers: Powers = NO_POWERS;
+  /** Times in a row he has been pulled under in this one dream. The road empties, and Wren holds on harder. */
+  mercy = 0;
+  /** Crashes she will still catch in this dream. */
+  held = 0;
   /** Things done in a row without a crash or a pause. The pot is paid out when the chain ends by itself. */
   chain = 0;
   pot = 0;
@@ -316,7 +320,7 @@ export class Sim {
       c.x = clamp(wrapped / from, -0.6, 0.6) * def.road.halfWidth;
     }
     this.flip = {
-      plan, def, mods: plan.mods, phys, rng: this.play.fork(plan.seed), t: 0, nominal, difficulty: sat((plan.level - 1) / 14),
+      plan, def, mods: plan.mods, phys, rng: this.play.fork(plan.seed), t: 0, nominal, difficulty: sat((plan.level - 1 - (again ? this.mercy * 2.5 : 0)) / 14),
       nextRow: index === 0 ? 190 : nominal * 3.4, lastPattern: '', mem: {}, timeScale: 1, force: 0, push: 1,
       course: new Course(def.road.shape, plan.seed), windows: [], quiet: null, remembered: false,
     };
@@ -333,6 +337,8 @@ export class Sim {
     this.challengeAt = def.kind === 'normal' && plan.level > 1 && r.chance(0.62) ? r.range(5, 8) : Infinity;
     this.doorAt = def.kind === 'normal' && plan.level > 1 && r.chance(0.14) ? r.range(11, 16) : Infinity;
     if (this.challenge) this.endChallenge(false);
+    if (!again) this.mercy = 0;
+    this.held = Math.min(5, Math.max(0, this.mercy - 1));
     if (index > 0 && !again) {
       this.stats.flips = index;
       this.score += 500 * this.multiplier;
@@ -353,13 +359,15 @@ export class Sim {
     else spawnAhead(this);
   }
 
-  /** Every window lit on the way here takes something out of whoever waits at the end. */
+  /** Every door on the way here takes something out of whoever waits at the end, and so does every second try. */
   private weaken(): void {
     const lit = (this.director.route?.dreams ?? []).filter((id) => this.known.includes(id) || this.stats.memories.includes(id)).length;
-    const off = Math.min(this.bossMax - 2, Math.floor(lit / 2));
-    if (off <= 0) return;
-    this.bossHp = this.bossMax - off;
-    this.events.push({ type: 'weak', lit, off });
+    const off = Math.max(0, Math.min(this.bossMax - 2, Math.floor(lit / 2)));
+    // Two times under, and what he did to it stays done.
+    const tired = Math.floor(this.mercy / 2);
+    if (off + tired <= 0) return;
+    this.bossHp = Math.max(1, this.bossMax - off - tired);
+    if (off > 0 && this.mercy === 0) this.events.push({ type: 'weak', lit, off });
     this.note(`weak ${off}`);
   }
 
@@ -373,6 +381,7 @@ export class Sim {
       this.stats = { ...m.stats, memories, crashes: this.stats.crashes, seen: [...m.stats.seen], mods: [...m.stats.mods] };
     }
     this.unders++;
+    this.mercy++;
     this.awake = false;
     this.lucidity = this.maxLucidity;
     this.fever = FEVER_LOW;
@@ -855,6 +864,12 @@ export class Sim {
     if (this.homeward || (this.lesson && this.flip.plan.index === 0)) return;
     this.fever = Math.max(FEVER_LOW, this.fever - 1.6);
     if (this.immortal) return;
+    if (this.held > 0) {
+      this.held--;
+      this.note('caught');
+      this.events.push({ type: 'caught', left: this.held });
+      return;
+    }
     // Nobody wakes from the very first dream of a night: the last eye stays open until the second.
     if (this.lucidity === 1 && this.flip.plan.level < 2) return;
     this.lucidity--;

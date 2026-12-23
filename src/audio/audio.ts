@@ -350,6 +350,9 @@ export class Sound {
           tone(c, t + 1.05, { f: 120, to: 30, v: 0.8, a: 0.002, d: 0.2, time: 0.6, out });
         } else this.alarm(t + 0.5);
         break;
+      case 'caught':
+        [2, 0, 4].forEach((k, i) => VOICES['music-box'](c, { f: this.tuned(k), t: t + 0.1 + i * 0.1, dur: 0.3, v: 0.9, out }));
+        break;
       case 'eye':
         [0, 4].forEach((k, i) => VOICES['music-box'](c, { f: this.tuned(k), t: t + i * 0.14, dur: 0.3, v: 0.8, out }));
         break;

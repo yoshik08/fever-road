@@ -112,6 +112,8 @@ export type SimEvent =
   | { type: 'note'; lane: number }
   | { type: 'boost'; on: boolean }
   /** One press of the boost: the how manieth in a row, and how much of a push was left in it, 0..1. */
+  /** Would have cost an eye, but somebody was holding on to him. `left` more times. */
+  | { type: 'caught'; left: number }
   | { type: 'kick'; n: number; power: number }
   | { type: 'boss'; phase: 'hurt' | 'dead'; hp: number }
   | { type: 'cue'; name: string; x?: number; s?: number; y?: number }

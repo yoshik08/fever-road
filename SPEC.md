@@ -26,14 +26,29 @@ spare bed. Wren sits beside it and tells him everything she remembers, and the f
 doll's hands, holds him there by five strings and changes the dream whenever he comes close to waking. All text is in `src/story.ts`.
 
 - A **night** is a route of six dreams and a boss. `campaign.ts` builds a run from any stop, `FlipDirector` takes the route. A stop keeps its seed.
-- Checkpoint at every dream. `Sim.again()` restarts the current one from a snapshot taken at its start; windows stay lit.
+- Checkpoint at every dream. `Sim.again()` restarts the current one from a snapshot taken at its start; doors stay open.
 - Each boss cuts a string and gives a power: slip, light magnet and directions, shout, fourth eye. Powers also work in endless dreams.
-- Every regular dream hides one **lit window**, offered twice per visit. Every two lit in a night take one hit off its boss, down to two.
+- Every regular dream has one **door** (`memory` in the code), offered twice per visit. Every two open in a night take one hit off its boss, down to two.
+- **Behind the doors** (`src/doors.ts` has the text and, at the top, the whole plot; `scenes/doors.ts` stages it, `scenes/doorsets.ts` builds the three
+  sets). Thirty chapters of 7 to 14 s, one per story dream. `doorFilm(chapters, open)` makes a film of any of them. A chapter whose door is shut is told by
+  the Lull: same scene, cold grade, dolls on strings and in jerks, and a text that is not true. `Film.marks` lets a key jump to the next door.
+  Watched from the night result, from the title (everything up to the last open door) and one by one from the collection. The fifth night plays before the
+  road home, and with all thirty open `KNOCK` follows the finale.
 - **Films** (`src/scenes`) are pure functions of time on sets with their own lamps. The bedroom set is also the background of all menus.
-- After night 5: last string, `flips/morning.ts`, `scenes/finale.ts`, credits.
+- After night 5: last string, the doors, `flips/morning.ts`, `scenes/finale.ts`, credits.
 
-**Lesson** (`src/sim/lesson.ts`): steer, jump, boost, near miss, ramp, eyes, fever, window. Each step repeats until it
+**Lesson** (`src/sim/lesson.ts`): steer, jump, boost, near miss, ramp, eyes, fever, door. Each step repeats until it
 works, nothing hurts, and the text names the player's own keys.
+
+**Boost** has no fuel. Holding pulls the car towards `cruise * phys.boost`, every press is a `kick` of 5 m/s, and lights, rings and near misses `shove()`.
+All of it fades from 55 m/s above cruise.
+
+**The HUD** is a small 3D scene of its own (`render/toys.ts`, lettering in `render/letters.ts`): toys on strings, drawn at most 75 times a second into an
+8-bit target with MSAA and laid over the finished frame, after pictures have been taken. `ui/hud.ts` only feeds `ToyState` and does the talking.
+
+**Tricks on the eye** (`flips/illusions.ts`): form constants as stripes and hexagons on the visual cortex, drawn in (log r, angle) after Bressloff, Cowan
+and others (2001); drift discs with the brightness order of Kitaoka and Ashida (2003); a stereogram with s = P (1 - mu z) / (1 - mu z / 2) after Thimbleby,
+Inglis and Witten (1994). The warp pass uses the form constants for the fever (`Post.trip`). Strong stripes are weakened with distance and in calm mode.
 
 **Driving.** Steering has two stages (wheel, then car), so a 100 ms tap moves 1.2 m and holding on crosses 8 m in half a second.
 Ramps and trampolines are guided flights (`Ride`): the arc is fixed by the gravity of the dream, rings sit exactly on it, and
@@ -145,6 +160,10 @@ of them from a small stage of its own (`render/phantom.ts`). Picture, sound and 
 | 1.5 | **Fort Blanket** (`fort`) | normal | The floor is lava. Bounce from cushion to cushion, every second in the air pays. | sheet tents, shadow puppets, fairy lights | lamp orange, quilt colours | a tent ridge | slipper |
 | 4.5 | **The Last Ride** (`fair`) | normal | A roller coaster: slow to the top, very fast down. | big wheels, tents, running horses, coaster track | plum night, bulbs | big wheels | ball |
 | 6.5 | **Please Do Not Feed the Exhibits** (`bones`) | normal | A skeleton chases you. Dawdle and she bites, boost keeps her off. | animated skeleton, glass roof, paintings that look | moonlit marble, amber | columns, ribs | cart |
+| 7.2 | **Nothing Is Moving** (`opart`) | normal | Wheels that seem to turn and do not, hills that are flat. Only red is real. | drift discs, Riley, Vasarely and Ouchi terrain, cafe wall kerbs | violet, orange, cream | printed wheels | pill |
+| 8.2 | **Behind Your Eyelids** (`eyelids`) | normal | Tunnel, spiral, honeycomb, cobweb. The spiral takes the road with it. | form constants from the cortical map, lashes overhead | black, magenta, acid green | sparks | nautilus |
+| 9.2 | **Still Loading** (`loading`) | normal | The world is as sharp as the car is fast. | dithered pixel sky and land, missing textures that turn into palms | holiday brochure in few colours | a loading bar | telly |
+| 10.2 | **Look Through It** (`magiceye`) | normal | Something is hidden in the sky: look through it. | a real stereogram, posters, a shopping centre in 1993 | pastel, teal, dots | palms in pots | board |
 | 7.5 | **Ceiling, With Stars** (`stars`) | normal | Every tenth light in a row draws a line worth a wish. | walking constellations, planets on strings | deep blue, glow green | animals of dots | moth |
 | 8.5 | **The Year Turns Over** (`lantern`) | normal | Stay under the dragon: points and speed. | a dragon of ninety pieces, fireworks, lanterns | plum, red, gold | the dragon | gramophone |
 | 9.5 | **Wind, With Strings Attached** (`kites`) | normal | Gusts push with the leaves. Hold jump and sail. | giant kites, wind in the grass, leaf storm | autumn gold, sky blue | kites | paper |

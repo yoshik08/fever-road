@@ -1,7 +1,10 @@
-// Every transition, timed: node tests/jank.mjs [ids...]. Reports frames over 24 ms with their cause.
+// Every transition, timed: node tests/jank.mjs [ids...] or [--part=1/4]. Reports frames over 24 ms with their cause.
 import { pct, session, sleep } from './harness.mjs';
 
-const want = process.argv.slice(2);
+const args = process.argv.slice(2);
+const want = args.filter((a) => !a.startsWith('--'));
+// All dreams take minutes. A part takes about one, and parts must not run at the same time.
+const [part, of] = (args.find((a) => a.startsWith('--part='))?.slice(7) ?? '1/1').split('/').map(Number);
 const { errors } = await session(
   async (page) => {
     const ids = await page.evaluate(() => {
@@ -18,7 +21,7 @@ const { errors } = await session(
       await page.keyboard.press('r');
       await sleep(700 + i * 500);
     }
-    for (const id of want.length ? want : ids) {
+    for (const id of want.length ? want : ids.filter((_, i) => i % of === part - 1)) {
       await page.evaluate((id) => window.__FEVER_DEBUG__.flip(id, [], { settle: false }), id);
       await sleep(900);
     }

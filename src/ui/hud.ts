@@ -4,7 +4,7 @@ import { labelOf } from '../core/bindings';
 import type { StepId } from '../sim/lesson';
 import type { SimEvent } from '../sim/types';
 import { clamp } from '../core/math';
-import { CALLS, DRIVE_HOME, HURT, LEAKS, lesson, LULL, MEMORY, MORE, REACT, SURFACE, TRUTH, VOICE } from '../story';
+import { CALLS, CAUGHT, DRIVE_HOME, HURT, LEAKS, lesson, LULL, MEMORY, MORE, REACT, SURFACE, TRUTH, VOICE } from '../story';
 import { LESSON_STEPS } from '../sim/lesson';
 import { chapterOf, SLAMMED } from '../doors';
 import { h } from './dom';
@@ -248,6 +248,10 @@ export class Hud {
       case 'crash':
         this.game.toys.crash();
         if (!e.fatal) this.react(g.lucidity === 1 ? 'lastEye' : 'crash', g.lucidity === 1 ? 1 : 0.6, 6);
+        break;
+      case 'caught':
+        this.pop('caught', 'cool');
+        this.say(CAUGHT[(this.game.sim.unders + e.left) % CAUGHT.length] as string, 2.6, 'plain');
         break;
       case 'eye':
         this.pop('an eye opens', 'cool');

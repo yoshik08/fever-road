@@ -24,7 +24,7 @@ const { errors } = await session(
       s.shards = 60;
     }, 5);
     // Back returns to the item it came from, so these are steps from the last one.
-    for (const [i, n] of [[1, 'nights'], [2, 'codex'], [1, 'settings'], [-2, 'endless']]) {
+    for (const [i, n] of [[1, 'nights'], [3, 'codex'], [1, 'settings'], [-2, 'endless']]) {
       for (let k = 0; k < Math.abs(i); k++) await page.keyboard.press(i > 0 ? 'ArrowDown' : 'ArrowUp');
       await page.keyboard.press('Enter');
       await sleep(n === 'nights' ? 1600 : 300);

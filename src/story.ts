@@ -257,6 +257,9 @@ export const DRIVE_HOME: readonly [number, string][] = [
 /** What it says when a window hits it, first to last. */
 export const HURT: readonly string[] = ['She made that one up.', 'Stop that. That is loud.', 'I had put that one away.', 'You were happy down here.', 'Who sat with you? I did. I sat with you.', 'It is so bright.', 'Robin. Please.'];
 
+/** She has his hand. It is not much, but it is most of the time enough. */
+export const CAUGHT: readonly string[] = ['I have got you.', 'Up you come.', 'Not that way. This way.', 'Hold on to my sleeve.', 'I am not going anywhere.', 'Again. It is all right. Again.'];
+
 /** Wren, once he can hear her. The window is on the left, the right, or straight ahead. */
 export const CALLS = { left: ['Left. Left a bit.', 'Over here. Your left.'], right: ['Right. The other right.', 'This side. Your right.'], ahead: ['There. Straight ahead. That is it.'] } as const;
 
