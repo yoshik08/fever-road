@@ -1,3 +1,4 @@
+import { FORMS } from '../flips/illusions';
 import {
   BlendFunction, BloomEffect, DepthOfFieldEffect, Effect, EffectComposer, EffectPass, Pass, RenderPass, ToneMappingEffect, ToneMappingMode,
 } from 'postprocessing';
@@ -16,7 +17,8 @@ export const NEUTRAL: Look = {
 
 type U = THREE.IUniform;
 
-const WARP = /* glsl */ `
+const WARP = /* glsl */ `${FORMS}
+uniform vec4 warpT; // fever: how much, which pattern, how far it has flowed
 uniform vec4 warpA; // wave, melt, fisheye, kaleido
 uniform vec4 warpB; // pixel, mirror, glitch, calm
 uniform vec4 warpC; // time, aberration, blur, stylised edge lines
@@ -27,6 +29,10 @@ void mainUv(inout vec2 uv){
   vec2 c=uv-.5;float asp=resolution.x/resolution.y;float tt=warpC.x;
   if(warpA.z!=0.){vec2 a=c*vec2(asp,1.);float r2=dot(a,a);c*=1.+warpA.z*(r2-.45);}
   if(warpA.x>0.){c+=warpA.x*.0055*vec2(sin(c.y*19.+tt*1.9)+.5*sin(c.y*43.-tt*2.7),cos(c.x*17.+tt*1.6))*smoothstep(0.,.3,length(c));}
+  if(warpT.x>0.){ // The picture breathes in the shapes a fever draws, most of all where nobody is looking
+    vec2 a=(c-(warpF-.5))*vec2(asp,1.);float r=length(a)+.03;vec2 v=vec2(log(r)-warpT.z,atan(a.y,a.x));float p0=forms(v,warpT.y);
+    vec2 g=vec2(forms(v+vec2(.03,0.),warpT.y)-p0,forms(v+vec2(0.,.03),warpT.y)-p0)/.03;vec2 er=a/r;
+    c+=(er*g.x+vec2(-er.y,er.x)*g.y)*r*warpT.x*.0042*smoothstep(.10,.55,r)/vec2(asp,1.);}
   if(warpA.y>0.){float d=wn((c.x+.5)*26.)*.6+wn((c.x+.5)*70.)*.25;float m=smoothstep(-.05,.5,c.y+.12*sin(tt*.4));c.y+=warpA.y*.09*m*d*(.7+.3*sin(tt*.7+d*8.));}
   if(warpA.w>0.){vec2 a=c*vec2(asp,1.);float r=length(a),g=atan(a.y,a.x);float r0=.40;float k=smoothstep(r0,r0+.05,r)*warpA.w;
     float n=6.2831853/8.;float gg=g+tt*.12;float fo=abs(mod(gg,n)-n*.5);r=mix(r,abs(r0-(r-r0)*.9)+.02,k);g=mix(g,fo+.7,k);
@@ -145,6 +151,7 @@ class WarpEffect extends Effect {
       defines: new Map([['TAPS', String(taps)]]),
       uniforms: new Map<string, THREE.Uniform>([
         ...(['warpA', 'warpB', 'warpC'] as const).map((k): [string, THREE.Uniform] => [k, new THREE.Uniform(new THREE.Vector4())]),
+        ['warpT', new THREE.Uniform(new THREE.Vector4())],
         ['warpF', new THREE.Uniform(new THREE.Vector2(0.5, 0.55))],
       ]),
     });
@@ -476,6 +483,8 @@ export class Post {
   impact = 0;
   /** 0..1, the chain burning along the edges of the picture. */
   heat = 0;
+  /** 0..1, the fever drawing on the picture. */
+  trip = 0;
   /** Which strings. */
   weave = 0;
   /** 0..1, down to black. */
@@ -622,6 +631,7 @@ export class Post {
     (w.get('warpA')!.value as THREE.Vector4).set(zero(k.wave + this.swim), zero(k.melt), Math.abs(k.fisheye) < 0.004 ? 0 : k.fisheye, zero(k.kaleido));
     (w.get('warpB')!.value as THREE.Vector4).set(zero(k.pixel - 0.02), zero(k.mirror), zero(k.glitch), calm);
     (w.get('warpC')!.value as THREE.Vector4).set(time, k.aberration * (1 + this.speed * 0.9 + this.punch * 5 * (1 - calm * 0.8)), this.speed * (1 - calm * 0.5), zero(k.ink));
+    (w.get('warpT')!.value as THREE.Vector4).set(zero(this.trip) * (1 - calm * 0.75), time / 9, time * 0.05 * (1 - calm * 0.6), 0);
     const u = this.grade.uniforms;
     const v = (n: string): THREE.Vector4 => u.get(n)!.value as THREE.Vector4;
     v('gradeA').set(k.exposure, k.contrast, k.saturation, k.tint);

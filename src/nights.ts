@@ -40,13 +40,13 @@ export const NIGHTS: readonly Night[] = [
   },
   {
     n: 3, part: 'voice', title: 'The Voice', line: 'You know the word. It will not come out.',
-    stops: [{ id: 'iris' }, { id: 'market' }, { id: 'library', mods: ['wings'] }, { id: 'office' }, { id: 'hen', mods: ['rubber'] }, { id: 'bones' }],
+    stops: [{ id: 'iris' }, { id: 'loading' }, { id: 'library', mods: ['wings'] }, { id: 'office' }, { id: 'opart' }, { id: 'bones' }],
     boss: 'bossexam', taunt: 'Say something. No? I did not think so.',
     gift: { name: 'Shout', text: 'You have your voice back. When you crash, you shout, and the road ahead clears.' },
   },
   {
     n: 4, part: 'eyes', title: 'The Eyes', line: 'It is very bright behind the lids.',
-    stops: [{ id: 'jelly' }, { id: 'kites' }, { id: 'drowned' }, { id: 'stars' }, { id: 'lantern' }, { id: 'storm' }],
+    stops: [{ id: 'jelly' }, { id: 'kites' }, { id: 'eyelids' }, { id: 'stars' }, { id: 'lantern' }, { id: 'magiceye' }],
     boss: 'bossmoon', taunt: 'It is night. Look up. It is always going to be night.',
     gift: { name: 'Fourth eye', text: 'Your eyes can open. There is a fourth one now: one more mistake before you go under.' },
   },

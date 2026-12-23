@@ -381,7 +381,7 @@ export class Game {
     this.seat.aim(this.rig.camera, s, this.time);
     w.setCamera(this.rig.camera.position);
     this.projectSun(w);
-    for (const key of ['lids', 'white', 'flash', 'cracks', 'delirium', 'speed', 'swim', 'fever', 'dark', 'drift'] as const) p[key] = damp(p[key], 0, 5, dt);
+    for (const key of ['lids', 'white', 'flash', 'cracks', 'delirium', 'speed', 'swim', 'fever', 'dark', 'drift', 'trip'] as const) p[key] = damp(p[key], 0, 5, dt);
     p.punch = 0;
     p.bars = damp(p.bars, 0, 5, dt);
     w.probe(this.renderer);
@@ -447,7 +447,7 @@ export class Game {
     p.fever = s.fever;
     p.flash = 0;
     p.swim = s.warp;
-    p.cracks = p.delirium = 0;
+    p.cracks = p.delirium = p.trip = 0;
     p.bars = damp(p.bars, 1, 6, Math.max(dt, 0.001));
     w.probe(this.renderer);
     p.render(Math.max(dt, 1e-4), c.t);
@@ -1065,6 +1065,9 @@ export class Game {
     p.flash = Math.max(0, p.flash - dt * 3.2);
     p.punch = damp(p.punch, 0, 6, dt);
     p.fever = this.fever;
+    // From about 38.7 degrees on, it is not only the dream that is odd.
+    const odd = g.delirium > 0 ? 1.25 : clamp((g.fever - 38.7) / 2.8, 0, 1);
+    p.trip = damp(p.trip, this.attract ? 0 : odd, 1.6, Math.max(dt, 0.001));
     p.speed = damp(p.speed, clamp((c.speed - 60) / 75, 0, 1) * 0.65 + (c.boosting ? 0.35 : 0), 5, Math.max(dt, 0.001));
     p.delirium = damp(p.delirium, g.delirium > 0 && !this.attract ? 1 : 0, 5, Math.max(dt, 0.001));
     // Reality gives notice: cracks in the colour of whatever is coming.

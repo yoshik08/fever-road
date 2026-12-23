@@ -56,6 +56,10 @@ export const MEMORY: Record<string, string> = {
   bones: 'We hid in the museum until it closed. You wanted to see if she moved. You said she had turned her head. I said I saw it too.',
   stars: 'I stuck them on your ceiling while you were asleep. You told everybody at school that our roof had come off.',
   lantern: 'You slept through midnight on my shoulder, with the dragon going past. I told you about it so often that you think you saw it.',
+  opart: 'The wallpaper on the landing. If you stared at it, it crawled. You always made me walk on that side, so that it would get me first.',
+  eyelids: 'On long drives you pressed your eyes shut and told me what was on. It was always tunnels. I said, tell me when there is a person in it.',
+  loading: 'The library computer took four minutes to show one picture of the sea, from the top down. We guessed. You said: boat. It was a boat.',
+  magiceye: 'Everybody in the shop could see the boat in that poster. You cried in the car, because all you could see was a door.',
   kites: 'You said, hold this for me, just for a second. It took me straight off the hill and into the Hendersons. I did not let go.',
   horizon: 'Then there was the year we did not speak. I still laid you a place. It was like having dinner next to a hole.',
 };
@@ -89,7 +93,7 @@ export const SURFACE: readonly string[] = [
 export const LULL: readonly (readonly string[])[] = [
   ['Mind your hands. Oh. You cannot.', 'Shh. It is only a road.', 'You were nearly up. We cannot have that.', 'This one is nicer. Stay in this one.', 'I have hundreds of these.'],
   ['Do you hear that? No. Good.', 'She has gone home. They do go home.', 'It is so quiet here. Is it not quiet?', 'That was the wind. It said nothing about you.', 'I turned her down a little.'],
-  ['You could always ask me to stop. Go on. Ask.', 'Nobody is waiting for you to speak.', 'You had a year to say it.', 'Cat got it? I have got it.', 'Every word you had is in here somewhere, under a hen.'],
+  ['You could always ask me to stop. Go on. Ask.', 'Nobody is waiting for you to speak.', 'You had a year to say it.', 'Cat got it? I have got it.', 'Every word you had is in here somewhere, under a carpet.'],
   ['Do not look up.', 'It is dark out there as well, you know.', 'I drew this one for you. Look at it properly.', 'You would not like what the light does to the room.', 'Close them. There.'],
   ['You are hurting me.', 'What do you think is up there? A chair. A person in a chair.', 'I never once left. Remember that.', 'She stopped laying the table in March.', 'One more. Have one more with me.', 'It was only ever supposed to be quiet.'],
 ];
@@ -206,6 +210,10 @@ export const MORE: Record<string, readonly string[]> = {
   fort: ['No mums. It says so on the sheet.', 'Dad is outside. He is knocking on the blanket.', 'The lava is only the carpet. Do not tell the carpet.', 'That is a rabbit. That is a dog. That is your elbow.'],
   fair: ['Hold my sleeve.', 'Inside horse. It has to be the inside horse.', 'One more go. We have one more token and it is a button.', 'Your ears have popped. So has the balloon.'],
   bones: ['She turned her head. I saw it too.', 'Hide behind the pots.', 'Nobody will come before nine.', 'It is all right. She only eats people who dawdle.'],
+  opart: ['That one is not turning either.', 'She said, do not touch the wall. The wall said nothing.', 'Look straight ahead. They only move when you are not looking.', 'You can lie down if the floor does it first.'],
+  eyelids: ['What is on? Tunnels again?', 'Open them when we get there.', 'There is somebody at the end of this one. No. It is a lamp.', 'You are pressing too hard.'],
+  loading: ['It has got as far as the sky.', 'Do not touch anything. It is thinking.', 'It could still be a horse.', 'If somebody rings, we lose the sea.'],
+  magiceye: ['What do you mean, a door?', 'Let your eyes go soft. Softer. That is asleep.', 'Everybody else has gone to the car.', 'Do not tell them what you see. Tell me.'],
   stars: ['The roof has come off.', 'That one fell in your porridge.', 'Lights out. Now look.', 'You counted them. There was one more every night. That was me.'],
   lantern: ['It is going past now. You are missing it.', 'He will never sleep through that. He is sleeping through that.', 'Your head weighs as much as a car.', 'Happy new one. Go back to sleep.'],
   kites: ['Just for a second.', 'Do not let go. I did not let go.', 'Hello, Mrs Henderson.', 'It wants to go home. It lives up there.'],
