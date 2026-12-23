@@ -20,10 +20,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .under .front { stroke: #b9b2ff; }
 .under span { font-size: clamp(18px, 1.7vw, 25px); }
 @keyframes sunk { 0% { opacity: 0; transform: translateY(-60px); } 14% { opacity: 1; transform: none; } 72% { opacity: 1; transform: translateY(14px); } 100% { opacity: 0; transform: translateY(70px); } }
-.flipname { position: absolute; left: 0; right: 0; bottom: 12%; display: grid; justify-items: center; gap: 4px; opacity: 0; transition: opacity .5s; text-align: center; }
+.flipname { position: absolute; left: 0; right: 0; bottom: max(15%, 132px); display: grid; justify-items: center; gap: 4px; opacity: 0; transition: opacity .5s; text-align: center; }
 .flipname.on { opacity: 1; }
 .prepaint { position: absolute; inset: 0; opacity: .006; pointer-events: none; }
-.flipname p { margin: 0; font-size: clamp(16px, 1.7vw, 23px); text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+.flipname p { margin: 0; font-size: clamp(16px, 1.7vw, 23px); text-shadow: 0 1px 3px #000, 0 0 2px #000, 0 0 9px #000b; }
 .flipname .mods { color: #ffe08a; }
 .word { height: clamp(30px, 4.6vw, 62px); overflow: visible; }
 .word .back { stroke: #05040a99; }
@@ -335,6 +335,7 @@ dd { margin: 0; font-size: 25px; }
 }
 /* A phone on its side: the name on the left, the menu on the right. */
 @media (max-height: 460px) {
+  .flipname { bottom: 25%; }
   .layer.title { background: linear-gradient(90deg, #05040ad9 0, #05040a73 38%, #05040a9e 60%, #05040a80 100%); grid-template-columns: auto auto; justify-content: start; align-items: center; column-gap: 5vw; padding: 2vh max(3vw, env(safe-area-inset-left)); }
   .layer.title .sign { width: 32vw; }
   .layer.title .menu button { font-size: 17px; padding: 4px 11px 5px; }

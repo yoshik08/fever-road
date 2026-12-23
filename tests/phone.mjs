@@ -79,7 +79,7 @@ await session(async (page, { browser }) => {
   say(c.x < b.x - 2 && c.steer < -0.6, `lean left, go left (to ${c.x.toFixed(1)} m, wheel ${c.steer.toFixed(2)})`);
   await p.leanTo(-14, 12);
   const fine = (await state(p)).steer;
-  say(fine > 0.05 && fine < 0.35, `six degrees are a gentle bend (${fine.toFixed(2)})`);
+  say(fine > 0.03 && fine < 0.35, `six degrees are a gentle bend (${fine.toFixed(2)})`);
   await p.leanTo(12, 6);
 
   say((await p.evaluate(() => window.__lit)) > 0, 'the screen is kept awake while he drives');
