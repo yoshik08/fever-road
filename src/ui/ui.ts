@@ -58,7 +58,8 @@ export class Ui {
     // first use, and that hitch belongs in the boot, not on the first flip.
     const warm = h('div', { class: 'prepaint' },
       h('div', { class: 'flipname on' }, strokeWord('Sleep', 1.7), h('p', {}, 'sleep'), h('p', { class: 'mods' }, '+')),
-      h('div', { class: 'quest on' }, 'sleep'), h('div', { class: 'boss on' }, 'sleep', h('div', { class: 'bar' }, h('i'))), h('div', { class: 'pops' }, h('div', { class: 'pop huge go' }, '42')), h('div', { class: 'caption on' }, 'sleep'));
+      h('div', { class: 'quest on' }, 'sleep'), h('div', { class: 'boss on' }, 'sleep', h('div', { class: 'bar' }, h('i'))), h('div', { class: 'pops' }, h('div', { class: 'pop huge go' }, '42')), h('div', { class: 'caption on' }, 'sleep'),
+      h('div', { class: 'layer over fake break' }, h('div', { class: 'card' }, strokeWord('Woke', 1.7, 'head'), h('div', { class: 'big' }, '6', h('em', {}, 'six')))));
     root.append(warm);
     this.hud.el.classList.add('warming');
     setTimeout(() => {
@@ -147,6 +148,8 @@ export class Ui {
     this.hud.flip(plan);
     const s = this.game.save;
     if (plan.flip.kind !== 'home') s.seen[plan.flip.id] = (s.seen[plan.flip.id] ?? 0) + 1;
+    // The first two visits, and every boss, come with the rule in plain words.
+    if (plan.index > 0 && (plan.flip.kind === 'boss' || (s.seen[plan.flip.id] ?? 0) <= 2)) this.hud.explain(plan.flip.twist);
     for (const m of plan.mods) s.mods[m.id] = (s.mods[m.id] ?? 0) + 1;
     if (!this.album[plan.flip.id]) {
       this.snapId = plan.flip.id;
@@ -172,7 +175,10 @@ export class Ui {
     }
     if (g.attract || g.sim.time < this.snapAt || g.sim.flip.def.id !== this.snapId) return;
     this.snapAt = Infinity;
-    void snap(g.canvas, this.snapId, this.album);
+    const size = g.drawingSize;
+    const wide = 512;
+    const tall = Math.max(1, Math.round((wide * size.y) / size.x));
+    void snap(() => g.glimpse(wide, tall), this.snapId, this.album);
   }
 
   update(now: number): void {

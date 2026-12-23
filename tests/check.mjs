@@ -16,6 +16,7 @@ const { errors, warnings } = await session(
       return { flips: d.flips().filter((f) => f.kind !== 'home').map((f) => f.id), mods: d.mods().map((m) => m.id) };
     });
 
+    const quiet = await page.evaluate(() => window.__FEVER_DEBUG__.audio());
     if (want('drive')) {
       // Real keys first, so the real input path is covered, then the sleepwalker for the long haul.
       await page.evaluate(() => {
@@ -23,6 +24,14 @@ const { errors, warnings } = await session(
         d.immortal(true);
         d.start('CHECK-DRIVE:99');
         d.trace(true);
+      });
+      // The first key also starts the audio engine. In play that happens in a menu, so do it before timing.
+      await page.keyboard.press('Shift');
+      await sleep(1200);
+      await page.evaluate(() => {
+        window.__FEVER_DEBUG__.jank();
+        window.__FEVER_DEBUG__.trace(true);
+        window.__FEVER_DEBUG__.start('CHECK-DRIVE:99');
       });
       const drive = await page.evaluate(() => ({ phase: window.__FEVER_DEBUG__.game.phase, x: window.__FEVER_DEBUG__.sim.car.x }));
       expect(drive.phase === 'drive', 'run starts');
@@ -178,7 +187,6 @@ const { errors, warnings } = await session(
     }
 
     if (want('audio')) {
-      const quiet = await page.evaluate(() => window.__FEVER_DEBUG__.audio());
       expect(quiet.state === 'none', 'no sound before the first key');
       await page.keyboard.press('Shift');
       await sleep(400);

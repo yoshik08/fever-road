@@ -1,5 +1,6 @@
 // Shared headless setup: production build, Vite preview, full Chromium in headless mode on the real GPU.
 process.env.PLAYWRIGHT_BROWSERS_PATH = '0';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -12,12 +13,24 @@ const FLAGS = [
   '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
 ];
 
+/** How busy the GPU is before the test starts. Another program on it makes every timing worthless. */
+export function gpuLoad() {
+  try {
+    const out = execFileSync('nvidia-smi', ['--query-gpu=utilization.gpu', '--format=csv,noheader,nounits'], { windowsHide: true, timeout: 4000 });
+    return Number(String(out).trim().split('\n')[0]);
+  } catch {
+    return null;
+  }
+}
+
 /** Runs `fn(page, ctx)` and always closes browser and server. Resolves to the collected problems. */
 export async function session(fn, { width = 1920, height = 1080, query = 'debug=1', save = {}, args = [], init, limit = 50 } = {}) {
   const { chromium } = await import('playwright');
   const { preview } = await import('vite');
   const errors = [];
   const warnings = [];
+  const load = gpuLoad();
+  if (load !== null && load > 25) console.log(`NOTE: the GPU is already ${load}% busy with other programs, so timings are not comparable`);
   let server;
   let browser;
   // Watchdog: a stuck page must not hold a browser or a port.
@@ -32,6 +45,7 @@ export async function session(fn, { width = 1920, height = 1080, query = 'debug=
     browser = await chromium.launch({ headless: true, channel: 'chromium', args: [...FLAGS, ...args] });
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
     const page = await context.newPage();
+    page.on('crash', () => errors.push('PAGE CRASHED'));
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('console', (m) => {
       const text = m.text();

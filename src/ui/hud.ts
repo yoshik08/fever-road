@@ -4,7 +4,7 @@ import { MAX_LUCIDITY } from '../sim/sim';
 import type { SimEvent } from '../sim/types';
 import { clamp } from '../core/math';
 import { h } from './dom';
-import { FeverText, strokeWord } from './type';
+import { FeverText } from './type';
 
 const NARRATOR = [
   'You have been driving for either four minutes or since birth.',
@@ -50,6 +50,11 @@ export class Hud {
   private captionAt = 9;
   private captionOff = 0;
   private titleOff = 0;
+  private titleAt = 0;
+  private showTitle: (() => void) | null = null;
+  private word = new FeverText(56, { weight: 1.7, color: '#f6efe4' });
+  private growing = '';
+  private grownAt = 0;
   private bossBar = h('div', { class: 'boss' });
   private bossFill = h('i');
   private bossName = h('span');
@@ -85,6 +90,7 @@ export class Hud {
 
   reset(): void {
     this.shown = 0;
+    this.rule = '';
     this.captionAt = 9;
     this.captionOff = 0;
     this.caption.classList.remove('on');
@@ -95,22 +101,35 @@ export class Hud {
 
   flip(plan: FlipPlan): void {
     if (plan.index === 0) {
+      this.showTitle = null;
       this.title.className = 'flipname';
       return;
     }
     const mods = plan.mods.map((m) => m.name).join(' + ');
-    const word = strokeWord(plan.flip.name, 1.7);
-    word.style.maxWidth = 'min(74vw, 900px)';
-    this.title.replaceChildren(
-      word,
-      h('p', {}, plan.flip.tagline),
-      ...(mods ? [h('p', { class: 'mods' }, `+ ${mods}`)] : []),
-    );
+    const name = plan.flip.name;
     this.title.className = 'flipname';
-    void this.title.offsetWidth;
-    this.title.classList.add('on');
-    this.titleOff = this.game.time + 3.1;
+    // A breath later, so that laying out text never shares a frame with the first look at a new world.
+    this.titleAt = performance.now() + 170;
+    this.showTitle = () => {
+      this.word.fit(name, Math.min(62, Math.max(30, innerWidth * 0.046)), Math.min(innerWidth * 0.78, 940));
+      this.word.grow(name, 0.02);
+      this.growing = name;
+      this.grownAt = performance.now();
+      this.title.replaceChildren(this.word.el, h('p', {}, plan.flip.tagline), ...(mods ? [h('p', { class: 'mods' }, `+ ${mods}`)] : []));
+      this.title.classList.add('on');
+      this.titleOff = this.game.time + 3.1;
+    };
     this.captionAt = this.game.time + 7 + Math.random() * 9;
+  }
+
+  private questOff = 0;
+  private rule = '';
+  private ruleAt = 0;
+
+  /** Shows a flip's rule once its title has had a moment. */
+  explain(text: string): void {
+    this.rule = text;
+    this.ruleAt = this.game.time + 1.9;
   }
 
   say(text: string, seconds = 4.2): void {
@@ -162,6 +181,7 @@ export class Hud {
           this.quest.className = 'quest on';
         } else {
           this.quest.className = `quest ${e.phase}`;
+          this.questOff = this.game.time + 1.1;
           if (e.phase === 'won') this.pop('granted', 'shard');
         }
         break;
@@ -177,9 +197,26 @@ export class Hud {
 
   update(now: number): void {
     const g = this.game.sim;
+    if (this.showTitle && now > this.titleAt) {
+      this.showTitle();
+      this.showTitle = null;
+    }
+    if (this.growing) {
+      const t = (now - this.grownAt) / 750;
+      this.word.grow(this.growing, 1 - Math.pow(1 - Math.min(t, 1), 3));
+      if (t >= 1) this.growing = '';
+    }
     if (this.titleOff > 0 && this.game.time > this.titleOff) {
       this.titleOff = 0;
       this.title.classList.remove('on');
+    }
+    if (this.questOff > 0 && this.game.time > this.questOff) {
+      this.questOff = 0;
+      if (!this.game.sim.challenge) this.quest.className = 'quest';
+    }
+    if (this.rule && this.game.time > this.ruleAt) {
+      this.say(this.rule, 5.6);
+      this.rule = '';
     }
     if (this.captionOff > 0 && this.game.time > this.captionOff) {
       this.captionOff = 0;

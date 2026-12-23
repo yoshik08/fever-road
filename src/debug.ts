@@ -81,6 +81,7 @@ export function installDebug(game: Game, audio: (reset?: boolean) => unknown, ta
     if (!def) throw new Error(`no flip ${id}`);
     const i = sim.flip.plan.index + 1;
     const plan = sim.director.at(i);
+    plan.falseWake = false;
     sim.director.force(i, def, modsOf(mods), opts.duration ?? 600);
     if (opts.transition) plan.transition = opts.transition;
     game.prepareNext();

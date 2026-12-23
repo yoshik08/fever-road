@@ -86,7 +86,10 @@ export class Sound {
     this.tone.connect(this.music);
     this.sfx = g(0, this.pre);
     const verb = ctx.createConvolver();
-    verb.buffer = roomImpulse(ctx, 2.6);
+    // The room is heavy to build. It can join a moment later, when nothing is waiting for it.
+    setTimeout(() => {
+      verb.buffer = roomImpulse(ctx, 1.9);
+    }, 700);
     this.room = g(0.55);
     this.room.connect(verb);
     verb.connect(this.tone);

@@ -91,7 +91,7 @@ export class FeverText {
   private color: string;
 
   constructor(
-    private size: number,
+    public size: number,
     opts: { color?: string; weight?: number; align?: 'left' | 'right' | 'center'; mono?: boolean; className?: string } = {},
   ) {
     this.color = opts.color ?? '#fff';
@@ -104,6 +104,21 @@ export class FeverText {
   private weight: number;
   private align: 'left' | 'right' | 'center';
   private mono: boolean;
+
+  /** Changes the size, for headings that must fit a width. */
+  fit(text: string, size: number, maxWidth: number): void {
+    const units = lay(text).width + (this.weight + 0.6) * 2;
+    this.size = Math.min(size, (maxWidth / units) * 10);
+    this.text = '';
+  }
+
+  /** Paves the letters one after another; `t` runs from 0 to 1. */
+  grow(text: string, t: number): void {
+    this.pave = Math.min(1, Math.max(0, t));
+    this.text = '';
+    this.set(text);
+  }
+  private pave = 1;
 
   set(text: string, color = this.color): void {
     if (text === this.text && color === this.color) return;
@@ -136,14 +151,20 @@ export class FeverText {
       c.style.width = `${w}px`;
       c.style.height = `${h}px`;
     }
-    const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+    // Drawn by the CPU: small pictures, and the browser's GPU path costs a hitch for every new shape.
+    const ctx = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.lineCap = ctx.lineJoin = 'round';
     for (const pass of [0, 1]) {
       ctx.lineWidth = pass ? this.weight : this.weight + 1.1;
       ctx.strokeStyle = pass ? color : 'rgba(5,4,10,.62)';
-      for (const g of laid.glyphs) {
+      for (const [i, g] of laid.glyphs.entries()) {
+        if (this.pave < 1) {
+          const p = Math.min(1, Math.max(0, this.pave * 1.9 - (i / laid.glyphs.length) * 0.9));
+          if (p <= 0) continue;
+          ctx.setLineDash([42 * p * p, 200]);
+        } else ctx.setLineDash([]);
         ctx.setTransform(k * dpr, 0, 0, k * dpr, (g.x + pad) * k * dpr, pad * k * dpr);
         ctx.stroke(shape(g.path));
       }

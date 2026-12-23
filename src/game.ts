@@ -80,6 +80,8 @@ export class Game {
   private fever = 0;
   private wakeT = 0;
   private size = new THREE.Vector2();
+  /** The next world is begun only after the wipe, so the flip frame carries nothing extra. */
+  private weaveSoon = false;
   private losing = false;
   /** A start asked for while the renderer was being rebuilt. */
   private queued: [DreamCode, boolean] | null = null;
@@ -186,6 +188,7 @@ export class Game {
 
   /** Starts building the flip after the current one. */
   prepareNext(): void {
+    this.weaveSoon = false;
     const plan = this.sim.director.at(this.sim.flip.plan.index + 1);
     if (this.next) this.bury(this.next);
     this.next = this.weave(plan);
@@ -251,7 +254,7 @@ export class Game {
     this.input.clear();
     this.dress(true);
     if (!attract) this.rig.play('dive', 1.1, 1);
-    this.prepareNext();
+    this.weaveSoon = true;
     this.onFlip(this.sim.flip.plan);
     this.setPhase(attract ? 'title' : 'drive');
   }
@@ -312,12 +315,12 @@ export class Game {
     this.rig.reset(this.sim.car.x, this.sim.car.y);
     const r = this.world.rng;
     this.rig.play(r.pick(SHOTS), 2.1, r.sign());
+    this.weaveSoon = true;
     if (!this.calm) this.slowMo(0.32, 0.75);
     if (plan.falseWake && !this.attract) {
       this.falseWake = 2.1;
       this.onFalseWake(true);
     }
-    this.prepareNext();
     this.onFlip(plan);
   }
 
@@ -368,6 +371,7 @@ export class Game {
     const t2 = performance.now();
 
     this.onDrawn();
+    if (this.weaveSoon && !this.post.tearing) this.prepareNext();
     const was = this.loom.label;
     // Let a transition breathe before the next dream starts competing for the GPU.
     if (!this.post.tearing || this.sim.flip.t + 6 > this.sim.flip.plan.duration) this.loom.work(2.5);
@@ -405,9 +409,10 @@ export class Game {
     }
     // Never flip into a dream that is still being woven: time waits instead.
     const due = g.flip.t + 0.1 >= g.flip.plan.duration;
-    if (due && this.next && !this.next.ready) {
+    if (due && !this.next?.ready) {
+      if (!this.next) this.prepareNext();
       this.loom.work(14);
-      if (!this.next.ready) scale = 0;
+      if (!(this.next as World | null)?.ready) scale = 0;
     }
     this.time += dt * lerp(scale, 1, 0.25);
     this.acc += dt * scale;
@@ -659,6 +664,33 @@ export class Game {
     const out = Math.max(Math.abs(v.x), Math.abs(v.y));
     const vis = fwd > 0 ? clamp(1.9 - out, 0, 1) * clamp(fwd * 3, 0, 1) : 0;
     this.post.sunUv.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, vis);
+  }
+
+  /**
+   * Small copy of the frame on screen. The pixels come back through a fence a few frames later, because
+   * reading a canvas directly stalls the GPU for 30 ms and more. Call while the frame is still there.
+   */
+  async glimpse(w: number, h: number): Promise<ImageData> {
+    const r = this.renderer;
+    const gl = r.getContext() as WebGL2RenderingContext;
+    const rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
+    r.initRenderTarget(rt);
+    const size = this.drawingSize;
+    const fb = (r.properties.get(rt) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb);
+    gl.blitFramebuffer(0, 0, size.x, size.y, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+    r.resetState();
+    const px = new Uint8Array(w * h * 4);
+    try {
+      await r.readRenderTargetPixelsAsync(rt, 0, 0, w, h, px);
+    } finally {
+      rt.dispose();
+    }
+    const out = new ImageData(w, h);
+    for (let y = 0; y < h; y++) out.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+    for (let i = 3; i < out.data.length; i += 4) out.data[i] = 255;
+    return out;
   }
 
   get drawingSize(): THREE.Vector2 {

@@ -13,7 +13,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .hud .tl { position: absolute; left: calc(var(--safe) + 6px); top: max(18px, env(safe-area-inset-top)); }
 .hud .ft { display: block; }
 .hud .row { display: flex; align-items: center; gap: 6px; margin-top: -2px; }
-.mult { font-size: 21px; letter-spacing: .02em; text-shadow: 0 0 6px #000, 0 1px 2px #000; }
+.mult { font-size: 21px; letter-spacing: .02em; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 .lids { position: absolute; right: calc(var(--safe) + 8px); top: max(20px, env(safe-area-inset-top)); display: flex; gap: 9px; }
 .eye { width: 46px; height: 28px; display: block; }
 .eye svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1px 3px #000c); }
@@ -37,23 +37,22 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .flipname { position: absolute; left: 0; right: 0; bottom: 12%; display: grid; justify-items: center; gap: 4px; opacity: 0; transition: opacity .5s; text-align: center; }
 .flipname.on { opacity: 1; }
 .prepaint { position: absolute; inset: 0; opacity: .006; pointer-events: none; }
-.flipname p { margin: 0; font-size: clamp(16px, 1.7vw, 23px); text-shadow: 0 0 8px #000, 0 1px 2px #000; }
+.flipname p { margin: 0; font-size: clamp(16px, 1.7vw, 23px); text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 .flipname .mods { color: #ffe08a; }
 .word { height: clamp(30px, 4.6vw, 62px); overflow: visible; }
 .word .back { stroke: #05040a99; }
 .word .front { stroke: var(--bone); }
-.flipname.on path { stroke-dasharray: 1; animation: pave .7s cubic-bezier(.16, 1, .3, 1) backwards; animation-delay: calc(var(--i) * 22ms); }
-@keyframes pave { from { stroke-dashoffset: 1; opacity: 0; } to { stroke-dashoffset: 0; opacity: 1; } }
-.quest, .boss { position: absolute; left: 50%; top: max(22px, env(safe-area-inset-top)); width: min(360px, 46vw); translate: -50% -80px; opacity: 0; transition: translate .45s cubic-bezier(.16, 1, .3, 1), opacity .45s; text-align: center; font-size: 19px; text-shadow: 0 0 8px #000, 0 1px 2px #000; }
-.quest.on, .boss.on { translate: -50% 0; opacity: 1; }
-.quest.won { translate: -50% 0; opacity: 0; color: #9dffb0; transition: opacity .9s .5s; }
-.quest.lost { translate: -50% 20px; opacity: 0; color: #ff8a8a; }
+/* No transitions here: animated layers made the browser build new shaders in the middle of a flip. */
+.quest, .boss { position: absolute; left: 50%; top: max(22px, env(safe-area-inset-top)); width: min(360px, 46vw); margin-left: calc(min(360px, 46vw) / -2); visibility: hidden; text-align: center; font-size: 19px; text-shadow: 0 1px 2px #000; }
+.quest.on, .boss.on, .quest.won, .quest.lost { visibility: visible; }
+.quest.won { color: #9dffb0; }
+.quest.lost { color: #ff8a8a; }
 .bar { height: 5px; margin-top: 7px; background: #05040a99; }
 .bar i { display: block; height: 100%; background: var(--bone); transform-origin: 0 50%; transform: scaleX(0); }
 .boss .bar { height: 9px; }
-.boss .bar i { background: var(--hot); transition: transform .3s; }
+.boss .bar i { background: var(--hot); }
 .pops { position: absolute; left: 50%; top: 47%; }
-.pop { position: absolute; left: 0; top: 0; translate: -50% 0; white-space: nowrap; font-size: 22px; opacity: 0; text-shadow: 0 0 7px #000, 0 1px 2px #000; }
+.pop { position: absolute; left: 0; top: 0; translate: -50% 0; white-space: nowrap; font-size: 22px; opacity: 0; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 .pop.go { animation: pop .95s cubic-bezier(.16, 1, .3, 1) forwards; }
 .pop.cool { color: #9fecff; }
 .pop.hot { color: #ffb08a; }
@@ -87,13 +86,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .layer.none { display: none; }
 .layer.title { align-content: center; justify-items: start; gap: 26px; padding: 4vh max(6vw, 30px); background: linear-gradient(90deg, #05040ae8 0, #05040a99 34%, #05040a00 66%); }
 .layer.pause, .layer.settings, .layer.code, .layer.over, .layer.notice { place-items: center; background: #05040ac7; }
-.layer.over { color: #2a1418; background: repeating-linear-gradient(101deg, #fffdf6 0 150px, #ffeccd 158px 196px, #fffdf6 204px 330px), #fff6e6; background-size: 1320px 100%; animation: morning 30s linear infinite; }
+.layer.over { color: #2a1418; background: repeating-linear-gradient(101deg, #fffdf6 0 150px, #ffeccd 158px 196px, #fffdf6 204px 330px), #fff6e6; }
 .over .word .back { stroke: none; }
 .over .word .front { stroke: #2a1418; }
 .over .menu button, .over .big em, .over .unlocks { color: #2a1418; }
 .over .big em:not(.dim), .over .unlocks { color: #b3280a; }
 .over .menu button:hover:not(:focus) { background: #2a141818; color: #2a1418; }
-@keyframes morning { to { background-position: 1320px 0; } }
+
 .layer.codex { background: #05040a; }
 .layer.notice { background: var(--ink); }
 .sign { width: min(43vw, 74vh, 620px); overflow: visible; display: block; }
@@ -167,4 +166,4 @@ dd { margin: 0; font-size: 25px; }
   .sign { width: min(38vw, 60vh); }
   .menu button { font-size: 19px; padding: 5px 12px 6px; }
 }
-@media (prefers-reduced-motion: reduce) { .layer.over, .sign path, .sign .dash { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sign path, .sign .dash { animation: none; } }

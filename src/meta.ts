@@ -106,14 +106,16 @@ export function loadPolaroids(): Record<string, string> {
 }
 
 /** Small photo of the first time you saw a flip. Encoding happens off the main path. */
-export async function snap(source: HTMLCanvasElement, id: string, album: Record<string, string>): Promise<void> {
+export async function snap(look: () => Promise<ImageData>, id: string, album: Record<string, string>): Promise<void> {
+  const source = await createImageBitmap(await look());
   const c = new OffscreenCanvas(256, 144);
-  const ctx = c.getContext('2d');
+  const ctx = c.getContext('2d', { willReadFrequently: true });
   if (!ctx) return;
   const a = Math.max(256 / source.width, 144 / source.height);
   const w = source.width * a;
   const h = source.height * a;
   ctx.drawImage(source, (256 - w) / 2, (144 - h) / 2, w, h);
+  source.close();
   const blob = await c.convertToBlob({ type: 'image/jpeg', quality: 0.72 });
   const data = await new Promise<string>((ok) => {
     const r = new FileReader();
