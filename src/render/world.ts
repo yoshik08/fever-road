@@ -351,7 +351,8 @@ export class World {
     t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
     this.textures.push(t);
     this.job('texture', () => {
-      draw(canvas.getContext('2d') as CanvasRenderingContext2D);
+      // Drawn by the CPU. The browser's GPU path compiles shaders of its own on first use, a tenth of a second in the middle of a drive.
+      draw(canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D);
       t.needsUpdate = true;
     });
     return { value: t };

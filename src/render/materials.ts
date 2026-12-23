@@ -28,11 +28,21 @@ const vertexHead = (o: MatOptions): string =>
 const fragHead = (o: MatOptions): string => `#define FRAG\n${head(o)}`;
 const fragmentHead = (o: MatOptions): string => `${fragHead(o)}${SHADE}${VARY}\n`;
 
+/**
+ * Graphics drivers remember every shader they have ever compiled, so on a machine that has run the tests before, no world is ever new. With
+ * `?debug=1&salt=<number>` every shader is a little different from all others, and the first time through a dream can be measured.
+ */
+const SALT = ((): string => {
+  const q = new URLSearchParams(location.search);
+  const n = Number(q.get('salt') ?? 0);
+  return q.get('debug') === '1' && n > 0 ? (n % 1e6).toFixed(3) : '';
+})();
+
 function make(o: MatOptions, vertexShader: string, fragmentShader: string, extra: Uniforms = {}): THREE.ShaderMaterial {
   const blend = o.blend ?? 'opaque';
   const m = new THREE.ShaderMaterial({
-    vertexShader,
-    fragmentShader,
+    vertexShader: SALT ? vertexShader.replace(/\}\s*$/, `gl_Position.x+=${SALT}*.000001;}`) : vertexShader,
+    fragmentShader: SALT ? fragmentShader.replace(/\}\s*$/, `gl_FragColor.r+=${SALT}*.000001;}`) : fragmentShader,
     defines: { QL: o.level },
     side: o.double || blend !== 'opaque' ? THREE.DoubleSide : THREE.FrontSide,
     transparent: blend !== 'opaque',
