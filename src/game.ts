@@ -139,6 +139,23 @@ export class Game {
 
   // ---------------------------------------------------------------- setup
 
+  /**
+   * On the automatic preset only: a whole flip below about 52 fps lowers the resolution one step, right after the
+   * wipe where nobody can tell. A new run tries full resolution again if there is room.
+   */
+  private breathe(): void {
+    const { sum, n } = this.load;
+    this.load = { sum: 0, n: 0 };
+    if (this.save.settings.quality !== 'auto' || this.fixedSize || n < 90) return;
+    const ms = sum / n;
+    const want = ms > 19 ? Math.max(0.5, this.renderScale * 0.82) : ms < 9 && this.sim.flip.plan.index === 0 ? 1 : this.renderScale;
+    if (Math.abs(want - this.renderScale) < 0.01) return;
+    this.renderScale = want;
+    this.resize();
+  }
+  private load = { sum: 0, n: 0 };
+  renderScale = 1;
+
   /** Builds everything for one quality level. Without a code the current run carries on. */
   async setup(id: QualityId, code: DreamCode | null): Promise<void> {
     // Frames must not run on a half-built world.
@@ -146,6 +163,7 @@ export class Game {
     this.building = true;
     this.phase = 'boot';
     this.quality = QUALITIES[id];
+    this.renderScale = 1;
     this.loom?.dispose();
     this.post?.dispose();
     for (const w of new Set([this.world, this.home, this.next])) w?.dispose();
@@ -205,7 +223,7 @@ export class Game {
     const [w, h] = this.fixedSize ?? [innerWidth, innerHeight];
     const device = Math.min(this.fixedSize ? 1 : devicePixelRatio || 1, 2);
     const ratio = this.quality.pixelRatio <= 1 ? Math.min(device, 1.25) * this.quality.pixelRatio : Math.min(device, this.quality.pixelRatio);
-    this.renderer.setPixelRatio(ratio);
+    this.renderer.setPixelRatio(ratio * this.renderScale);
     this.post.setSize(w, h);
     this.rig.camera.aspect = w / h;
     this.rig.aspectPull = w / h < 1 ? lerp(4.5, 0, clamp(w / h, 0.45, 1)) : 0;
@@ -238,6 +256,7 @@ export class Game {
     if (this.spells.has('insomnia')) this.sim.flip.plan = { ...this.sim.flip.plan, duration: 3 };
     this.canvas.style.transform = this.spells.has('mirror') ? 'scaleX(-1)' : '';
     this.haunting.begin(this.counts ? code.text : '');
+    if (this.falseWake > 0) this.onFalseWake(false);
     this.falseWake = 0;
     this.home.rewind(this.sim.flip.plan.seed);
     this.world = this.home;
@@ -330,6 +349,13 @@ export class Game {
     this.dress(false);
   }
 
+  /** The home world outlives every run, so a new car has to be handed to it. */
+  recostume(): void {
+    const c = this.save.settings.costume;
+    this.home.setCar(c === 'dream' ? this.home.def.car : c);
+    if (this.next) this.prepareNext();
+  }
+
   /** Applies look changes made in the menus. */
   redress(): void {
     this.dress(false);
@@ -352,7 +378,7 @@ export class Game {
 
   tick(raw: number): void {
     const dt = clamp(raw, 0.0005, 0.1);
-    if (this.trace && raw < 1) {
+    if (this.trace && raw < 30) {
       this.trace.push(raw * 1000);
       // The gap measured now was caused by the frame before it.
       if (raw > 0.024) this.jank.push(`${(raw * 1000).toFixed(0)} ms after [sim ${this.spent.map((v) => v.toFixed(1)).join(', draw ')}] ${this.doing}`);
@@ -371,7 +397,12 @@ export class Game {
     const t2 = performance.now();
 
     this.onDrawn();
-    if (this.weaveSoon && !this.post.tearing) this.prepareNext();
+    if (this.weaveSoon && !this.post.tearing) {
+      this.breathe();
+      this.prepareNext();
+    }
+    this.load.sum += raw * 1000;
+    this.load.n++;
     const was = this.loom.label;
     // Let a transition breathe before the next dream starts competing for the GPU.
     if (!this.post.tearing || this.sim.flip.t + 6 > this.sim.flip.plan.duration) this.loom.work(2.5);

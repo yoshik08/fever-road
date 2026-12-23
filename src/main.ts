@@ -12,7 +12,14 @@ const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const surface = document.querySelector<HTMLElement>('#ui')!;
 const params = new URLSearchParams(location.search);
 const save = loadSave();
-const game = new Game(canvas, surface, save);
+const game = ((): Game => {
+  try {
+    return new Game(canvas, surface, save);
+  } catch (e) {
+    surface.innerHTML = '<p class="sorry">This dream needs WebGL 2, and this browser would not give it one. Check that hardware acceleration is switched on.</p>';
+    throw e;
+  }
+})();
 const ui = new Ui(surface, game);
 const sound = new Sound(game, save);
 const overlay = new DebugOverlay(game);

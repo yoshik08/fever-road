@@ -9,7 +9,6 @@ export interface Settings {
   calm: boolean;
   music: number;
   sfx: number;
-  shake: number;
   captions: boolean;
   costume: CarId | 'dream';
   mood: string;
@@ -43,7 +42,7 @@ export function freshSave(): Save {
     version: SAVE_VERSION,
     noticed: false,
     autoQuality: null,
-    settings: { quality: 'auto', calm: false, music: 0.8, sfx: 0.9, shake: 1, captions: true, costume: 'dream', mood: 'fever' },
+    settings: { quality: 'auto', calm: false, music: 0.8, sfx: 0.9, captions: true, costume: 'dream', mood: 'fever' },
     shards: 0,
     runs: 0,
     best: null,

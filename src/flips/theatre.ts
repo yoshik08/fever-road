@@ -58,12 +58,12 @@ export default defineFlip({
       count: 720, loop: 420, fixed: true,
       geo: (k) => {
         for (const s of [-1, 1]) {
-          k.rbox(0.5, 0.62, 0.2, 0.09, { p: [s * 0.36, 2.7, 0], c: 0xfff6ea, m: M.matte }, 2);
-          for (let i = 0; i < 4; i++) k.capsule(0.065, 0.34, { p: [s * 0.36 - 0.18 + i * 0.12, 3.2, 0], c: 0xfff6ea, m: M.matte }, 3, 6);
-          k.capsule(0.07, 0.22, { p: [s * 0.08, 2.8, 0], r: [0, 0, s * 0.8], c: 0xfff6ea, m: M.matte }, 3, 6);
+          k.rbox(0.5, 0.62, 0.2, 0.09, { p: [s * 0.36, 2.7, 0], c: 0xfff6ea, m: M.matte }, 1);
+          for (let i = 0; i < 4; i++) k.capsule(0.065, 0.34, { p: [s * 0.36 - 0.18 + i * 0.12, 3.2, 0], c: 0xfff6ea, m: M.matte }, 1, 5);
+          k.capsule(0.07, 0.22, { p: [s * 0.08, 2.8, 0], r: [0, 0, s * 0.8], c: 0xfff6ea, m: M.matte }, 1, 5);
           k.cyl(0.16, 0.24, 2.3, { p: [s * 0.42, 1.2, 0], r: [0, 0, s * 0.05], c: 0x14060e, m: M.matte }, 7);
         }
-        k.ball(0.42, { p: [0, 1.7, 0.35], c: 0x14060e, m: M.matte }, 10, 8);
+        k.ball(0.42, { p: [0, 1.7, 0.35], c: 0x14060e, m: M.matte }, 7, 5);
       },
       place: (i, r) => { const row = i % 9; const side = Math.floor(i / 9) % 2 ? 1 : -1; return { s: Math.floor(i / 18) * 10.5 + r.range(-3, 3), x: side * (14.5 + row * 5 + r.range(-0.6, 0.6)), y: -4 + row * 2.3, k: r.range(1.1, 1.5), yaw: side < 0 ? 1.2 : -1.2 }; },
       vert: 'float on=.25+.75*uMem.y;float t=uTime*(13.+sd.x*4.)+sd.y*40.;float cl=.5+.5*sin(t);if(p.y>.5)p.x+=-sign(p.x)*(1.-cl)*.30*on*step(.02,abs(p.x));p.y+=on*(sd.z*.6+.25*sin(uTime*3.+sd.x*20.))*step(.3,p.y);',

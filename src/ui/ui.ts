@@ -50,7 +50,7 @@ export class Ui {
   ) {
     this.hud = new Hud(game);
     this.fake.hidden = true;
-    root.append(this.hud.el, this.layer, this.fake, this.whisper, this.touchHint);
+    root.append(this.hud.el, this.fake, this.layer, this.whisper, this.touchHint);
     game.input.onType = (ch) => this.type(ch);
     game.onFalseWake = (on) => this.falseAwakening(on);
     this.mood();
@@ -549,7 +549,7 @@ export class Ui {
           step('Music', () => pct(s.music), (d) => { s.music = vol(s.music, d); this.sounds.volumes(); }),
           step('Effects', () => pct(s.sfx), (d) => { s.sfx = vol(s.sfx, d); this.sounds.volumes(); }),
           step('Captions', () => (s.captions ? 'on' : 'off'), () => { s.captions = !s.captions; }),
-          step('Car', () => (s.costume === 'dream' ? 'the dream decides' : CARS[s.costume].name), (d) => { s.costume = cycle(costumes, s.costume, d); }),
+          step('Car', () => (s.costume === 'dream' ? 'the dream decides' : CARS[s.costume].name), (d) => { s.costume = cycle(costumes, s.costume, d); this.game.recostume(); }),
           step('Colour mood', () => (MOODS[s.mood] as Mood).name, (d) => { s.mood = cycle(moods, s.mood, d); this.mood(); this.game.redress(); }),
           this.btn('Back', () => this.back(), { key: 'Esc' }))),
     ];

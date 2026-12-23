@@ -401,6 +401,21 @@ export class World {
     this.car = this.addMesh(geo, mat, -5);
   }
 
+  /** Swaps the car of a finished world. Menus only: the new shader may take a frame. */
+  setCar(id: CarId): void {
+    if (id === this.carId || !this.car) return;
+    this.carId = id;
+    for (const old of [this.car, this.ghost]) {
+      if (!old) continue;
+      this.scene.remove(old);
+      this.drawables.splice(this.drawables.indexOf(old), 1);
+      old.geometry.dispose();
+      (old.material as THREE.Material).dispose();
+    }
+    this.buildCar();
+    if (this.ghost) this.buildGhost();
+  }
+
   /** The other you: same car, made of outline. */
   private buildGhost(): void {
     const { geo, vert } = buildCar(this.carId);

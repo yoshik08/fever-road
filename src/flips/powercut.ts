@@ -33,7 +33,7 @@ export default defineFlip({
       count: 210, loop: 400, lib: beam,
       geo: (k) => {
         k.tube([[0, -1, 0], [0.3, 3, 0], [-0.2, 6, 0.2], [0.4, 9, 0]], 0.42, { c: 0x6a5a4a, m: M.matte }, 14, 7);
-        for (let i = 0; i < 7; i++) { const a = i * 2.4; const y = 4 + i * 0.75; const x = Math.cos(a); const z = Math.sin(a); k.tube([[0, y, 0], [x * 1.6, y + 1.2, z * 1.6], [x * 2.6, y + 1.0, z * 2.6], [x * 3.4, y + 2.2, z * 3.4]], 0.13, { c: 0x6a5a4a, m: M.matte }, 12, 5); for (const q of [-0.5, 0.5]) k.tube([[x * 2.6, y + 1.0, z * 2.6], [x * 3.2 - z * q, y + 0.7, z * 3.2 + x * q], [x * 3.7 - z * q * 1.6, y - 0.1, z * 3.7 + x * q * 1.6]], 0.07, { c: 0x6a5a4a, m: M.matte }, 8, 4); }
+        for (let i = 0; i < 7; i++) { const a = i * 2.4; const y = 4 + i * 0.75; const x = Math.cos(a); const z = Math.sin(a); k.tube([[0, y, 0], [x * 1.6, y + 1.2, z * 1.6], [x * 2.6, y + 1.0, z * 2.6], [x * 3.4, y + 2.2, z * 3.4]], 0.13, { c: 0x6a5a4a, m: M.matte }, 7, 4); for (const q of [-0.5, 0.5]) k.tube([[x * 2.6, y + 1.0, z * 2.6], [x * 3.2 - z * q, y + 0.7, z * 3.2 + x * q], [x * 3.7 - z * q * 1.6, y - 0.1, z * 3.7 + x * q * 1.6]], 0.07, { c: 0x6a5a4a, m: M.matte }, 4, 3); }
       },
       place: (_i, r) => ({ s: r.range(0, 400), x: r.sign() * (10 + Math.pow(r.next(), 1.5) * 50), y: -0.6, k: r.range(0.7, 1.7), yaw: r.range(0, 6) }),
       vert: 'float lean=smoothstep(60.,10.,a.x-uCar.z)*.05;p.x-=sign(a.y)*p.y*p.y*lean*.25;p.x+=sin(uTime*.7+sd.x*9.+p.y*.3)*.05*p.y;', frag: lit,

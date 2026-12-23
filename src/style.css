@@ -6,6 +6,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 #ui { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .debug { position: fixed; left: 50%; bottom: 12px; translate: -50% 0; margin: 0; padding: 10px 14px; z-index: 50; font: 12px/1.5 ui-monospace, Consolas, monospace; color: #d9ffe9; background: #000d; pointer-events: none; white-space: pre; }
 
+.sorry { position: absolute; inset: 0; margin: auto; width: min(30em, 86vw); height: fit-content; font-size: 21px; line-height: 1.5; }
+
 /* ---------------------------------------------------------------- hud */
 .hud { position: absolute; inset: 0; opacity: 0; transition: opacity .35s; pointer-events: none; --safe: max(26px, env(safe-area-inset-left)); }
 .hud.on { opacity: 1; }

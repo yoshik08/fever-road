@@ -7,6 +7,7 @@ const want = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const part = /--part=(\d)\/(\d)/.exec(process.argv.join(' '));
 const burst = !process.argv.includes('--no-burst');
 const made = [];
+const cost = [];
 const { errors } = await session(
   async (page) => {
     await page.evaluate(() => {
@@ -22,6 +23,8 @@ const { errors } = await session(
       if (id !== 'home') await page.evaluate((id) => window.__FEVER_DEBUG__.flip(id, [], { cut: true }), id);
       await page.evaluate(() => window.__FEVER_DEBUG__.skip(6));
       await sleep(260);
+      const i = await page.evaluate(() => window.__FEVER_DEBUG__.info());
+      cost.push([id, i.triangles, i.calls]);
       await shot(page, `flip-${id}`);
       made.push({ file: `flip-${id}`, label: id });
     }
@@ -42,5 +45,7 @@ const { errors } = await session(
   { width: 1600, height: 900 },
 );
 if (!part) await sheet('contact', 4, made, 480);
+cost.sort((a, b) => b[1] - a[1]);
+console.log(`heaviest: ${cost.slice(0, 7).map(([id, t, c]) => `${id} ${(t / 1000).toFixed(0)}k triangles in ${c} draws`).join(', ')}`);
 console.log(`${made.length} flips shot; ${errors.length ? `ERRORS\n${errors.slice(0, 5).join('\n---\n').slice(0, 3000)}` : 'no errors'}`);
 process.exitCode = errors.length ? 1 : 0;
