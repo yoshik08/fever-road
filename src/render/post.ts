@@ -450,6 +450,23 @@ class SteadyPass extends Pass {
   }
 }
 
+/**
+ * Follows the world on Low. Nobody asks for its depth again, and a phone's chip, which paints in tiles, would otherwise carry
+ * the depth of every point out to memory in every picture.
+ */
+class ForgetPass extends Pass {
+  constructor() {
+    super('ForgetPass');
+    this.needsSwap = false;
+  }
+
+  override render(renderer: THREE.WebGLRenderer, input: THREE.WebGLRenderTarget): void {
+    renderer.setRenderTarget(input);
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+  }
+}
+
 export class Post {
   readonly composer: EffectComposer;
   private renderPass: RenderPass;
@@ -523,6 +540,7 @@ export class Post {
     this.pass = new EffectPass(camera, ...effects);
     this.pass.dithering = true;
     this.composer.addPass(this.renderPass);
+    if (quality.msaa === 0 && !quality.cinematic) this.composer.addPass(new ForgetPass());
     this.composer.addPass(this.tear);
     this.composer.addPass(this.steady);
     this.composer.addPass(this.pass);
