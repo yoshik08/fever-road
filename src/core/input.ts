@@ -1,6 +1,6 @@
 import { cleanBindings, codeOf, type Action, type Bindings } from './bindings';
 import { clamp } from './math';
-import { Tilt } from './tilt';
+import { handheld, Tilt } from './tilt';
 
 /** Exactly what one simulation step sees. */
 export interface Controls {
@@ -42,7 +42,7 @@ export class Input {
   private stick = 0;
   /** Set by tests and by the title screen. */
   override: Controls | null = null;
-  usingTouch = false;
+  usingTouch = handheld();
   /** The last thing used was a gamepad, so hints should name its buttons. */
   usingPad = false;
   /** What is in the player's hands, for every sentence that names a button. */

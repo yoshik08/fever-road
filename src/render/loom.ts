@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Quality } from './quality';
-import { compiled } from './ready';
+import { canAsk, compiled, oneThread, REST } from './ready';
 import type { World } from './world';
 
 /**
@@ -38,6 +38,8 @@ export class Loom {
     private camera: THREE.PerspectiveCamera,
     quality: Quality,
   ) {
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    this.unasked = !canAsk(gl) && !oneThread(gl);
     this.target = new THREE.WebGLRenderTarget(48, 32, { type: THREE.HalfFloatType, samples: quality.msaa, depthBuffer: true });
   }
 
@@ -61,8 +63,13 @@ export class Loom {
   }
   private idle = false;
 
+  /** When the last shader of this world went to a driver that cannot say when it is done. */
+  private rested = 0;
+  private unasked: boolean;
+
   private begin(world: World): void {
     this.world = world;
+    this.rested = 0;
     this.stage = 'jobs';
     this.index = 0;
   }
@@ -110,6 +117,10 @@ export class Loom {
     }
     if (!this.world || this.stage === 'done') return;
     const t0 = performance.now();
+    if (this.stage === 'wait' && this.pending <= 0 && this.lanes === 1 && budget < 10 && this.unasked) {
+      this.rested ||= t0;
+      if (t0 - this.rested < REST) return;
+    }
     do {
       if ((this.stage === 'compile' && this.pending >= this.lanes) || (this.stage === 'wait' && this.pending > 0)) break;
       const stage = this.stage;

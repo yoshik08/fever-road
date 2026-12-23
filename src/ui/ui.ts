@@ -26,7 +26,7 @@ import { journal } from './journal';
 import { COMPANY } from '../company';
 import { forgetAll } from '../core/save';
 import { handheld } from '../core/tilt';
-import { canAsk } from '../render/ready';
+import { oneThread } from '../render/ready';
 import { gather, KEEPSAKES, type Keepsake } from '../keepsakes';
 import { shelf } from '../scenes/room';
 import { clock, countUp, rankLine, sleeper, strip, wakeBar, type NightReport } from './result';
@@ -984,7 +984,7 @@ export class Ui {
         h('p', {}, 'This dream contains flashing lights, strobing patterns, fast motion and a camera that misbehaves. A small number of people may have seizures from images like these, even without any history of them.'),
         h('p', {}, 'If you feel dizzy or unwell, stop at once. Calm mode takes out most of the flashing, the strobing and the camera shake. It lowers the risk, it does not remove it. You can switch it in Settings at any time.'),
         h('p', {}, 'The story behind the doors is a dark one: worn-out people who ask to be taken away, and one who changes their mind. It can be read as a story about suicide. Every scene of it can be skipped.'),
-        canAsk(this.game.renderer.getContext() as WebGL2RenderingContext) ? null : h('p', { class: 'dim' }, 'This browser builds every new dream while you drive, and you will feel it. Chrome and Edge drive more smoothly.'),
+        !oneThread(this.game.renderer.getContext() as WebGL2RenderingContext) ? null : h('p', { class: 'dim' }, 'This browser builds every new dream while you drive, and you will feel it. Chrome and Edge drive more smoothly.'),
         h('div', { class: 'choice' },
           this.btn('Calm mode', choose(true), { hint: 'soft wipes, fewer flashes, steadier camera', first: gentle }),
           this.btn('Full fever', choose(false), { hint: 'everything, all at once', first: !gentle }))),

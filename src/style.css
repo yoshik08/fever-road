@@ -214,7 +214,7 @@ button.rung:focus { background: var(--hot); color: #120608; }
 .said { min-height: 2.9em; }
 .layer.hold { place-items: center; background: var(--ink); }
 .hold-card { width: min(620px, 92vw); }
-.phone { width: 132px; height: 68px; justify-self: center; border: 4px solid var(--bone); border-radius: 13px; display: grid; place-items: center; animation: lean 2.8s ease-in-out infinite; }
+.phone { width: 132px; height: 68px; margin: 14px 0 12px; justify-self: center; border: 4px solid var(--bone); border-radius: 13px; display: grid; place-items: center; animation: lean 2.8s ease-in-out infinite; }
 .phone i { width: 34px; height: 34px; border-radius: 50%; border: 5px solid var(--hot); }
 @keyframes lean { 0%, 100% { transform: rotate(-17deg); } 50% { transform: rotate(17deg); } }
 .card.about { width: min(680px, 94vw); }
@@ -347,4 +347,10 @@ dd { margin: 0; font-size: 25px; }
   .sign { width: min(38vw, 60vh); }
   .menu button { font-size: 19px; padding: 5px 12px 6px; }
 }
+/* Thumbs: rows as high as the screen has room for, and no names of keys nobody has. */
+@media (pointer: coarse) {
+  .menu .on-keys, .menu .on-pad { display: none; }
+  .layer.title .menu button, .layer.pause .menu button { padding-block: clamp(5px, 2vh, 11px); }
+}
+@media (pointer: coarse) and (min-height: 420px) { .layer.settings .menu button { padding-block: 8px; } }
 @media (prefers-reduced-motion: reduce) { .sign path, .sign .dash, .rank.on, .gift, .result dl > div, .logo.on { animation: none; } }
