@@ -110,8 +110,8 @@ export class Hud {
     const mods = plan.mods.map((m) => m.name).join(' + ');
     const name = plan.flip.name;
     this.title.className = 'flipname';
-    // A breath later, so that laying out text never shares a frame with the first look at a new world.
-    this.titleAt = performance.now() + 170;
+    // Only once the new world has landed: the change itself is worth watching, and laying out text costs a frame.
+    this.titleAt = performance.now() + 760;
     this.showTitle = () => {
       this.word.fit(name, Math.min(62, Math.max(30, innerWidth * 0.046)), Math.min(innerWidth * 0.78, 940));
       this.word.grow(name, 0.02);

@@ -30,6 +30,19 @@ export interface Part {
   spin?: [number, number, number, number];
   /** Keep faceted normals. */
   flat?: boolean;
+  /** Puppets only: the bone this part hangs on, or two bones that blend along an axis. */
+  bone?: number | Joint;
+}
+
+/** Blends from bone `a` to bone `b` around the plane where `axis` equals `at`. */
+export interface Joint {
+  a: number;
+  b: number;
+  at: number;
+  soft?: number;
+  axis?: 0 | 1 | 2;
+  /** -1 when `b` lies towards smaller values. */
+  dir?: 1 | -1;
 }
 
 /** Part animation types used by the car vertex shader. */
@@ -60,6 +73,8 @@ export class Kit {
   private col: number[] = [];
   private mat: number[] = [];
   private spin: number[] = [];
+  private bone: number[] = [];
+  private boned = false;
   private idx: number[] = [];
   private stack: THREE.Matrix4[] = [new THREE.Matrix4()];
   private defaults: Part = {};
@@ -116,7 +131,16 @@ export class Kit {
       else this.col.push(tmpC.r, tmpC.g, tmpC.b);
       this.mat.push(m[0], m[1], m[2], m[3]);
       this.spin.push(pv.x, pv.y, pv.z, pivot ? pivot[3] : 0);
+      if (o.bone === undefined) this.bone.push(0, 0, 0);
+      else if (typeof o.bone === 'number') this.bone.push(o.bone, o.bone, 0);
+      else {
+        const j = o.bone;
+        const v = [P.getX(i), P.getY(i), P.getZ(i)][j.axis ?? 1] as number;
+        const t = Math.min(1, Math.max(0, ((v - j.at) * (j.dir ?? 1)) / (2 * (j.soft ?? 0.06)) + 0.5));
+        this.bone.push(j.a, j.b, t * t * (3 - 2 * t));
+      }
     }
+    if (o.bone !== undefined) this.boned = true;
     const flip = world.determinant() < 0;
     const I = g.index;
     const count = I ? I.count : P.count;
@@ -266,6 +290,7 @@ export class Kit {
     g.setAttribute('aCol', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('aMat', new THREE.Float32BufferAttribute(this.mat, 4));
     if (withSpin) g.setAttribute('aSpin', new THREE.Float32BufferAttribute(this.spin, 4));
+    if (this.boned) g.setAttribute('aBone', new THREE.Float32BufferAttribute(this.bone, 3));
     const verts = this.pos.length / 3;
     g.setIndex(verts > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     return g;

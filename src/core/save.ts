@@ -3,7 +3,7 @@ import type { QualityId } from '../render/quality';
 import type { CarId } from '../render/cars';
 
 const KEY = 'fever-road';
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export interface Settings {
   quality: QualityId | 'auto';
@@ -24,8 +24,34 @@ export interface Best {
   code: string;
 }
 
+/** A night that has been driven to its end. */
+export interface NightResult {
+  score: number;
+  rank: string;
+  /** Times pulled under. */
+  unders: number;
+  seconds: number;
+  windows: number;
+}
+
+/** Where the story will go on: the dream it stopped in, and what had been earned before it. */
+export interface Checkpoint {
+  night: number;
+  stop: number;
+  score: number;
+  unders: number;
+  seconds: number;
+}
+
 export interface Save {
   version: number;
+  /** The opening film has been seen or skipped. */
+  opened: boolean;
+  /** Nights finished, 0 to 5. */
+  nights: number;
+  checkpoint: Checkpoint | null;
+  /** Best result per night, by number from 1. */
+  results: Record<string, NightResult>;
   noticed: boolean;
   autoQuality: QualityId | null;
   settings: Settings;
@@ -51,6 +77,10 @@ export interface Save {
 export function freshSave(): Save {
   return {
     version: SAVE_VERSION,
+    opened: false,
+    nights: 0,
+    checkpoint: null,
+    results: {},
     noticed: false,
     autoQuality: null,
     settings: { quality: 'auto', calm: false, music: 0.8, sfx: 0.9, captions: true, costume: 'dream', mood: 'fever', steering: 'normal', controls: defaultBindings() },
@@ -76,6 +106,8 @@ const isObject = (v: unknown): v is Loose => typeof v === 'object' && v !== null
 const MIGRATIONS: Record<number, (s: Loose) => Loose> = {
   1: (s) => ({ ...s, mods: {}, secrets: [], version: 2 }),
   2: (s) => ({ ...s, memories: [], heard: [], taught: false, home: 0, version: 3 }),
+  // The story became five nights with an opening. Windows, shards and records stay; the nights begin at the first.
+  3: (s) => ({ ...s, opened: false, nights: 0, checkpoint: null, results: {}, version: 4 }),
 };
 
 /** Keeps the shape of `base`, taking over only values of the right type. */

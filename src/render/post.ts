@@ -6,6 +6,7 @@ import { damp, lerp } from '../core/math';
 import type { Look } from '../flips/types';
 import { TRANSITIONS, type TransitionId } from '../sim/director';
 import { NOISE } from './glsl';
+import { Phantom } from './phantom';
 import type { Quality } from './quality';
 
 export const NEUTRAL: Look = {
@@ -67,12 +68,14 @@ uniform vec4 gradeC; // halftone, thermal, negative, poster
 uniform vec4 gradeD; // mono, scan, fever, calm
 uniform vec4 gradeE; // flash, white fade, eyelids, letterbox
 uniform vec4 gradeS; // sun u, v, visible, saturation punch
-uniform vec4 gradeX; // delirium, cracks, mirror, aspect
+uniform vec4 gradeX; // delirium, strings, mirror, aspect
+uniform vec4 gradeN; // seed of the strings
 uniform sampler2D gradeBack;uniform vec3 gradeNext;
 uniform sampler2D gradeNow;uniform sampler2D gradeSmooth;
 uniform vec3 gradeLo;uniform vec3 gradeHi;uniform vec3 gradeFlash;uniform vec3 gradeSun;
 float gh(vec2 q){vec3 p3=fract(vec3(q.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float gl(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+float sat01(float v){return clamp(v,0.,1.);}
 void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){
   vec3 c=max(inputColor.rgb,vec3(0.));
   vec2 px=uv*resolution;float rnd=gh(px+fract(gradeB.w)*91.7);
@@ -105,7 +108,7 @@ void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){
   c+=vec3(1.,.16,.05)*gradeD.z*gradeD.z*smoothstep(.22,.75,r)*.16;
   float g=(rnd-.5)*gradeB.y*.085;c+=g*(sqrt(max(gl(c),0.))*.55+.012);
   c+=gradeFlash*gradeE.x;
-  c=mix(c,vec3(9.),gradeE.y);
+  if(gradeE.y>=0.)c=mix(c,vec3(9.),gradeE.y);else c*=1.+gradeE.y;
   if(gradeE.z>0.){float k=1.-gradeE.z;float bend=(vUv.x-.5)*(vUv.x-.5)*.55;float up=.5+k*.62-bend*k*1.6,dn=.5-k*.62+bend*k*1.6;
     float m=smoothstep(up,up-.05-.1*k,vUv.y)*smoothstep(dn,dn+.05+.1*k,vUv.y);float glow=(1.-m)*m*4.;c=c*m+vec3(.5,.06,.03)*glow*.35;}
   if(gradeE.w>0.){c*=step(gradeE.w*.11,vUv.y)*step(vUv.y,1.-gradeE.w*.11);}
@@ -113,11 +116,12 @@ void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){
   if(gradeD.w>.5)c*=exp2(clamp(texture2D(gradeSmooth,vUv).r-texture2D(gradeNow,vUv).r,-2.2,1.5));
   if(gradeX.x>0.){ // delirium: every hue takes its turn
     float an=gradeB.w*2.2+atan(vUv.y-.45,vUv.x-.5)*1.+r*3.;vec3 k=vec3(.57735);float cs=cos(an),sn=sin(an);vec3 h=c*cs+cross(k,c)*sn+k*dot(k,c)*(1.-cs);c=mix(c,max(h,vec3(0.))*1.12,gradeX.x*(.25+.6*smoothstep(.05,.5,r)));}
-  if(gradeX.y>0.){ // the next dream shows through the cracks
-    vec2 q=(vUv-.5)*vec2(gradeX.w,1.)*7.;vec2 i=floor(q),f=fract(q);float a1=9.,a2=9.;
-    for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y));vec2 o=vec2(gh(i+g+3.1),gh(i+g+8.7));vec2 e=g+o-f;float dd=dot(e,e);if(dd<a1){a2=a1;a1=dd;}else if(dd<a2)a2=dd;}
-    float ed=sqrt(a2)-sqrt(a1);float reach=smoothstep(.62-gradeX.y*.42,.95,length((vUv-.5)*vec2(1.25,1.))*1.35);float wd=.012+.05*gradeX.y*gradeX.y;
-    c+=gradeNext*(smoothstep(wd,wd*.2,ed)*3.2+smoothstep(wd*7.,0.,ed)*.35)*reach*gradeX.y;}
+  if(gradeX.y>0.){ // the strings are being pulled: the next change is close
+    vec2 q=(vUv-.5)*vec2(gradeX.w,1.);float r0=length(q);float k=gradeX.y;vec3 vio=vec3(.24,.13,1.),ice=vec3(.55,.86,1.);
+    for(int i=0;i<6;i++){float f=float(i);float h1=gh(vec2(f+gradeN.x,3.7)),h2_=gh(vec2(f+gradeN.x,9.1));float an=(h1-.5)*2.6+(mod(f,2.)<.5?.3:-.3);vec2 n=vec2(-sin(an),cos(an)),tg=vec2(cos(an),sin(an));float o=(h2_-.5)*.95;float on=smoothstep(f*.13,f*.13+.18,k);if(on<=0.)continue;
+      float al=dot(q,tg);float side=h2_<.5?-1.:1.;float reach=mix(1.6,-1.6,on);float vis=step(reach,al*side);float sh=.0035*k*k*sin(al*9.+gradeB.w*(60.+f*17.))*(1.-gradeD.w);float d=abs(dot(q,n)-o+sh);
+      float w=.0011+.0016*k;c+=mix(vio,ice,.35+.5*h1)*(smoothstep(w,w*.2,d)*2.4+exp(-d*70.)*.22)*vis*(.35+.65*k);}
+    float cz=smoothstep(.72,1.,k);float l2=gl(c);c=mix(c,mix(vec3(l2),vec3(l2)*mix(vio*1.6,ice,sat01(l2)),.6),cz*(.35+.5*smoothstep(.2,.8,r0)));c+=mix(gradeNext,vio,.5)*k*k*smoothstep(.45,1.05,r0)*.35;}
   if(gradeX.z>0.){
     vec2 m=(vUv-vec2(.5,.80+.004*sin(gradeB.w*31.)))*vec2(gradeX.w,1.);vec2 b=vec2(.27,.066)*gradeX.z;vec2 z=abs(m)-b+.03;float bx=length(max(z,0.))+min(max(z.x,z.y),0.)-.03;
     if(bx<.012){vec2 u=vec2(-m.x/b.x,m.y/b.y)*vec2(.36,.30*b.y/b.x*gradeX.w)+.5;vec3 o=min(texture2D(gradeBack,u+vec2(.0,.06)).rgb,vec3(6.));
@@ -151,7 +155,7 @@ class GradeEffect extends Effect {
         ['gradeBack', new THREE.Uniform(null)],
         ['gradeNow', new THREE.Uniform(null)],
         ['gradeSmooth', new THREE.Uniform(null)],
-        ...(['gradeA', 'gradeB', 'gradeC', 'gradeD', 'gradeE', 'gradeS', 'gradeX'] as const).map((k): [string, THREE.Uniform] => [k, new THREE.Uniform(new THREE.Vector4())]),
+        ...(['gradeA', 'gradeB', 'gradeC', 'gradeD', 'gradeE', 'gradeS', 'gradeX', 'gradeN'] as const).map((k): [string, THREE.Uniform] => [k, new THREE.Uniform(new THREE.Vector4())]),
         ...(['gradeLo', 'gradeHi', 'gradeFlash', 'gradeSun', 'gradeNext'] as const).map((k): [string, THREE.Uniform] => [k, new THREE.Uniform(new THREE.Vector3(1, 1, 1))]),
       ]),
     });
@@ -161,80 +165,102 @@ class GradeEffect extends Effect {
 const FULLSCREEN = 'varying vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,1.,1.);}';
 
 /**
- * Tears the last frame of the old world off the new one. All modes live in one shader, so the first
- * use of a mode never compiles anything.
+ * Takes the last frame of the old world apart over the new one. All modes live in one shader, so the first use of a
+ * mode never compiles anything. Progress runs 0 to 1. Every violent mode has the same three beats: the strings pull
+ * tight and the picture freezes, it gives way over a violet dark, and the new world slams in with a hard edge.
  */
 const TEAR = /* glsl */ `
 precision highp float;precision highp int;
 ${NOISE}
 uniform sampler2D tNew;uniform sampler2D tOld;uniform float uP;uniform int uMode;uniform float uAsp;uniform float uSeed;uniform vec3 uInk;uniform float uSoft;uniform float uClock;
+uniform sampler2D tPh;uniform float uPh;uniform vec4 uMouth;
 varying vec2 vUv;
+const vec3 VIO=vec3(.24,.13,1.);const vec3 ICE=vec3(.55,.86,1.);
 vec3 N(vec2 u){return texture2D(tNew,clamp(u,vec2(.001),vec2(.999))).rgb;}
 vec3 O(vec2 u){return texture2D(tOld,clamp(u,vec2(.001),vec2(.999))).rgb;}
+vec4 P(vec2 u){return uPh>.5?texture2D(tPh,u):vec4(0.);}
+vec2 U(vec2 a){return vec2(a.x/uAsp+.5,a.y+.5);}
+/** Colour-split look-ups along a direction. */
+vec3 Ns(vec2 u,vec2 d){return vec3(N(u+d).r,N(u).g,N(u-d).b);}
+/** A line of light: a thin white core in a violet halo; w is its width in picture heights. */
+vec3 wire(float d,float w){return ICE*smoothstep(w,w*.25,d)*1.5+VIO*exp(-d/(w*3.2))*.85;}
+/** Drift sight: the old world through somebody else's eyes. Cold, dark, only its edges alive. */
+vec3 cold(vec2 u,float k){vec2 e=vec2(1.5/1000.,0.);vec3 c=O(u);float l=luma(c)/(.8+luma(c));
+  float ex=luma(O(u+e.xy*2.))-luma(O(u-e.xy*2.)),ey=luma(O(u+e.yx*3.))-luma(O(u-e.yx*3.));float ed=smoothstep(.10,.9,length(vec2(ex,ey))/(luma(c)+.10));
+  vec3 q=vec3(.004,.003,.020)+mix(VIO*.20,ICE*.26,smoothstep(.2,.9,l))*l*l*1.5+mix(VIO*1.1,ICE*.9,l)*ed*.75;return mix(c,q,k);}
+/** The dark between two dreams: smoke streaks rushing out of one point. */
+vec3 deep(vec2 a,float t,float rush){float r=length(a)+1e-3,g=atan(a.y,a.x);float z=.32/r;
+  float s=fbm(vec2(g*2.2+sin(z+t)*.3,z*1.4+t*rush));float st=pow(vn(vec2(g*23.,z*.7+t*rush*1.7)),9.);
+  vec3 c=vec3(.002,.001,.010)+VIO*pow(s,3.2)*.50*smoothstep(.02,.55,r);c+=mix(VIO,ICE,vn(vec2(g*9.,3.)))*st*smoothstep(.05,.6,r)*2.0;return c;}
 void main(){
-  vec2 uv=vUv,a=vec2((uv.x-.5)*uAsp,uv.y-.5);float p=uP;vec3 c;float hot=mix(3.,.35,uSoft);
-  if(uMode==0){ // shatter: glass cells fall away, each with its own spin
-    float best=9.,sec=9.;vec2 id=vec2(0.),ctr=vec2(0.);vec2 g=a*5.5+uSeed;
-    // Search where shards came from by undoing their fall for the nearest few cells.
-    c=N(uv);float cover=0.;
-    for(int y=-1;y<=2;y++)for(int x=-1;x<=1;x++){
-      vec2 cell=floor(g)+vec2(x,y);vec2 h=h22(cell);
-      vec2 cc=(cell+h-uSeed)/5.5;
-      float del=length(cc)*.42+h.x*.18;float t=max(p*1.75-del,0.);
-      vec2 fall=vec2((h.x-.5)*1.3*t,-(2.6*t*t)+.3*t);float sc=1./(1.+t*(h.y*1.6+.2));
-      vec2 q=(a-cc-fall*step(.0001,t))/max(sc,.05);
-      float an=t*(h.y-.5)*7.;q=rot(an)*q;
-      vec2 src=cc+q;
-      // Inside this shard only if the source point belongs to this cell.
-      vec2 sg=src*5.5+uSeed;vec2 fi=floor(sg);float m=9.,m2=9.;vec2 mi=vec2(0.);
+  vec2 uv=vUv,a=vec2((uv.x-.5)*uAsp,uv.y-.5);float p=uP;vec3 c;float hot=mix(1.,.2,uSoft);
+  if(uMode==0){ // slice: strings cross the picture, and the picture comes apart along them
+    float ten=sat(p/.24);float cut=sat((p-.24)/.44);
+    vec2 q=a;vec3 glow=vec3(0.);float inside=1.;
+    for(int i=0;i<5;i++){float f=float(i);float an=(h11(uSeed+f*3.1)-.5)*1.5+(mod(f,2.)<.5?.42:-.42)+(i==4?1.45:0.);vec2 n=vec2(-sin(an),cos(an)),tg=vec2(cos(an),sin(an));float o=(h11(uSeed*1.7+f*7.7)-.5)*.62;
+      float al=dot(a,tg);float d=dot(a,n)-o+sin(al*7.+uClock*90.)*.006*(1.-ten)*smoothstep(0.,.3,ten);float reach=smoothstep(0.,1.,ten*1.7-f*.14);float on=step(abs(al)-1.4+2.9*(1.-reach),0.);
+      glow+=wire(abs(d),.0022+.002*ten)*on*(1.-smoothstep(0.,.12,cut));}
+    // Undo each piece's slide, last cut first
+    float edge=9.;
+    for(int i=4;i>=0;i--){float f=float(i);float an=(h11(uSeed+f*3.1)-.5)*1.5+(mod(f,2.)<.5?.42:-.42)+(i==4?1.45:0.);vec2 n=vec2(-sin(an),cos(an)),tg=vec2(cos(an),sin(an));float o=(h11(uSeed*1.7+f*7.7)-.5)*.62;
+      float del=sat(cut*1.6-f*.10);float m=del*del*(.14+.26*h11(f+uSeed));float d=dot(q,n)-o;float s=d>0.?1.:-1.;float gap=m*.50+pow(del,4.)*.55;
+      if(abs(d)<gap)inside=0.;edge=min(edge,abs(abs(d)-gap)+step(gap,.0005)*9.);q-=n*s*gap;q-=tg*s*m*1.1;}
+    float bx=max(abs(q.x)/(.5*uAsp),abs(q.y)/.5);inside*=step(bx,1.);
+    vec4 ph=P(uv);vec3 dark=mix(deep(a,uClock,2.4),ph.rgb,ph.a*smoothstep(.24,.36,p)*smoothstep(.66,.5,p));
+    vec3 back=mix(dark,Ns(U(a*mix(.66,1.,smoothstep(.34,1.,p))),a*.03*(1.-p)),smoothstep(.46,.62,p));
+    vec3 old=cold(U(q*(1.-.03*ten)),.25*ten+.45*cut);c=mix(back,old*(1.-.35*cut),inside);
+    c+=glow*hot+wire(edge,.0035)*step(.001,cut)*(1.-smoothstep(.55,.9,p))*hot*.8;c+=VIO*exp(-pow((p-.25)*36.,2.))*.2*hot;
+  }else if(uMode==1){ // the face comes out of the picture and swallows it
+    float g1=sat(p/.42);float r=length(a);
+    vec2 pull=a*(1.-.26*g1*exp(-r*1.4));pull=rot(.40*g1*g1*exp(-r*1.6))*pull;vec3 old=cold(U(pull),smoothstep(0.,.10,p));
+    old=mix(old,deep(a,uClock,3.),smoothstep(.04,.34,p)*smoothstep(1.2,.0,r-.75*(1.-g1)+.4*fbm(vec2(atan(a.y,a.x)*3.,uClock))));
+    vec4 ph=P(uv);c=mix(old,ph.rgb,ph.a);
+    vec2 mp=a-uMouth.xy;float mr=length(mp/max(uMouth.zw,vec2(1e-4)));float mo=smoothstep(.25,.34,p);
+    vec3 nw=Ns(U(a*mix(.55,1.,smoothstep(.35,.95,p))),a*.035*(1.-p));nw=mix(deep(a,uClock,3.),nw,smoothstep(.36,.50,p));
+    float hole=smoothstep(1.02,.97,mr)*mo;c=mix(c,nw,hole);c+=wire(abs(mr-1.)*min(uMouth.z,.6),.006)*mo*(1.-smoothstep(.5,.72,p))*hot;
+    c=mix(c,nw,smoothstep(.60,.70,p));c+=VIO*exp(-pow((p-.47)*26.,2.))*.12*hot;
+  }else if(uMode==2){ // rip: hands through the picture, and then the picture is in their way
+    float e=(fbm(vec2(a.y*4.5,uSeed))-.5)*.20+(vn(vec2(a.y*34.,uSeed))-.5)*.022;float k=sat((p-.16)/.52);float op=.03*smoothstep(.02,.14,p)+pow(k,2.4)*1.25;op*=1.+.25*(1.-abs(a.y)*2.);
+    float x=a.x-e*(1.-.6*k);float si=x<0.?-1.:1.;float ed=abs(x)-op;
+    vec2 q=a;q.x-=si*op;q=rot(-si*op*.10)*q;float curl=exp(-max(ed,0.)*13.)*op;q.x+=si*curl*.10;
+    vec3 old=cold(U(q),.45*smoothstep(0.,.2,p));old*=1.-.7*exp(-max(ed,0.)*11.)*smoothstep(0.,.2,p);old+=VIO*.10*exp(-abs(fract((ed+.02*sin(a.y*20.))*9.)-.5)*9.)*exp(-ed*7.)*step(.02,p);
+    vec4 ph=P(uv);float now=smoothstep(.36,.56,p);
+    vec3 nw=mix(deep(a,uClock,2.6),Ns(U(a*mix(.62,1.,smoothstep(.25,1.,p))),a*.03*(1.-p)),now);
+    c=ed>0.?old:nw;c+=wire(abs(ed),.0035)*step(.001,op)*(1.-smoothstep(.7,1.,p))*hot*(.7+.5*sin(a.y*40.+uClock*30.));
+    float gone=smoothstep(.86,.62,p);c*=1.-.5*gone*P(uv+vec2(-.006*si,.012)).a*step(0.,ed);c=mix(c,ph.rgb,ph.a*gone*smoothstep(.02,.06,p));
+  }else if(uMode==3){ // drift: the car steps out of the world and back into another
+    float in1=smoothstep(0.,.10,p),mid=smoothstep(.30,.44,p),out1=smoothstep(.40,.86,p);float r=length(a);
+    vec2 w=a;float wv=sin(r*24.-uClock*20.)*.014*in1*(1.-out1);w+=normalize(a+1e-4)*wv;w*=1.-.30*in1*(1.-.3*r);
+    // Streaks: the picture runs out from the middle in ribbons
+    float g=atan(a.y,a.x);float rb=vn(vec2(g*17.,uSeed))*.6+vn(vec2(g*51.,uSeed+3.))*.4;float str=pow(sat(mid*1.5-rb*.7),1.6);w*=1.-str*.85;
+    vec2 ca=normalize(a+1e-4)*(.006+.035*mid)*in1;vec3 old=vec3(0.);for(int i=0;i<5;i++){float f=float(i)/4.;old+=cold(U(w*(1.-f*.16*in1)+ca*(f-.5)),in1)*(1.1-f*.35);}old/=4.6;
+    vec2 nwv=a*(1.-.45*pow(1.-out1,3.));nwv=rot(.5*pow(1.-out1,4.)*(h11(uSeed)<.5?-1.:1.))*nwv;vec3 nw=vec3(0.);for(int i=0;i<4;i++){float f=float(i)/3.;nw+=Ns(U(nwv*(1.-f*.22*(1.-out1))),a*.03*(1.-out1));}nw*=.25;
+    float th=rb*.55+r*.45;float d=th-(p-.36)*2.7;float m=smoothstep(.0,-.05,d);c=mix(old,nw,m);c+=wire(abs(d),.016)*step(.30,p)*(1.-smoothstep(.70,.95,p))*hot*.9;
+    // Two echoes of the frame, late
+    float ec=in1*(1.-mid);c=max(c,(cold(U(a*.90),1.)*.55+cold(U(a*1.10),1.)*.40)*ec);
+  }else if(uMode==4){ // collapse: pulled into a point by one string, and back out as something else
+    float t1=sat(p/.40);float s=1.-t1*t1*t1;float r=length(a);float g=atan(a.y,a.x);
+    if(p<.42){float k=max(s,.0015);vec2 q=a/k;q=rot(t1*t1*2.2*(h11(uSeed)<.5?-1.:1.)*exp(-r*1.2))*q;q*=mix(1.,.6+r*.8,t1);float ed=max(abs(q.x)/(.5*uAsp),abs(q.y)/.5);float wob=.05*sin(g*5.+uClock*30.);
+      vec3 bk=deep(a,-uClock,3.2);vec3 old=cold(U(q),smoothstep(.0,.25,p));float in_=smoothstep(1.02+wob,.98+wob,ed);c=mix(bk,old,in_);c+=wire(abs(ed-1.-wob)*k*.5,.004)*smoothstep(.03,.2,p)*hot;
+      c+=wire(abs(a.x+.0015*sin(a.y*40.+uClock*80.)),.0022)*step(0.,a.y)*smoothstep(0.,.08,p);c+=ICE*exp(-r*r*1600.)*t1*4.*hot;vec4 ph=P(uv);c=mix(c,ph.rgb,ph.a);}
+    else{float t2=(p-.42)/.58;float R=pow(t2,.42)*1.35;float d=r-R*(1.+.03*sin(g*7.+uClock*9.));vec2 rf=normalize(a+1e-4)*exp(-abs(d)*13.)*-.10*(1.-t2);
+      vec3 nw=Ns(U(a*mix(.60,1.,1.-pow(1.-t2,3.))+rf),a*.05*(1.-t2)+rf*.25);c=d<0.?nw:deep(a,uClock,3.);c+=wire(abs(d),.012)*(1.-t2)*1.3*hot;c+=VIO*exp(-t2*18.)*.22*hot;}
+  }else if(uMode==5){ // shatter: one blow, glass falls away, each piece with its own spin
+    float hit=sat(p/.10);c=mix(deep(a,uClock,2.),Ns(U(a*mix(.7,1.,smoothstep(.1,.8,p))),a*.03*(1.-p)),smoothstep(.12,.40,p));float cover=0.;vec2 g=a*4.6+uSeed;vec2 im=vec2((h11(uSeed)-.5)*.5,(h11(uSeed+2.)-.5)*.3);
+    float q0=max(p-.085,0.)*1.09;
+    for(int y=-1;y<=2;y++)for(int x=-1;x<=1;x++){vec2 cell=floor(g)+vec2(x,y);vec2 h=h22(cell);vec2 cc=(cell+h-uSeed)/4.6;float del=length(cc-im)*.34+h.x*.10;float t=max(q0*1.9-del,0.);
+      vec2 aw=normalize(cc-im+1e-4);vec2 fall=aw*t*(.35+.5*h.y)+vec2(0.,-2.4*t*t);float sc=1.+t*(h.y*1.1-.2);vec2 q=(a-cc-fall*step(.0001,t))/max(sc,.05);float an=t*(h.y-.5)*6.;q=rot(an)*q;q.x/=max(.25,cos(t*(h.x*5.+1.)));
+      vec2 src=cc+q;vec2 sg=src*4.6+uSeed;vec2 fi=floor(sg);float m=9.,m2=9.;vec2 mi=vec2(0.);
       for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 n=fi+vec2(i,j);vec2 o=n+h22(n)-sg;float d=dot(o,o);if(d<m){m2=m;m=d;mi=n;}else if(d<m2)m2=d;}
-      if(all(lessThan(abs(mi-cell),vec2(.5)))&&t<1.2){
-        float edge=sqrt(m2)-sqrt(m);vec2 su=vec2(src.x/uAsp+.5,src.y+.5);
-        vec3 sh=O(su+(h-.5)*.05*min(t*4.,1.));
-        sh=sh*(1.-t*.5)+vec3(1.)*smoothstep(.09,.0,edge)*hot*.35*step(.0001,t)+uInk*smoothstep(.2,.0,edge)*.4*min(t*5.,1.);
-        if(t>=cover){cover=max(t,1e-5);c=sh;}
-      }
-    }
-  }else if(uMode==1){ // liquid wipe
-    p=.2+.8*p;
-    float w=fbm(vec2(uv.x*3.+uSeed,uClock*.35))*.42+.12*sin(uv.x*9.+uClock*2.5+uSeed);
-    float f=uv.y+w-.05-(1.-p)*1.65+.2;f=-f+.35;
-    float d=f;vec2 rf=vec2(0.,exp(-abs(d)*16.)*.09);
-    c=d>0.?O(uv+rf):N(uv-rf);
-    c+=uInk*exp(-abs(d)*42.)*hot+uInk*exp(-abs(d)*9.)*.25;
-  }else if(uMode==2){ // portal zoom
-    float r=length(a),g=atan(a.y,a.x);float R=pow(p,1.7)*1.35;float wob=.05*sin(g*5.+uClock*4.)+.035*sin(g*9.-uClock*5.);
-    float d=r-R*(1.+wob);float tw=exp(-max(d,0.)*4.)*p*2.4;
-    vec2 q=rot(tw)*a/(1.+p*1.4);
-    c=d>0.?O(vec2(q.x/uAsp+.5,q.y+.5)):N(uv+normalize(a+1e-4)*exp(d*14.)*-.05);
-    float s=fbm(vec2(g*2.5+uClock,r*9.-uClock*3.));
-    c+=(uInk+.25)*exp(-abs(d)*24.)*hot*(.5+s)+pal(s+g*.16)*exp(-abs(d)*9.)*.4*(1.-uSoft);
-  }else if(uMode==3){ // colour bleed: ink soaking through paper
+      if(all(lessThan(abs(mi-cell),vec2(.5)))&&t<1.3&&t>=cover){float ed=sqrt(m2)-sqrt(m);cover=max(t,1e-5);vec2 su=U(src)+(h-.5)*.06*min(t*4.,1.)*step(.0001,t);
+        vec3 sh=cold(su,.25+.5*min(t*2.,1.))*(1.-t*.35);sh+=ICE*pow(sat(sin(an*2.+h.x*6.+src.x*3.)),12.)*min(t*4.,1.)*.8;float ln=smoothstep(.075,.0,ed);sh+=(VIO*ln*.8+ICE*smoothstep(.022,.0,ed)*.9)*(hit*.8+min(t*6.,1.)*.6)*hot;c=sh;}}
+    c+=ICE*exp(-pow((p-.09)*44.,2.))*.25*hot;c+=wire(abs(length(a-im)-p*2.6),.008)*(1.-smoothstep(.1,.45,p))*.8*hot;
+  }else if(uMode==6){ // bleed: ink soaking through paper
     float n=fbm(a*3.2+uSeed)*.7+fbm(a*11.+uSeed*2.)*.3;vec3 o=O(uv);
     float th=n*.8+length(a)*.16+luma(o)/(1.+luma(o))*.12;float d=th-p*1.25+.05;
     vec3 so=O(uv+vec2(fbm(a*6.+uClock*.3)-.5,fbm(a*6.+9.)-.5)*.16*p);
     so=mix(so,vec3(luma(so))*uInk*2.2,smoothstep(.16,0.,d));
-    c=mix(N(uv),so,smoothstep(0.,.035,d));c+=uInk*exp(-abs(d)*46.)*hot*.4;
-  }else if(uMode==4){ // drip: the old frame runs down the screen like paint
-    float col=floor(uv.x*92.);float n=h11(col+uSeed)*.35+vn(vec2(uv.x*9.,uSeed))*.75;
-    float y=max(p*2.3-n*1.1,0.);y=y*y*.9;vec2 q=uv+vec2(0.,y);
-    float in_=step(q.y,1.);float tail=smoothstep(1.,.86,q.y);
-    c=in_>.5?O(vec2(uv.x,mix(q.y,1.-pow(1.-uv.y,1.),0.)))*(1.-.25*y):N(uv);
-    c+=uInk*smoothstep(.97,1.,q.y)*in_*hot*.4*step(.001,y);
-  }else if(uMode==5){ // tear: paper ripped down the middle
-    float e=(fbm(vec2(uv.y*7.,uSeed))-.5)*.34+(vn(vec2(uv.y*60.,uSeed))-.5)*.02;float x=a.x-e;
-    float op=p*p*(3.-2.*p)*1.35;float si=sign(x);vec2 q=a-vec2(si*op,0.);q=rot(-si*op*.22)*q;
-    float x2=q.x-((fbm(vec2((q.y+.5)*7.,uSeed))-.5)*.34+(vn(vec2((q.y+.5)*60.,uSeed))-.5)*.02);
-    bool inside=si*x2>0.;float lip=abs(x2);
-    float sh=exp(-max(-si*x2,0.)*12.)*.6*step(.001,op);
-    c=inside?O(vec2(q.x/uAsp+.5,q.y+.5)):N(uv)*(1.-sh);
-    if(inside&&op>.001)c=mix(c,vec3(1.6,1.52,1.4),smoothstep(.028+.012*vn(q*90.),.012,lip));
-  }else if(uMode==6){ // tiles turn over
-    vec2 g=vec2(uAsp*8.,8.);vec2 u=uv*vec2(8.*uAsp,8.);vec2 id=floor(u),f=fract(u)-.5;
-    float del=(id.x/(8.*uAsp)+(1.-id.y/8.))*.32+h21(id+uSeed)*.12;float t=sat((p*1.55-del)*2.6);
-    float cs=cos(t*PI);float sx=f.x/max(abs(cs),.02);
-    if(abs(sx)>.5)c=vec3(.01)+uInk*.05;else{vec2 q=(id+.5+vec2(cs<0.?sx:sx,f.y))/vec2(8.*uAsp,8.);c=cs>0.?O(q):N(q);c*=.55+.45*abs(cs);}
-    if(t<=0.)c=O(uv);if(t>=1.)c=N(uv);
+    c=mix(N(uv),so,smoothstep(0.,.035,d));c+=uInk*exp(-abs(d)*46.)*mix(1.2,.14,uSoft);
   }else{ // blink: heavy eyelids
     float k=p<.45?1.-p/.45:(p-.45)/.55;k=k*k*(3.-2.*k);float bd=a.x*a.x*.3;float up=.5+k*.75-bd*k*1.5,dn=.5-k*.75+bd*k*1.5;
     float m=smoothstep(up,up-.06-.12*k,uv.y)*smoothstep(dn,dn+.06+.12*k,uv.y);
@@ -243,6 +269,9 @@ void main(){
   if(uSoft>.5){vec3 s=mix(O(uv),N(uv),smoothstep(0.,1.,p));c=mix(c,s,uMode==7?0.:.75);}
   gl_FragColor=vec4(min(max(c,vec3(0.)),vec3(48.)),1.);
 }`;
+
+/** When the new world lands, as a share of the transition. Picture, sound and camera all hit here. */
+export const HIT: Record<TransitionId, number> = { slice: 0.5, mask: 0.47, rip: 0.48, drift: 0.46, collapse: 0.42, shatter: 0.11, bleed: 2, blink: 2 };
 
 const ECHO = /* glsl */ `
 precision highp float;uniform sampler2D tNew;uniform sampler2D tOld;uniform float uK;uniform float uClock;varying vec2 vUv;
@@ -273,7 +302,7 @@ class TearPass extends Pass {
       new THREE.ShaderMaterial({ vertexShader: FULLSCREEN, fragmentShader, uniforms, depthTest: false, depthWrite: false, defines: { QL: 1 } });
     this.tear = mk(TEAR, {
       tNew: { value: null }, tOld: { value: null }, uP: { value: 0 }, uMode: { value: 0 }, uAsp: { value: 1.7 }, uSeed: { value: 0 },
-      uInk: { value: new THREE.Vector3(1, 1, 1) }, uSoft: { value: 0 }, uClock: { value: 0 },
+      uInk: { value: new THREE.Vector3(1, 1, 1) }, uSoft: { value: 0 }, uClock: { value: 0 }, tPh: { value: null }, uPh: { value: 0 }, uMouth: { value: new THREE.Vector4() },
     });
     this.echo = mk(ECHO, { tNew: { value: null }, tOld: { value: null }, uK: { value: 0 }, uClock: { value: 0 } });
     this.copy = mk(COPY, { tNew: { value: null } });
@@ -433,8 +462,14 @@ export class Post {
   fever = 0;
   speed = 0;
   delirium = 0;
-  /** 0..1 during the last seconds before a flip. */
+  /** 0..1 during the last seconds before a flip: strings creep across the picture. */
   cracks = 0;
+  /** Which strings. */
+  weave = 0;
+  /** 0..1, down to black. */
+  dark = 0;
+  /** Extra swimming of the picture, for films. */
+  swim = 0;
   readonly sunUv = new THREE.Vector3(0.5, 0.5, 0);
 
   constructor(
@@ -472,11 +507,18 @@ export class Post {
     this.renderPass.mainScene = scene;
   }
 
+  /** The Lull, for the transitions it does with its own hands. Null until it has been woven. */
+  phantom: Phantom | null = null;
+  private mode: TransitionId = 'bleed';
   private aspect = 16 / 9;
+  /** Tests hold a transition at one moment to look at it. */
+  holdAt: number | null = null;
 
   setSize(w: number, h: number): void {
     this.aspect = w / h;
     this.composer.setSize(w, h);
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.phantom?.setSize(size.x, size.y);
   }
 
   /** Grade targets of the current flip plus its modifiers. */
@@ -512,12 +554,23 @@ export class Post {
     // Calm mode swaps every violent wipe for a slow soak.
     const m = this.calm && mode !== 'blink' ? 'bleed' : mode;
     u['uMode']!.value = TRANSITIONS.indexOf(m);
+    this.mode = m;
     u['uSeed']!.value = (seed % 977) * 0.37;
     u['uSoft']!.value = this.calm ? 1 : 0;
     (u['uInk']!.value as THREE.Vector3).copy(ink);
     this.tear.progress = 0;
+    this.hitDone = false;
     this.tearLength = seconds;
   }
+
+  /** True once per transition, on the frame the new world lands. */
+  get landed(): boolean {
+    const now = this.tear.progress >= HIT[this.mode] && this.tear.progress < 1;
+    const fresh = now && !this.hitDone;
+    if (now) this.hitDone = true;
+    return fresh;
+  }
+  private hitDone = true;
 
   get tearing(): boolean {
     return this.tear.progress < 1;
@@ -554,7 +607,7 @@ export class Post {
     const zero = (v: number): number => (v < 0.004 ? 0 : v);
     const calm = this.calm ? 1 : 0;
     const w = this.warp.uniforms;
-    (w.get('warpA')!.value as THREE.Vector4).set(zero(k.wave), zero(k.melt), Math.abs(k.fisheye) < 0.004 ? 0 : k.fisheye, zero(k.kaleido));
+    (w.get('warpA')!.value as THREE.Vector4).set(zero(k.wave + this.swim), zero(k.melt), Math.abs(k.fisheye) < 0.004 ? 0 : k.fisheye, zero(k.kaleido));
     (w.get('warpB')!.value as THREE.Vector4).set(zero(k.pixel - 0.02), zero(k.mirror), zero(k.glitch), calm);
     (w.get('warpC')!.value as THREE.Vector4).set(time, k.aberration * (1 + this.speed * 0.9 + this.punch * 5 * (1 - calm * 0.8)), this.speed * (1 - calm * 0.5), zero(k.ink));
     const u = this.grade.uniforms;
@@ -563,8 +616,9 @@ export class Post {
     v('gradeB').set(k.vignette + this.speed * 0.12, k.grain, k.rays, time);
     v('gradeC').set(zero(k.halftone), zero(k.thermal), zero(k.negative), zero(k.poster));
     v('gradeD').set(zero(k.mono), zero(k.scan), this.fever, calm);
-    v('gradeE').set(this.flash * (1 - calm), this.white, zero(this.lids), zero(this.bars));
+    v('gradeE').set(this.flash * (1 - calm), this.dark > 0.003 ? -this.dark : this.white, zero(this.lids), zero(this.bars));
     v('gradeX').set(zero(this.delirium) * (1 - calm * 0.6), zero(this.cracks) * (1 - calm * 0.7), zero(k.rear), this.aspect);
+    v('gradeN').set(this.weave, 0, 0, 0);
     v('gradeS').set(this.sunUv.x, this.sunUv.y, this.sunUv.z, 0);
     (u.get('gradeLo')!.value as THREE.Vector3).copy(this.lo);
     (u.get('gradeHi')!.value as THREE.Vector3).copy(this.hi);
@@ -572,10 +626,17 @@ export class Post {
 
     const t = this.tear;
     if (t.progress < 1) {
-      t.progress = Math.min(1, t.progress + dt / this.tearLength);
+      t.progress = this.holdAt ?? Math.min(1, t.progress + dt / this.tearLength);
     }
     t.tear.uniforms['uP']!.value = t.progress;
     t.tear.uniforms['uClock']!.value = time;
+    if (t.progress < 1 && this.phantom?.world.ready) {
+      const ph = this.phantom;
+      const on = ph.draw(this.renderer, this.mode, t.progress, time, t.tear.uniforms['uSeed']!.value as number);
+      t.tear.uniforms['uPh']!.value = on ? 1 : 0;
+      t.tear.uniforms['tPh']!.value = ph.target.texture;
+      (t.tear.uniforms['uMouth']!.value as THREE.Vector4).copy(ph.mouth);
+    }
     t.enabled = t.progress < 1 || t.echoAmount > 0;
     if (this.calm && !this.steady.enabled) this.steady.restart();
     this.steady.enabled = this.calm;

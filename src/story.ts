@@ -13,15 +13,6 @@ import type { StepId } from './sim/lesson';
 /** How many windows it takes to find the house. There are more. */
 export const ENOUGH = 24;
 
-export const PROLOGUE: readonly string[] = [
-  'You have had a fever for five nights.',
-  'You lie quite still, except for your hands. They stay up on the blanket, at ten to two, as if there were a wheel.',
-  'So there is a wheel.',
-  'And a road, and somebody talking. You cannot make out who. You know the voice.',
-  'Somewhere at the end of this a window has been left on for you.',
-  'Drive home.',
-];
-
 /** The plain truth behind each dream, in her words. */
 export const MEMORY: Record<string, string> = {
   jelly: 'The summer the bay filled up with jellyfish. You would not go in, so I carried you over the shallows on my back and charged you a biscuit.',

@@ -1,10 +1,13 @@
 import { clamp } from '../core/math';
 import type { Save } from '../core/save';
-import type { Game } from '../game';
+import { FLIP_SECONDS, type Game } from '../game';
 import { CARS } from '../render/cars';
 import type { FlipPlan } from '../sim/director';
 import type { SimEvent } from '../sim/types';
+import type { Who } from '../scenes/film';
+import { HIT } from '../render/post';
 import { EngineSound } from './engine';
+import { Foley } from './foley';
 import { Song } from './song';
 import { hiss, hz, kick, noiseBuffer, roomImpulse, tone, VOICES } from './voices';
 
@@ -29,6 +32,9 @@ export class Sound {
   private tap!: AnalyserNode;
   private tapData!: Float32Array<ArrayBuffer>;
   private engine!: EngineSound;
+  private foley!: Foley;
+  /** Engine level during a film, 0..1. */
+  private filmCar = 0;
   private song: Song | null = null;
   private plan: FlipPlan | null = null;
   private combo = 0;
@@ -95,6 +101,7 @@ export class Sound {
     verb.connect(this.tone);
     this.noise = noiseBuffer(ctx);
     this.engine = new EngineSound(ctx, this.sfx, this.noise);
+    this.foley = new Foley(ctx, this.sfx, this.music, this.room);
     this.volumes();
     setInterval(() => this.pump(), 40);
     document.addEventListener('visibilitychange', () => {
@@ -134,15 +141,64 @@ export class Sound {
     if (!first && !this.game.attract) this.whoosh(plan);
   }
 
+  /** Sounds and voices of the films. The song makes room for them. */
+  film(name: string): void {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (name.startsWith('car:')) this.filmCar = Number(name.slice(4));
+    else this.foley.cue(name);
+  }
+
+  speak(text: string, who: Who): void {
+    if (this.ctx?.state === 'running') this.foley.speak(text, who);
+  }
+
+  /** A film begins or ends. */
+  curtain(on: boolean): void {
+    this.filmCar = 0;
+    if (!this.ctx) return;
+    if (on) {
+      this.song?.fade(1.2);
+      this.song = null;
+    } else this.foley.hush();
+  }
+
+  /** The Lull pulls, the world gives way, the next one lands. Timed to the three beats of the picture. */
   private whoosh(plan: FlipPlan): void {
     const c = this.ctx as AudioContext;
     const t = c.currentTime;
-    hiss(c, this.noise, t, { v: 0.32, type: 'bandpass', f: 260, to: 5200, q: 0.9, a: 0.32, d: 0.22, sweep: 0.9, out: this.sfx });
-    tone(c, t, { f: 150, to: 34, v: 0.42, a: 0.01, d: 0.25, time: 0.95, out: this.sfx });
-    if (plan.transition === 'shatter' || plan.transition === 'tiles') for (let i = 0; i < 12; i++) tone(c, t + 0.03 + i * 0.035, { f: 2400 + ((i * 977) % 3600), v: 0.035, d: 0.05, out: this.sfx });
-    if (plan.transition === 'tear') hiss(c, this.noise, t, { v: 0.3, f: 1800, to: 6500, a: 0.05, d: 0.16, sweep: 0.5, out: this.sfx });
-    if (plan.transition === 'liquid' || plan.transition === 'drip') for (let i = 0; i < 7; i++) tone(c, t + i * 0.09, { f: 240 + i * 60, to: 620 + i * 90, v: 0.07, d: 0.04, time: 0.1, out: this.sfx });
-    if (plan.flip.kind === 'boss') for (const [i, m] of [31, 32, 31, 37].entries()) VOICES.brass(c, { f: hz(m), t: t + i * 0.42, dur: 0.36, v: 1, out: this.sfx });
+    const out = this.sfx;
+    const how = plan.transition;
+    if (this.game.calm || how === 'bleed' || how === 'blink') {
+      hiss(c, this.noise, t, { v: 0.2, type: 'bandpass', f: 260, to: 2200, q: 0.9, a: 0.5, d: 0.3, sweep: 1.1, out });
+      return;
+    }
+    // Where the new world hits, in seconds.
+    const hit = HIT[how] * FLIP_SECONDS;
+    // Pull: everything is sucked away for a moment
+    this.fade.gain.cancelScheduledValues(t);
+    this.fade.gain.setTargetAtTime(1, t, 0.02);
+    hiss(c, this.noise, t, { v: 0.3, type: 'bandpass', f: 220, to: 6800, q: 1.1, a: Math.max(0.06, hit - 0.05), d: 0.025, sweep: hit, out });
+    tone(c, t, { type: 'sawtooth', f: 58, to: 196, v: 0.1, a: hit * 0.8, d: 0.03, time: hit, out });
+    if (how === 'slice') for (let i = 0; i < 5; i++) {
+      const at = t + 0.02 + i * 0.038;
+      tone(c, at, { type: 'triangle', f: 2100 + i * 430, to: 3300 + i * 390, v: 0.06, a: 0.002, d: 0.03, time: 0.07, out: this.pan((i - 2) * 4) });
+      hiss(c, this.noise, at, { v: 0.12, type: 'bandpass', f: 6200, q: 4, d: 0.02, out: this.pan((i - 2) * 4) });
+    }
+    if (how === 'mask') {
+      for (const m of [40, 46, 51, 57]) VOICES.choir(c, { f: hz(m), t, dur: hit + 0.1, v: 1, out: this.room });
+      hiss(c, this.noise, t + 0.05, { v: 0.24, type: 'bandpass', f: 5400, to: 3300, q: 1.2, a: 0.1, d: 0.14, sweep: 0.5, out });
+    }
+    if (how === 'rip') hiss(c, this.noise, t + 0.04, { v: 0.5, type: 'bandpass', f: 1500, to: 5200, q: 0.8, a: 0.1, d: 0.14, sweep: 0.5, out });
+    if (how === 'drift') for (let i = 0; i < 4; i++) tone(c, t + i * 0.09, { f: 520 - i * 60, to: 170, v: 0.1, a: 0.03, d: 0.05, time: 0.22, out: this.room });
+    if (how === 'collapse') tone(c, t, { f: 640, to: 32, v: 0.34, a: 0.01, d: 0.05, time: hit, out });
+    // Hit: sub, crack, and a shard of glass that belongs to the new key
+    tone(c, t + hit, { f: 118, to: 27, v: 0.85, a: 0.002, d: 0.24, time: 0.85, out });
+    kick(c, t + hit, 1, out, 44);
+    hiss(c, this.noise, t + hit, { v: 0.55, type: 'bandpass', f: 3800, to: 420, q: 0.6, a: 0.002, d: 0.09, sweep: 0.35, out });
+    hiss(c, this.noise, t + hit, { v: 0.3, type: 'highpass', f: 5200, d: 0.02, out });
+    if (how === 'shatter' || how === 'slice') for (let i = 0; i < 11; i++) tone(c, t + hit + i * 0.03, { f: 2400 + ((i * 977) % 3600), v: 0.04, d: 0.05, out: this.pan(((i * 5) % 13) - 6) });
+    for (let i = 0; i < 3; i++) VOICES.glass(c, { f: this.tuned(i * 2 + 1) * 2, t: t + hit + 0.05 + i * 0.05, dur: 0.6, v: 0.5, out: this.room });
+    if (plan.flip.kind === 'boss') for (const [i, m] of [31, 32, 31, 37].entries()) VOICES.brass(c, { f: hz(m), t: t + hit + 0.2 + i * 0.42, dur: 0.36, v: 1, out });
   }
 
   /** Once per frame. Follows speed, fever and phase; hands the beat to the shaders. */
@@ -153,7 +209,8 @@ export class Sound {
     const c = s.car;
     const live = g.phase === 'drive' && !s.awake;
     const v = CARS[g.world.carId].voice;
-    this.engine.update(v, c.speed, c.boosting ? 1 : 0, c.grounded ? 0 : 1, live && !g.attract ? 1 : 0);
+    if (g.phase === 'film') this.engine.update('motor', this.filmCar > 0 ? 34 : 12, 0, 0, this.filmCar);
+    else this.engine.update(v, c.speed, c.boosting ? 1 : 0, c.grounded ? 0 : 1, live && !g.attract ? 1 : 0);
     const now = this.ctx.currentTime;
     const heat = s.delirium > 0 ? 1 : clamp((s.fever - 37) / 5, 0, 1);
     if (this.song) {

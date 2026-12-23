@@ -163,6 +163,68 @@ void main(){${SURF_INIT}${NORMAL(o.flat ?? false)}objF(o);vec3 N=normalize(o.n);
   );
 }
 
+export const LAMPS = 5;
+export const OCCLUDERS = 12;
+export const BONES = 22;
+
+/**
+ * Film sets: the usual sky light plus a handful of real lamps, with soft shadows and contact darkening from spheres
+ * that stand in for people and furniture. No shadow maps, so a set costs what a street lamp costs.
+ */
+const STAGE = /* glsl */ `
+uniform vec4 uLampP[${LAMPS}]; // xyz, range
+uniform vec4 uLampC[${LAMPS}]; // rgb, softness of the source
+uniform vec4 uLampD[${LAMPS}]; // direction, cosine of the cone or -2
+uniform vec4 uOcc[${OCCLUDERS}];
+float shade(vec3 P,vec3 L,float soft){
+  vec3 d=L-P;float len=length(d);d/=len;float s=1.;
+  for(int i=0;i<${OCCLUDERS};i++){vec4 o=uOcc[i];if(o.w<=0.)continue;vec3 c=o.xyz-P;float t=clamp(dot(c,d),0.,len);float q=length(c-d*t);
+    float pen=soft*t/max(len-t,.15);float k=smoothstep(o.w*.8-pen,o.w*1.02+pen,q);k=mix(1.,k,smoothstep(o.w*.2,o.w*1.1,t));s*=mix(.06,1.,k);}
+  return s;}
+float hug(vec3 P,vec3 N){float a=1.;
+  for(int i=0;i<${OCCLUDERS};i++){vec4 o=uOcc[i];if(o.w<=0.)continue;vec3 c=o.xyz-P;float d=max(length(c),o.w*.98);float k=o.w*o.w/(d*d);a*=1.-sat(dot(N,c/d)*.65+.35)*min(k,.92)*.8;}
+  return a;}
+vec3 lamps(Surf o,vec3 N,vec3 V,float own){
+  vec3 sum=vec3(0.);float nv=max(dot(N,V),0.);vec3 f0=mix(vec3(.045),o.alb,o.metal);float a=max(o.rough*o.rough,.006);
+  for(int i=0;i<${LAMPS};i++){vec4 p=uLampP[i];if(p.w<=0.)continue;vec3 d=p.xyz-o.w;float r=length(d);vec3 L=d/r;
+    float at=sat(1.-pow(r/p.w,4.));at=at*at/(r*r*.35+.35);
+    vec4 q=uLampD[i];if(q.w>-1.5)at*=smoothstep(q.w,mix(q.w,1.,.45),dot(-L,q.xyz));
+    if(at<.0008)continue;
+    float sh=own>.5?shade(o.w,p.xyz,uLampC[i].w):1.;
+    float nl=dot(N,L);float wr=sat(nl*.78+.22);wr*=wr;
+    vec3 warm=mix(vec3(1.),vec3(1.25,.82,.72),(1.-smoothstep(0.,.5,nl))*(1.-o.metal)*.7);
+    vec3 H=normalize(L+V);float nh=max(dot(N,H),0.);float dd=nh*nh*(a*a-1.)+1.;float sp=min(a*a/(PI*dd*dd)*.25*sat(nl*3.),30.);
+    vec3 F=f0+(1.-f0)*pow(1.-max(dot(H,V),0.),5.);
+    sum+=uLampC[i].rgb*at*sh*(o.alb*(1.-o.metal)*wr*warm+F*sp);}
+  return sum;}
+`;
+
+/** One thing on a film set, or with `bones` a puppet. */
+export function stageMaterial(o: MatOptions, bones: boolean, vert: string, frag: string, lib: string, extra: Uniforms): THREE.ShaderMaterial {
+  return make(
+    o,
+    `${head(o)}${VARY}
+attribute vec3 aCol;attribute vec4 aMat;
+${bones ? `attribute vec3 aBone;uniform mat4 uBones[${BONES}];` : ''}
+${lib}
+void objV(inout vec3 p,inout vec3 n,inout vec4 u){${vert}}
+void main(){
+  vec3 p=position,n=normal;vec4 u=vec4(0.);vC=aCol;vM=aMat;vL=position;vSd=vec4(0.);
+  objV(p,n,u);
+  ${bones ? 'mat4 B=uBones[int(aBone.x+.5)]*(1.-aBone.z)+uBones[int(aBone.y+.5)]*aBone.z;p=(B*vec4(p,1.)).xyz;n=mat3(B)*n;' : ''}
+  vec4 w=modelMatrix*vec4(p,1.);
+  vR=p;vW=w.xyz;vN=normalize(mat3(modelMatrix)*n);vU=u;
+  gl_Position=projectionMatrix*viewMatrix*w;
+}`,
+    `${fragmentHead(o)}${STAGE}${lib}
+void objF(inout Surf o){${frag}}
+void main(){${SURF_INIT}${NORMAL(o.flat ?? false)}objF(o);vec3 N=normalize(o.n);
+  o.ao*=${bones ? 'mix(1.,hug(o.w,N),.35)' : 'hug(o.w,N)'};
+  vec3 c=light(o,N,o.v)+lamps(o,N,o.v,${bones ? '0.' : '1.'})*mix(1.,o.ao,.5);${OUT(o.blend ?? 'opaque')}}`,
+    extra,
+  );
+}
+
 const CAR_PARTS = /* glsl */ `
   float k=aSpin.w;vec3 v=aSpin.xyz;
   if(k>.5){

@@ -89,8 +89,14 @@ export class Lesson {
   index = -1;
   mem: Mem = { t: 0, things: [], a: 0, b: 0 };
   /** Seconds of rest after finishing a step. */
-  private rest = 1.6;
+  private rest: number;
+
   over = false;
+
+  /** `wait` seconds of open road before the first word. */
+  constructor(wait = 1.6) {
+    this.rest = wait;
+  }
 
   get step(): StepId | null {
     return this.rest > 0 || this.over ? null : (STEPS[this.index]?.id ?? null);

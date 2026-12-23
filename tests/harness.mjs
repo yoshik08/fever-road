@@ -55,7 +55,7 @@ export async function session(fn, { width = 1920, height = 1080, query = 'debug=
     await page.addInitScript(
       ({ save }) => {
         if (!localStorage.getItem('fever-road')) {
-          localStorage.setItem('fever-road', JSON.stringify({ version: 3, noticed: true, taught: true, autoQuality: 'high', ...save, settings: { quality: 'high', ...(save.settings ?? {}) } }));
+          localStorage.setItem('fever-road', JSON.stringify({ version: 4, opened: true, noticed: true, taught: true, autoQuality: 'high', ...save, settings: { quality: 'high', ...(save.settings ?? {}) } }));
         }
       },
       { save },

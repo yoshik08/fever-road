@@ -8,6 +8,7 @@ import { CARS, CAR_IDS, type CarId } from './render/cars';
 import { sleepwalk } from './sim/bot';
 import { freshCode } from './meta';
 import { TRANSITIONS, type TransitionId } from './sim/director';
+import { FILMS } from './scenes';
 import type { RunMode } from './sim/sim';
 import { DT } from './sim/types';
 
@@ -78,7 +79,7 @@ export function installDebug(game: Game, audio: (reset?: boolean) => unknown, ta
   };
 
   /** Forces the next flip and waits until it is on screen and the wipe is over. */
-  const flip = async (id: string, mods: string[] = [], opts: { duration?: number; transition?: TransitionId; settle?: boolean; cut?: boolean; rest?: number } = {}): Promise<boolean> => {
+  const flip = async (id: string, mods: string[] = [], opts: { duration?: number; transition?: TransitionId; settle?: boolean; cut?: boolean; rest?: number; before?: number } = {}): Promise<boolean> => {
     const def = flipById(id);
     if (!def) throw new Error(`no flip ${id}`);
     const i = sim.flip.plan.index + 1;
@@ -92,6 +93,7 @@ export function installDebug(game: Game, audio: (reset?: boolean) => unknown, ta
     // In play a finished world waits 10 to 30 s for its turn, and the graphics driver uses that time to
     // replace its quick first version of each shader with the fast one.
     if (opts.rest) await wait(opts.rest);
+    if (opts.before !== undefined) game.post.holdAt = opts.before;
     sim.flip.plan = { ...sim.flip.plan, duration: sim.flip.t };
     const ok = await until(() => sim.flip.plan.index === i);
     if (ok && opts.cut) {
@@ -128,6 +130,29 @@ export function installDebug(game: Game, audio: (reset?: boolean) => unknown, ta
     },
     flip,
     until,
+    films: () => FILMS.map((f) => ({ id: f.id, seconds: f.seconds, splices: f.splices.map((s) => s.at) })),
+    /** Opens a film, waits until all its sets stand, and freezes it. `at` moves it to one moment. */
+    film: async (id: string) => {
+      const f = FILMS.find((x) => x.id === id);
+      if (!f) throw new Error(`no film ${id}`);
+      game.roll(f, () => game.start(makeCode('AFTER', 3)));
+      if (game.cinema) game.cinema.frozen = true;
+      await game.loom.finish();
+      return until(() => (game.cinema?.part ?? -1) >= 0);
+    },
+    at: async (t: number) => {
+      const c = game.cinema;
+      if (!c) return false;
+      c.frozen = true;
+      c.seek(t);
+      await wait(120);
+      game.post.finishTear();
+      await wait(180);
+      return true;
+    },
+    play: () => {
+      if (game.cinema) game.cinema.frozen = false;
+    },
     /** Fast-forwards inside the current flip without waiting for it. */
     skip: (t: number) => {
       while (sim.flip.t < Math.min(t, sim.flip.plan.duration - 0.2)) {

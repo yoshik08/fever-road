@@ -30,7 +30,7 @@ const { errors } = await session(
       made.push({ file: `flip-${id}`, label: id });
     }
     if (burst) {
-      for (const [id, transition] of [['jelly', 'shatter'], ['piano', 'liquid']]) {
+      for (const [id, transition] of [['jelly', 'shatter'], ['piano', 'slice']]) {
         await page.evaluate(([id, transition]) => window.__FEVER_DEBUG__.flip(id, [], { settle: false, transition }), [id, transition]);
         const list = [];
         for (let i = 0; i < 6; i++) {

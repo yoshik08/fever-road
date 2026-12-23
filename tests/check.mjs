@@ -101,13 +101,13 @@ const { errors, warnings } = await session(
         return page.evaluate(() => window.__FEVER_DEBUG__.game.save);
       };
       const v1 = await load(JSON.stringify({ version: 1, noticed: true, autoQuality: 'high', shards: 17, settings: { quality: 'high', calm: true, music: 'loud' }, best: { score: 5, distance: 1, flips: 0, code: 'A:0' } }));
-      expect(v1.version === 3 && v1.shards === 17 && v1.settings.calm === true && v1.settings.music === 0.8 && Array.isArray(v1.secrets) && Array.isArray(v1.memories), 'version 1 save migrates, wrong types fall back');
+      expect(v1.version === 4 && v1.shards === 17 && v1.settings.calm === true && v1.settings.music === 0.8 && Array.isArray(v1.secrets) && Array.isArray(v1.memories), 'version 1 save migrates, wrong types fall back');
       const v2 = await load(JSON.stringify({ version: 2, noticed: true, shards: 9, runs: 4, secrets: ['goose'], settings: { quality: 'high', controls: { boost: ['KeyE'], jump: 7 } } }));
-      expect(v2.version === 3 && v2.runs === 4 && v2.secrets[0] === 'goose' && v2.taught === false && v2.memories.length === 0, 'version 2 save keeps its progress and still gets the lesson once');
+      expect(v2.version === 4 && v2.runs === 4 && v2.secrets[0] === 'goose' && v2.taught === false && v2.memories.length === 0 && v2.opened === false && v2.nights === 0, 'version 2 save keeps its progress and still gets the opening and the lesson once');
       const keys = await page.evaluate(() => window.__FEVER_DEBUG__.game.input.map);
       expect(keys.boost.length === 4 && keys.boost[0] === 'KeyE' && keys.jump[0] === 'Space' && keys.left[1] === 'KeyA', 'half a key map is completed with the usual keys');
-      const bad = await load('{"version":3,"shards":');
-      expect(bad.version === 3 && bad.shards === 0, 'a damaged save starts fresh');
+      const bad = await load('{"version":4,"shards":');
+      expect(bad.version === 4 && bad.shards === 0, 'a damaged save starts fresh');
       const banked = await page.evaluate(async () => {
         const d = window.__FEVER_DEBUG__;
         d.game.save.noticed = true;

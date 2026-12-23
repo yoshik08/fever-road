@@ -224,7 +224,7 @@ export class Sim {
       boostLock: false, punch: 1, rest: 9, airTime: 0, ground: 1, invuln: 2, fell: false, hop: false, wheel: 0, flow: 0, ride: null,
     };
     this.prev = { s: 0, x: 0, y: 0 };
-    if (mode === 'lesson') this.lesson = new Lesson();
+    if (mode === 'lesson') this.lesson = new Lesson(3.4);
     this.enterFlip(0);
   }
 

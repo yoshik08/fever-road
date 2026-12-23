@@ -6,6 +6,7 @@ import { DebugOverlay, installDebug } from './debug';
 import { Game, titleCode } from './game';
 import type { QualityId } from './render/quality';
 import { avgTail, pickQuality } from './render/pick';
+import { OPENING } from './scenes/opening';
 import { Ui } from './ui/ui';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -39,6 +40,16 @@ game.onEvent = (e) => {
   ui.event(e);
   sound.event(e);
 };
+game.onLine = (l) => {
+  ui.subtitle(l);
+  sound.speak(l.text, l.who ?? '');
+};
+game.onCue = (name) => sound.film(name);
+const curtain = game.onFilm;
+game.onFilm = (f) => {
+  curtain(f);
+  sound.curtain(f !== null);
+};
 const titled = game.onFlip;
 game.onFlip = (plan) => {
   titled(plan);
@@ -70,6 +81,8 @@ ui.onQuality = () => void rebuild(wanted());
 await game.setup(wanted(), titleCode());
 requestAnimationFrame(game.frame);
 game.start(makeCode('TITLE-0', 99), true);
+
+if (!save.opened) game.preload(OPENING);
 
 if (params.get('debug') === '1') installDebug(game, (reset) => sound.measure(reset), avgTail);
 

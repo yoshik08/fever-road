@@ -1,8 +1,14 @@
 import { Rng, type DreamCode } from '../core/rng';
 import type { Flip, Modifier } from '../flips/types';
 
-export const TRANSITIONS = ['shatter', 'liquid', 'portal', 'bleed', 'drip', 'tear', 'tiles', 'blink'] as const;
+/**
+ * How one dream becomes the next. The first six are the Lull at work: it pulls a string and the picture gives way.
+ * `bleed` is the gentle one for calm mode and first light, `blink` is only ever heavy eyelids.
+ */
+export const TRANSITIONS = ['slice', 'mask', 'rip', 'drift', 'collapse', 'shatter', 'bleed', 'blink'] as const;
 export type TransitionId = (typeof TRANSITIONS)[number];
+/** What the director may roll. Bosses always arrive with the mask. */
+export const CUTS: readonly TransitionId[] = ['slice', 'rip', 'drift', 'collapse', 'shatter', 'slice', 'mask'];
 
 export interface FlipPlan {
   index: number;
@@ -58,9 +64,9 @@ export class FlipDirector {
   private roll(index: number): FlipPlan {
     const r = this.rng;
     const seed = r.int(0, 0x7fffffff);
-    const transition = r.pick(TRANSITIONS);
+    const cut = r.pick(CUTS);
     const spread = r.next();
-    if (index === 0) return { index, flip: this.home, mods: [], duration: 14, seed, transition, falseWake: false };
+    if (index === 0) return { index, flip: this.home, mods: [], duration: 14, seed, transition: cut, falseWake: false };
 
     let flip: Flip;
     const secret = r.next();
@@ -89,6 +95,7 @@ export class FlipDirector {
       if (!mods.some((o) => o.kind === m.kind)) mods.push(m);
     }
     const [lo, hi] = flip.duration;
+    const transition = flip.kind === 'boss' ? 'mask' : cut;
     return { index, flip, mods, duration: lo + (hi - lo) * spread, seed, transition, falseWake };
   }
 

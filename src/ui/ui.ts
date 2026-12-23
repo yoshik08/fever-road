@@ -3,7 +3,9 @@ import type { Command } from '../core/input';
 import { dailyCode, parseCode } from '../core/rng';
 import { ACTIONS, ACTION_NAMES, defaultBindings, labelOf, PAD_SLOT, RESERVED, type Action } from '../core/bindings';
 import { DREAMS, HOME, WINDOWS } from '../flips';
-import { BEDSIDE, ENDING, ENOUGH, MEMORY, PROLOGUE, SURFACE, TRUTH } from '../story';
+import { BEDSIDE, ENDING, ENOUGH, MEMORY, SURFACE, TRUTH } from '../story';
+import type { Film, Line } from '../scenes/film';
+import { OPENING } from '../scenes/opening';
 import { MODS } from '../flips/mods';
 import { bank, depthOf, describe, freshCode, hasCar, hasMood, loadPolaroids, MOODS, nextUnlock, snap, type Mood, type Result } from '../meta';
 import { CARS, CAR_IDS, type CarId } from '../render/cars';
@@ -16,7 +18,7 @@ import { Hud, pane } from './hud';
 import { journal } from './journal';
 import { roadSign, strokeWord } from './type';
 
-type Screen = 'none' | 'photo' | 'prologue' | 'controls' | 'ending' | 'notice' | 'title' | 'pause' | 'over' | 'codex' | 'settings' | 'code';
+type Screen = 'none' | 'film' | 'photo' | 'controls' | 'ending' | 'notice' | 'title' | 'pause' | 'over' | 'codex' | 'settings' | 'code';
 
 export interface Sounds {
   ui(kind: 'move' | 'ok' | 'back'): void;
@@ -58,7 +60,9 @@ export class Ui {
   ) {
     this.hud = new Hud(game);
     this.fake.hidden = true;
-    root.append(this.hud.el, this.fake, this.layer, this.whisper, this.touchHint);
+    root.append(this.hud.el, this.fake, this.layer, this.subs, this.logo, this.whisper, this.touchHint);
+    game.onFilm = (f) => this.curtain(f);
+    root.addEventListener('pointerdown', () => this.screen === 'film' && this.skip());
     game.input.onType = (ch) => this.type(ch);
     game.onFalseWake = (on) => this.falseAwakening(on);
     this.mood();
@@ -69,21 +73,62 @@ export class Ui {
       h('div', { class: 'quest on' }, 'sleep'), h('div', { class: 'boss on' }, 'sleep', h('div', { class: 'bar' }, h('i'))), h('div', { class: 'pops' }, h('div', { class: 'pop huge go' }, '42')), h('div', { class: 'caption on' }, 'sleep'), h('div', { class: 'caption on memory' }, 'sleep'), h('div', { class: 'caption on plain' }, 'sleep'), h('div', { class: 'teach on' }, h('b', {}, 'sleep'), h('p', {}, 'sleep')),
       h('div', { class: 'layer over fake break' }, h('div', { class: 'card' }, strokeWord('Woke', 1.7, 'head'), h('div', { class: 'big' }, '6', h('em', {}, 'six')))));
     root.append(warm);
+    this.logo.classList.add('warming');
     this.hud.el.classList.add('warming');
     setTimeout(() => {
       warm.remove();
+      this.logo.classList.remove('warming');
       this.hud.el.classList.remove('warming');
     }, 2500);
     game.onPhase = (p) => {
       this.hud.show(p === 'drive' || p === 'pause');
       this.host.classList.toggle('driving', p === 'drive');
-      if (p === 'drive') this.open('none');
+      if (p === 'film') this.open('film');
+      else if (p === 'drive') this.open('none');
       else if (p === 'pause') this.open('pause');
       else if (p === 'over') this.over();
       else if (p === 'ending') this.arrive();
       else if (p === 'title') this.open(game.save.noticed ? 'title' : 'notice');
     };
     game.onFlip = (plan) => this.flipped(plan);
+  }
+
+  // ---------------------------------------------------------------- films
+
+  private words = h('p');
+  private subs = h('div', { class: 'subs', role: 'status' }, this.words, h('small', {}, 'again to skip'));
+  private logo = h('div', { class: 'logo', 'aria-hidden': 'true' }, roadSign(['FEVER', 'ROAD'], { label: 'Fever Road' }));
+  private lineOff = 0;
+  private askedAt = -1e9;
+
+  private curtain(f: Film | null): void {
+    this.subs.className = f ? 'subs on' : 'subs';
+    this.words.textContent = '';
+    this.askedAt = -1e9;
+    this.host.classList.toggle('driving', f !== null);
+  }
+
+  /** A line of a film. Real voices are warm, the other one is not. */
+  subtitle(l: Line): void {
+    this.words.textContent = l.text;
+    this.words.className = `on ${l.who ?? ''}`;
+    this.lineOff = performance.now() + l.hold * 1000;
+  }
+
+  /** The first press asks, the second one skips. */
+  private skip(): void {
+    const now = performance.now();
+    if (now - this.askedAt < 2600) this.game.cutFilm();
+    else {
+      this.askedAt = now;
+      this.subs.classList.add('ask');
+    }
+  }
+
+  /** The title lands on the first road. */
+  private slam(): void {
+    this.logo.classList.add('on');
+    setTimeout(() => this.logo.classList.remove('on'), 2900);
   }
 
   private touchHint = h('div', { class: 'touch' }, h('span', {}, 'hold a side to steer'), h('span', {}, 'both to boost, swipe up to jump'));
@@ -210,6 +255,15 @@ export class Ui {
   }
 
   update(now: number): void {
+    if (this.lineOff > 0 && now > this.lineOff) {
+      this.lineOff = 0;
+      this.words.className = '';
+    }
+    if (this.askedAt > 0 && now - this.askedAt > 2600) {
+      this.askedAt = -1e9;
+      this.subs.classList.remove('ask');
+    }
+    if (this.game.phase === 'film') return;
     if (!this.game.attract) this.hud.update(now);
     else if (this.screen === 'title' && now > this.idleAt) this.host.classList.add('idle');
     const guest = this.game.world.guest;
@@ -225,10 +279,13 @@ export class Ui {
   command(c: Command): void {
     const g = this.game;
     this.stir();
-    if (this.screen === 'prologue' || this.screen === 'ending') {
+    if (this.screen === 'film') {
+      if (c === 'confirm' || c === 'pause' || c === 'back') this.skip();
+      return;
+    }
+    if (this.screen === 'ending') {
       if (performance.now() < this.toldAt) this.hurry();
       else if (c === 'confirm') this.press();
-      else if (c === 'pause' && this.screen === 'prologue') this.toTitle();
       return;
     }
     if (c === 'photo') {
@@ -388,7 +445,7 @@ export class Ui {
       case 'settings': return this.settingsScreen();
       case 'code': return this.codeScreen();
       case 'photo': return this.photoScreen();
-      case 'prologue': return this.tellScreen(PROLOGUE, 'Start driving', () => this.learn());
+      case 'film': return [];
       case 'ending': return this.tellScreen(ENDING, 'Get up', () => this.credits());
       case 'controls': return this.controlsScreen();
       case 'none': return [];
@@ -399,8 +456,19 @@ export class Ui {
 
   /** The first time, the reason comes before the road. */
   private fallAsleep(): void {
-    if (this.game.save.taught) this.drive();
-    else this.open('prologue');
+    const s = this.game.save;
+    if (s.opened) {
+      if (s.taught) this.drive();
+      else this.learn();
+      return;
+    }
+    this.game.roll(OPENING, () => {
+      s.opened = true;
+      this.game.persist();
+      if (s.taught) this.drive();
+      else this.learn();
+      this.slam();
+    });
   }
 
   /** The first drive, one thing at a time. */

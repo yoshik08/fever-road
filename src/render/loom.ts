@@ -19,6 +19,10 @@ export class Loom {
    * thread that also draws, so during play shaders go in single file.
    */
   private lanes = 1;
+  /** Worlds to weave after the current one. */
+  private queue: World[] = [];
+  /** Worlds nobody is waiting for yet. Woven whenever there is nothing better to do. */
+  private spare: World[] = [];
   /** Longest slice in milliseconds, for the debug overlay. */
   worst = 0;
 
@@ -31,13 +35,50 @@ export class Loom {
   }
 
   /** `pending` survives a change of plan: shaders already in flight still occupy the driver. */
-  start(world: World): void {
+  start(world: World, then: readonly World[] = []): void {
+    this.shelve();
+    this.queue = [...then];
+    this.begin(world);
+  }
+
+  /** Weaves these too, but lets everything else go first. */
+  later(worlds: readonly World[]): void {
+    this.spare.push(...worlds);
+    if (this.stage === 'done') this.advance();
+  }
+
+  /** A spare world that was interrupted goes back to the front of its line. What is already compiled stays compiled. */
+  private shelve(): void {
+    if (this.world && this.idle && !this.world.ready) this.spare.unshift(this.world);
+    this.idle = false;
+  }
+  private idle = false;
+
+  private begin(world: World): void {
     this.world = world;
     this.stage = 'jobs';
     this.index = 0;
   }
 
+  private advance(): void {
+    const next = this.queue.shift();
+    if (next) {
+      this.idle = false;
+      this.begin(next);
+      return;
+    }
+    while (this.spare.length > 0) {
+      const w = this.spare.shift() as World;
+      if (w.ready) continue;
+      this.idle = true;
+      this.begin(w);
+      return;
+    }
+  }
+
   cancel(): void {
+    this.shelve();
+    this.queue = [];
     this.world = null;
     this.stage = 'done';
   }
@@ -52,13 +93,13 @@ export class Loom {
 
   /** Spends about `budget` milliseconds. */
   work(budget: number): void {
-    const w = this.world;
-    if (!w || this.stage === 'done') return;
+    if (!this.world || this.stage === 'done') return;
     const t0 = performance.now();
     do {
       if ((this.stage === 'compile' && this.pending >= this.lanes) || (this.stage === 'wait' && this.pending > 0)) break;
       const stage = this.stage;
-      this.step(w);
+      // A finished world hands over to the next one in the queue, so ask again every time.
+      this.step(this.world);
       // These three wait on the graphics process, so one per frame is all a frame can afford.
       if (this.lanes === 1 && (stage === 'compile' || stage === 'env' || stage === 'draw')) break;
     } while (this.busy && performance.now() - t0 < budget);
@@ -119,6 +160,7 @@ export class Loom {
         if (!m) {
           this.stage = 'done';
           w.ready = true;
+          this.advance();
           return;
         }
         this.drawOne(w, m);
@@ -154,6 +196,7 @@ export class Loom {
   }
 
   dispose(): void {
+    this.spare.length = this.queue.length = 0;
     this.target.dispose();
   }
 }

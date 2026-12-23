@@ -38,6 +38,8 @@ export interface RoadSpec {
   surface: string;
   /** Extra GLSL functions for the surface. */
   lib?: string;
+  /** Film sets without a road. */
+  none?: boolean;
 }
 
 export interface Palette {
@@ -126,7 +128,7 @@ export interface SpawnSpec {
   custom?: (g: Sim, s: number) => number;
 }
 
-export type FlipKind = 'home' | 'normal' | 'boss' | 'secret' | 'finale';
+export type FlipKind = 'home' | 'normal' | 'boss' | 'secret' | 'finale' | 'scene';
 
 /** One dream. `build` queues GPU work, `enter/update/exit` animate it, `start/tick/hazard` are gameplay. */
 export interface Flip {

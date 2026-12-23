@@ -27,6 +27,6 @@ const { errors } = await session(
     console.log(`frames ${ms.length}  p95 ${pct(ms, 0.95).toFixed(1)}  p99 ${pct(ms, 0.99).toFixed(1)}  max ${Math.max(...ms).toFixed(1)} ms`);
     console.log(jank.length ? jank.join('\n') : 'no frame over 24 ms');
   },
-  { limit: 55 },
+  { limit: 150 },
 );
 if (errors.length) console.log(errors.slice(0, 3).join('\n'));

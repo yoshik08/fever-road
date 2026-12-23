@@ -9,10 +9,11 @@ import { buildCar, type CarId } from './cars';
 import { Fx } from './fx';
 import { kit, Kit, M } from './kit';
 import {
-  entityMaterial, objectMaterial, propMaterial, roadMaterial, skyMaterial, terrainMaterial, weatherMaterial, type Blend, type MatOptions,
-  type Uniforms,
+  entityMaterial, LAMPS, objectMaterial, OCCLUDERS, propMaterial, roadMaterial, skyMaterial, stageMaterial, terrainMaterial, weatherMaterial,
+  type Blend, type MatOptions, type Uniforms,
 } from './materials';
 import { Path } from './path';
+import { Puppet, type Skeleton } from './puppet';
 import { invite, type Guest } from './visitors';
 import type { Quality } from './quality';
 
@@ -75,6 +76,20 @@ export interface WeatherSpec {
   frag?: string;
   lib?: string;
   power?: number;
+}
+
+export interface StageSpec {
+  geo: (k: Kit) => void;
+  vert?: string;
+  frag?: string;
+  lib?: string;
+  blend?: Blend;
+  double?: boolean;
+  flat?: boolean;
+  uniforms?: Uniforms;
+  order?: number;
+  /** Where it stands: x, y, z, then yaw. */
+  at?: readonly [number, number, number, number?];
 }
 
 export interface TerrainSpec {
@@ -167,6 +182,8 @@ export class World {
   /** The running simulation, for flips whose look follows their own rules. */
   sim: Sim | null = null;
   readonly mat: MatOptions;
+  /** Actors of a film set, by name. */
+  cast: Record<string, Puppet> = {};
 
   constructor(
     readonly def: Flip,
@@ -202,9 +219,14 @@ export class World {
     this.carUniforms = { parts: v4(), morph: { value: 1 }, ghost: { value: 0 } };
     this.fx = new Fx(this);
 
+    const stage = def.kind === 'scene';
     this.job('sky', () => this.buildSky());
-    this.job('road', () => this.buildRoad());
+    if (!def.road.none) this.job('road', () => this.buildRoad());
     def.build(this);
+    if (stage) {
+      if (!def.road.none) this.fx.build();
+      return;
+    }
     if (def.kind === 'normal') invite(this, guest);
     if (haunted) this.job('ghost', () => this.buildGhost());
     this.job('car', () => this.buildCar());
@@ -343,6 +365,79 @@ export class World {
       const m = this.addMesh(k.build(), mat, spec.order ?? 0);
       spec.ready?.(m);
     });
+  }
+
+  // ---------------------------------------------------------------- film sets
+
+  /** Lamps and shadows, only for worlds that have something to light with them. */
+  private rig(): void {
+    if (this.u['uLampP']) return;
+    const list = (n: number): THREE.IUniform<THREE.Vector4[]> => ({ value: Array.from({ length: n }, () => new THREE.Vector4(0, 0, 0, 0)) });
+    Object.assign(this.u, { uLampP: list(LAMPS), uLampC: list(LAMPS), uLampD: list(LAMPS), uOcc: list(OCCLUDERS) });
+  }
+
+  /** Something on a film set, lit by its lamps. */
+  prop(name: string, spec: StageSpec): void {
+    this.rig();
+    this.job(`prop ${name}`, () => {
+      const k = kit();
+      spec.geo(k);
+      const mat = stageMaterial(
+        { ...this.mat, blend: spec.blend ?? 'opaque', double: spec.double ?? false, flat: spec.flat ?? false }, false,
+        spec.vert ?? '', spec.frag ?? '', spec.lib ?? '', spec.uniforms ?? {},
+      );
+      const m = this.addMesh(k.build(), mat, spec.order ?? ((spec.blend ?? 'opaque') === 'opaque' ? 0 : 20));
+      this.refs[name] = m;
+      const [x, y, z, yaw] = spec.at ?? [0, 0, 0, 0];
+      this.place(name, x, y, z, yaw ?? 0);
+    });
+  }
+
+  puppet(name: string, bones: Skeleton, spec: StageSpec): Puppet {
+    this.rig();
+    const p = (this.cast[name] = new Puppet(bones));
+    this.job(`puppet ${name}`, () => {
+      const k = kit();
+      spec.geo(k);
+      const mat = stageMaterial({ ...this.mat, double: spec.double ?? false }, true, spec.vert ?? '', spec.frag ?? '', spec.lib ?? '', { uBones: p.uniform, ...spec.uniforms });
+      p.mesh = this.addMesh(k.build(), mat, spec.order ?? 0);
+    });
+    return p;
+  }
+
+  /** Moves a prop in world space. Sets use straight roads, so z is minus the distance from the camera car. */
+  place(name: string, x: number, y: number, z: number, yaw = 0, pitch = 0, roll = 0, scale: number | readonly [number, number, number] = 1): void {
+    const m = this.refs[name];
+    if (!m) return;
+    TMP_Q.setFromEuler(TMP_E.set(pitch, yaw, roll, 'YXZ'));
+    if (typeof scale === 'number') TMP_S.set(scale, scale, scale);
+    else TMP_S.set(...scale);
+    m.matrix.compose(TMP_P.set(x, y, z), TMP_Q, TMP_S);
+    m.matrixWorldNeedsUpdate = true;
+  }
+
+  show(name: string, on: boolean): void {
+    const m = this.refs[name] ?? this.cast[name]?.mesh;
+    if (m) m.visible = on;
+  }
+
+  /** Lamp `i`: position, colour times strength, reach, and for spots a direction and half angle. */
+  lamp(i: number, pos: readonly [number, number, number] | THREE.Vector3, color: Hex, power: number, range: number, spot?: { dir: readonly [number, number, number]; angle: number }, soft = 0.12): void {
+    const at = <T,>(k: string): T => (this.u[k]!.value as T[])[i] as T;
+    const p = Array.isArray(pos) ? pos : [(pos as THREE.Vector3).x, (pos as THREE.Vector3).y, (pos as THREE.Vector3).z];
+    at<THREE.Vector4>('uLampP').set(p[0] as number, p[1] as number, p[2] as number, power > 0 ? range : 0);
+    const c = colorOf(color, power);
+    at<THREE.Vector4>('uLampC').set(c.x, c.y, c.z, soft);
+    const d = at<THREE.Vector4>('uLampD');
+    if (spot) {
+      const n = Math.hypot(...spot.dir) || 1;
+      d.set(spot.dir[0] / n, spot.dir[1] / n, spot.dir[2] / n, Math.cos(spot.angle));
+    } else d.set(0, -1, 0, -2);
+  }
+
+  /** Sphere `i` that casts soft shadows. Radius 0 switches it off. */
+  shadow(i: number, x: number, y: number, z: number, r: number): void {
+    ((this.u['uOcc']!.value as THREE.Vector4[])[i] as THREE.Vector4).set(x, y, z, r);
   }
 
   // ---------------------------------------------------------------- built-in parts

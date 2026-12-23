@@ -141,7 +141,22 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .night .lit p { font-size: 18px; line-height: 1.4; }
 .night .menu { margin: 0 -14px; }
 
-.layer.prologue { place-items: center; background: #05040af0; }
+/* Films: words over the lower bar, and the title when it lands. */
+.subs { position: absolute; left: 0; right: 0; bottom: 3.2%; display: grid; justify-items: center; visibility: hidden; pointer-events: none; text-align: center; }
+.subs.on { visibility: visible; }
+.subs p { margin: 0; min-height: 1.4em; font-size: clamp(20px, 2.1vw, 33px); line-height: 1.3; opacity: 0; transition: opacity .22s; text-shadow: 0 1px 3px #000, 0 0 2px #000; text-wrap: balance; max-width: 82vw; }
+.subs p.on { opacity: 1; }
+.subs .wren { color: #ffd9a0; }
+.subs .robin { color: #cfe6f2; }
+.subs .lull { color: #a9b4ff; letter-spacing: .06em; }
+.subs small { position: absolute; right: 26px; bottom: 6px; font-size: 16px; visibility: hidden; }
+.subs.ask small { visibility: visible; }
+.layer.film { display: none; }
+.logo { position: absolute; inset: 0; display: grid; place-items: center; visibility: hidden; pointer-events: none; }
+.logo.warming { visibility: visible; opacity: .006; }
+.logo.on { visibility: visible; animation: slam 2.9s forwards; }
+.logo .sign { width: min(58vw, 96vh, 900px); }
+@keyframes slam { 0% { opacity: 0; transform: scale(2.6); } 7% { opacity: 1; transform: scale(.97); } 11% { transform: scale(1.015); } 15% { transform: scale(1); } 84% { opacity: 1; transform: scale(1.03); } 100% { opacity: 0; transform: scale(1.06); } }
 .layer.ending { place-items: center; color: #2a1418; background: #fff3e0f5; }
 .tell { width: min(760px, 88vw); display: grid; gap: 20px; }
 .tell p { margin: 0; font-size: clamp(20px, 2vw, 29px); line-height: 1.4; opacity: 0; animation: tell 1.1s ease-out forwards; animation-delay: calc(var(--n) * 2.1s + .3s); }

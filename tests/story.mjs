@@ -32,16 +32,15 @@ const parts = {
       await sleep(500);
       await snap('title-first-time');
       await page.keyboard.press('Enter');
-      await sleep(2600);
-      expect((await screen()) === 'prologue', 'the first "Fall asleep" tells the story first');
-      await snap('prologue-early');
+      expect(await run(() => window.__FEVER_DEBUG__.until(() => (window.__FEVER_DEBUG__.game.cinema?.t ?? 0) > 2, 20000)), 'the first "Fall asleep" plays the opening');
+      await snap('opening');
       await page.keyboard.press('Space');
-      await sleep(200);
-      expect((await screen()) === 'prologue', 'a key hurries the text along, it does not skip it');
-      await snap('prologue');
-      await page.keyboard.press('Enter');
-      await sleep(400);
-      expect((await phase()) === 'drive' && (await run(() => window.__FEVER_DEBUG__.game.mode)) === 'lesson', 'then the lesson starts');
+      await sleep(250);
+      expect((await phase()) === 'film' && (await screen()) === 'film', 'one key asks, it does not skip');
+      await page.keyboard.press('Space');
+      await sleep(500);
+      expect((await phase()) === 'drive' && (await run(() => window.__FEVER_DEBUG__.game.mode)) === 'lesson', 'the second key skips it, and the lesson starts');
+      expect(await run(() => JSON.parse(localStorage.getItem('fever-road')).opened), 'the opening is not shown twice');
       const seen = [];
       const end = Date.now() + 75000;
       await run(() => window.__FEVER_DEBUG__.autopilot(true));
@@ -72,7 +71,7 @@ const parts = {
       expect(after.i === 1 && after.taught && after.panel === 'teach', 'a real dream follows by itself, and the lesson is remembered');
       await snap('first-dream');
       all.push(...names);
-    }, { width: 1440, height: 810, limit: 100, save: { noticed: false, taught: false } });
+    }, { width: 1440, height: 810, limit: 100, save: { noticed: false, taught: false, opened: false } });
     await sheet('story-lesson', 3, all, 640);
     return errors;
   },

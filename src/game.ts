@@ -12,15 +12,21 @@ import type { Modifier } from './flips/types';
 import { CameraRig, SHOTS } from './render/camera';
 import { CarRig } from './render/carrig';
 import { Loom } from './render/loom';
+import { Phantom } from './render/phantom';
 import { Post } from './render/post';
 import { QUALITIES, type Quality, type QualityId } from './render/quality';
 import { colorOf, World } from './render/world';
+import { Cinema } from './scenes/cinema';
+import type { Film, Line } from './scenes/film';
 import { sleepwalk } from './sim/bot';
-import type { FlipPlan } from './sim/director';
+import type { FlipPlan, TransitionId } from './sim/director';
 import { Sim, type RunMode } from './sim/sim';
 import { DT, type SimEvent } from './sim/types';
 
-export type Phase = 'boot' | 'title' | 'drive' | 'pause' | 'over' | 'ending';
+export type Phase = 'boot' | 'title' | 'drive' | 'pause' | 'over' | 'ending' | 'film';
+
+/** Length of the change between two dreams. */
+export const FLIP_SECONDS = 1.3;
 
 export interface FrameStats {
   fps: number;
@@ -47,6 +53,7 @@ export class Game {
   loom!: Loom;
   world!: World;
   home!: World;
+  phantom: Phantom | null = null;
   next: World | null = null;
   phase: Phase = 'boot';
   quality: Quality = QUALITIES.high;
@@ -92,6 +99,12 @@ export class Game {
   /** Seconds since the car stopped at the house, or -1. */
   private parked = -1;
   private building = false;
+  cinema: Cinema | null = null;
+  private afterFilm: () => void = () => {};
+  onLine: (l: Line) => void = () => {};
+  onCue: (name: string) => void = () => {};
+  /** The curtain goes up or down. */
+  onFilm: (film: Film | null) => void = () => {};
   fixedSize: [number, number] | null = null;
 
   constructor(
@@ -180,7 +193,10 @@ export class Game {
     this.renderScale = 1;
     this.loom?.dispose();
     this.post?.dispose();
-    for (const w of new Set([this.world, this.home, this.next])) w?.dispose();
+    this.phantom?.dispose();
+    for (const w of new Set([this.world, this.home, this.next, ...(this.reel?.worlds ?? [])])) w?.dispose();
+    const reel = this.reel?.film;
+    this.reel = null;
     for (const g of this.graveyard) g.world.dispose();
     this.graveyard.length = 0;
     this.next = null;
@@ -197,11 +213,15 @@ export class Game {
     }
     this.post = new Post(this.renderer, this.world.scene, this.rig.camera, this.quality);
     this.post.calm = this.calm;
+    this.phantom = this.post.phantom = new Phantom(this.quality);
+    this.loom.start(this.phantom.world);
+    await this.loom.finish();
     this.resize();
     this.dress(true);
     this.present(1 / 60);
     this.post.prime();
     this.prepareNext();
+    if (reel) this.preload(reel);
     this.last = 0;
     this.phase = was;
     this.building = false;
@@ -216,6 +236,129 @@ export class Game {
       plan.flip, plan, this.quality, this.calm, costume === 'dream' ? null : costume,
       plan.flip === HOME || (this.haunting.current !== null && !this.attract), this.spells.has('goose') ? 'goose' : undefined,
     );
+  }
+
+  // ---------------------------------------------------------------- films
+
+  /** Sets of a film that will be wanted soon, woven while nobody is looking. */
+  private reel: { film: Film; worlds: World[] } | null = null;
+
+  preload(film: Film): void {
+    if (this.reel?.film === film) return;
+    this.reel?.worlds.forEach((w) => this.bury(w));
+    this.reel = { film, worlds: film.sets.map((def, i) => this.stage(def, i)) };
+    this.loom.later(this.reel.worlds);
+  }
+
+  /** Plays an animated scene, then calls `then`, which has to start a run or another film. */
+  roll(film: Film, then: () => void): void {
+    this.preload(film);
+    const worlds = this.reel!.worlds;
+    this.reel = null;
+    this.loom.cancel();
+    if (this.next) this.bury(this.next);
+    this.next = null;
+    this.weaveSoon = false;
+    const c = (this.cinema = new Cinema(film, { line: (l) => this.onLine(l), cue: (n) => this.onCue(n) }));
+    c.worlds = worlds;
+    this.afterFilm = then;
+    const todo = worlds.filter((w) => !w.ready);
+    if (todo[0]) this.loom.start(todo[0], todo.slice(1));
+    this.input.clear();
+    this.setPhase('film');
+    this.onFilm(film);
+  }
+
+  private stage(def: Flip, i: number): World {
+    return new World(def, { index: 0, flip: def, mods: [], duration: 1e9, seed: 1009 + i * 77, transition: 'bleed', falseWake: false }, this.quality, this.calm, null);
+  }
+
+  /** Leaves the film early or at its end. */
+  cutFilm(): void {
+    const c = this.cinema;
+    if (!c) return;
+    this.cinema = null;
+    this.loom.cancel();
+    // The set on screen is still needed for the way out; `start` buries it.
+    for (const w of c.worlds) if (w !== this.world) this.bury(w);
+    const cam = this.rig.camera;
+    cam.near = 0.25;
+    cam.far = 3000;
+    cam.up.set(0, 1, 0);
+    this.leaving = c.part >= 0 ? (c.film.out ?? null) : null;
+    this.post.dark = 0;
+    this.onFilm(null);
+    this.afterFilm();
+    this.leaving = null;
+  }
+  private leaving: { how: TransitionId; secs: number } | null = null;
+
+  /** One frame of a film. */
+  private screen(dt: number): void {
+    const c = this.cinema as Cinema;
+    const p = this.post;
+    if (c.part < 0) {
+      // Black until the first set stands. The driver works on it in the background.
+      const first = c.worlds[c.film.splices[0]?.set ?? 0] as World;
+      p.dark = Math.min(1, p.dark + dt * 4);
+      p.lids = p.white = p.flash = 0;
+      if (p.dark >= 1) this.loom.work(first.ready ? 0 : 30);
+      if (!first.ready || p.dark < 1) {
+        p.render(Math.max(dt, 1e-4), this.time);
+        return;
+      }
+      c.part = 0;
+      const from = this.world;
+      this.world = first;
+      if (from !== this.home) this.bury(from);
+      this.costume(first);
+    } else if (!c.world.ready) return;
+    const wait = c.waitsFor(c.t + dt);
+    if (wait && !wait.ready) this.loom.work(14);
+    else {
+      c.advance(dt);
+      if (!p.tearing) this.loom.work(2.5);
+    }
+    if (c.over) {
+      this.cutFilm();
+      return;
+    }
+    const at = c.splice;
+    if (at !== c.part) {
+      const cut = c.film.splices[at]!;
+      p.begin(cut.how ?? 'bleed', cut.secs ?? 1.2, new THREE.Vector3(0.3, 0.2, 1.2), 11 + at * 37);
+      c.part = at;
+      this.world = c.world;
+      this.costume(this.world);
+    }
+    const s = c.frame(dt, this.calm);
+    const w = this.world;
+    this.time = c.t;
+    w.follow({ s: s.s, x: s.x, y: 0, height: 0, speed: s.speed, boost: 0, steer: 0, fever: s.fever, flipTime: c.t, beat: [0, 0, 0, 0] }, c.t, dt);
+    w.fx.update(0, -50, s.s, 0);
+    c.aim(this.rig.camera, s, c.t);
+    w.setCamera(this.rig.camera.position);
+    this.projectSun(w);
+    p.lids = s.lids;
+    p.white = s.white;
+    p.dark = s.dark;
+    p.punch = Math.max(s.punch, damp(p.punch, 0, 6, dt));
+    p.speed = s.blur;
+    p.fever = s.fever;
+    p.flash = 0;
+    p.swim = s.warp;
+    p.cracks = p.delirium = 0;
+    p.bars = damp(p.bars, 1, 6, Math.max(dt, 0.001));
+    w.probe(this.renderer);
+    p.render(Math.max(dt, 1e-4), c.t);
+  }
+
+  private costume(w: World): void {
+    this.post.setScene(w.scene);
+    this.post.calm = this.calm;
+    this.post.setLook([w.def.look], true);
+    this.post.setEcho(0);
+    this.post.sunColor = colorOf(w.def.palette.sun, 0.8);
   }
 
   /** Starts building the flip after the current one. */
@@ -255,7 +398,8 @@ export class Game {
     }
     const from = this.world;
     const ink = colorOf(this.world.def.palette.accent, 1.5);
-    this.post.begin(attract ? 'bleed' : 'blink', attract ? 1 : 0.45, ink, code.seed);
+    const out = this.leaving;
+    this.post.begin(out ? out.how : attract ? 'bleed' : 'blink', out ? out.secs : attract ? 1 : 0.45, ink, code.seed);
     this.loom.cancel();
     if (this.next) this.bury(this.next);
     this.next = null;
@@ -294,7 +438,7 @@ export class Game {
     this.hitstop = 0;
     this.fever = 0;
     this.wakeT = 0;
-    this.post.flash = this.post.white = this.post.lids = this.post.bars = this.post.punch = 0;
+    this.post.flash = this.post.white = this.post.dark = this.post.swim = this.post.lids = this.post.bars = this.post.punch = 0;
     this.car.reset();
     this.rig.reset();
     this.input.clear();
@@ -350,7 +494,7 @@ export class Game {
     const old = this.world;
     const next = this.next;
     if (!next) return;
-    this.post.begin(plan.transition, this.calm ? 1.7 : 1.35, colorOf(plan.flip.palette.accent, 1.4), plan.seed);
+    this.post.begin(plan.transition, this.calm ? 1.7 : FLIP_SECONDS, colorOf(plan.flip.palette.accent, 1.4), plan.seed);
     old.def.exit(old);
     this.world = next;
     this.next = null;
@@ -368,6 +512,22 @@ export class Game {
       this.onFalseWake(true);
     }
     this.onFlip(plan);
+  }
+
+  /** The new world lands under the wheels. */
+  private slam(): void {
+    const c = this.sim.car;
+    const p = this.world.def.palette;
+    const fx = this.world.fx;
+    this.rig.shake(0.75);
+    this.rig.surge(130);
+    this.rig.kick(0, -9);
+    this.car.land(26);
+    this.post.punch = 1;
+    fx.ring(c.x, c.y + 0.05, c.s, 13, 0x7a6cff, 0.6, 3);
+    fx.ring(c.x, c.y + 0.05, c.s, 22, p.accent, 0.8, 1.6);
+    fx.burst(34, c.x, c.y + 0.3, c.s, { color: 0x8f86ff, speed: 17, life: 0.55, size: 0.08, along: c.speed * 0.95, up: 2, power: 1.8 });
+    fx.burst(18, c.x, c.y + 0.3, c.s, { color: p.accent, speed: 11, life: 0.7, size: 0.1, along: c.speed * 0.9, up: 5, power: 1.8 });
   }
 
   setCalm(on: boolean): void {
@@ -417,6 +577,16 @@ export class Game {
     this.input.poll();
     this.onFrame(dt);
 
+    if (this.phase === 'film' && this.cinema) {
+      this.screen(dt);
+      this.onDrawn();
+      this.wasTearing = this.post.tearing;
+      this.sweep();
+      this.stats.calls = this.renderer.info.render.calls;
+      this.stats.triangles = this.renderer.info.render.triangles;
+      if (this.trace) this.doing = `film ${this.cinema?.film.id} t=${this.cinema?.t.toFixed(2)} ${this.loom.label}`;
+      return;
+    }
     const running = this.phase !== 'pause';
     const t0 = performance.now();
     if (running) this.advance(dt);
@@ -438,14 +608,18 @@ export class Game {
     this.spent = [t1 - t0, t2 - t1, performance.now() - t2];
     if (this.trace) this.doing = `${this.sim.flip.def.id} t=${this.sim.flip.t.toFixed(2)} loom ${was} -> ${this.loom.label}`;
     this.wasTearing = this.post.tearing;
-    const t = performance.now();
+    this.sweep();
+    this.stats.calls = this.renderer.info.render.calls;
+    this.stats.triangles = this.renderer.info.render.triangles;
+  }
+
+  /** Disposes one old world at a time, when nobody is looking. */
+  private sweep(): void {
     const dead = this.graveyard[0];
-    if (dead && t > dead.at && dead.world.compiling === 0 && !this.post.tearing) {
+    if (dead && performance.now() > dead.at && dead.world.compiling === 0 && !this.post.tearing) {
       this.graveyard.shift();
       dead.world.dispose();
     }
-    this.stats.calls = this.renderer.info.render.calls;
-    this.stats.triangles = this.renderer.info.render.triangles;
   }
 
   private advance(dt: number): void {
@@ -712,6 +886,8 @@ export class Game {
     // Reality gives notice: cracks in the colour of whatever is coming.
     const left = f.plan.duration - f.t;
     const due = left < 2.6 && this.next && this.phase === 'drive' && !this.post.tearing ? 1 - left / 2.6 : 0;
+    if (p.landed && this.phase === 'drive' && !this.attract) this.slam();
+    p.weave = f.plan.seed % 97;
     if (due > 0 && this.next) p.nextColor = colorOf(this.next.def.palette.accent, 1);
     p.cracks = damp(p.cracks, due, due > 0 ? 9 : 14, Math.max(dt, 0.001));
     p.bars = damp(p.bars, this.rig.inShot && !this.attract ? 1 : 0, 6, Math.max(dt, 0.001));
