@@ -20,13 +20,15 @@ await session(async (page) => {
     const off = {
       nothing: [() => {}, () => {}],
       toys: [() => { g.toys.__draw = g.toys.draw; g.toys.draw = () => {}; }, () => { g.toys.draw = g.toys.__draw; }],
-      'picture effects': [() => { p.pass.enabled = false; p.tear.enabled = true; p.__r = p.render; p.render = (dt) => { p.tear.enabled = true; p.tear.renderToScreen = true; p.composer.render(dt); }; }, () => { p.render = p.__r; p.tear.renderToScreen = false; p.pass.enabled = true; }],
+      glow: [() => { p.bloom.__u = p.bloom.update; p.bloom.update = () => {}; }, () => { p.bloom.update = p.bloom.__u; }],
+      'half the pixels': [() => { g.renderScale = Math.SQRT1_2; g.resize(); }, () => { g.renderScale = 1; g.resize(); }],
       world: [() => { g.world.scene.visible = false; }, () => { g.world.scene.visible = true; }],
       'mirror light': [() => { g.world.probe = () => {}; }, () => { delete g.world.probe; }],
+      'mirror light at every frame': [() => { const w = g.world; w.__m = w.quality; w.quality = { ...w.quality, mirror: 0 }; }, () => { g.world.quality = g.world.__m; }],
     };
     const got = Object.fromEntries(Object.keys(off).map((k) => [k, []]));
     g.gauge.every = 1;
-    for (let round = 0; round < 7; round++) for (const [k, [stop, go]] of Object.entries(off)) {
+    for (let round = 0; round < 5; round++) for (const [k, [stop, go]] of Object.entries(off)) {
       stop();
       await new Promise((r) => setTimeout(r, 90));
       g.gauge.clear();
@@ -41,4 +43,4 @@ await session(async (page) => {
   const all = out.list[0][1];
   console.log(`${q} ${dream} ${out.size}: ${all.toFixed(2)} ms in all`);
   for (const [k, ms] of out.list.slice(1)) console.log(`  ${k.padEnd(16)} ${(all - ms).toFixed(2)} ms  (${(((all - ms) / all) * 100).toFixed(0)}%)`);
-}, { limit: 60, width: 1920, height: 1080 });
+}, { limit: 110, width: 1920, height: 1080 });

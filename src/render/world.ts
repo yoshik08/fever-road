@@ -683,19 +683,23 @@ export class World {
     (this.u['uCam']!.value as THREE.Vector3).copy(pos);
   }
 
-  /** Refreshes one face of the reflection probe, so moving skies move in the paint. */
-  probe(renderer: THREE.WebGLRenderer, all = false): void {
+  /**
+   * Refreshes one face of the reflection probe, so moving skies move in the paint. Every face also makes the blurred copies of all
+   * six again, which on weak graphics costs as much as the world itself. So it keeps its own pace, whatever the frame rate.
+   */
+  probe(renderer: THREE.WebGLRenderer, now = false): void {
     if (!this.sky) return;
+    const t = performance.now();
+    if (!now && t - this.probed < this.quality.mirror) return;
+    this.probed = t;
     const old = renderer.getRenderTarget();
-    if (all) this.cube.update(renderer, this.envScene);
-    else {
-      const face = this.envFace;
-      this.envFace = (face + 1) % 6;
-      renderer.setRenderTarget(this.env, face);
-      renderer.render(this.envScene, this.cube.children[face] as THREE.Camera);
-    }
+    const face = this.envFace;
+    this.envFace = (face + 1) % 6;
+    renderer.setRenderTarget(this.env, face);
+    renderer.render(this.envScene, this.cube.children[face] as THREE.Camera);
     renderer.setRenderTarget(old);
   }
+  private probed = 0;
 
   /** World position of a road-space point, for camera, sound and flips. */
   at(x: number, y: number, s: number, out = new THREE.Vector3(), q = TMP_Q): THREE.Vector3 {

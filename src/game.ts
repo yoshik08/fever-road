@@ -159,6 +159,8 @@ export class Game {
       if (document.hidden) halt();
     });
     addEventListener('blur', halt);
+    // Held upright, a page asking to be turned covers the road.
+    matchMedia('(pointer: coarse) and (orientation: portrait)').addEventListener('change', (e) => e.matches && halt());
     addEventListener('resize', () => this.resize());
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
@@ -207,7 +209,11 @@ export class Game {
     this.save.autoQuality = learnQuality(this.quality.id, gpu, this.renderScale);
     const now = this.renderScale;
     // Aim for 11.5 ms of work on the card. A slow frame with an idle card is the processor's fault, and fewer pixels do not help it.
-    let want = gpu > 0 ? clamp(now * Math.sqrt(11.5 / gpu), now * 0.72, now * 1.25) : ms > 19 ? now * 0.82 : ms < 9 ? now * 1.2 : now;
+    // Without the card's clock only the pace is left, and that has a floor: the screen, or the limit in the settings. So a size that was
+    // too much once is not tried again before the next launch.
+    const slow = Math.max(19, this.save.settings.fps ? 1300 / this.save.settings.fps : 0);
+    if (gpu <= 0 && ms > slow) this.tooMuch = Math.min(this.tooMuch, now);
+    let want = gpu > 0 ? clamp(now * Math.sqrt(11.5 / gpu), now * 0.72, now * 1.25) : ms > slow ? now * 0.82 : ms < slow * 0.92 ? Math.min(now * 1.2, this.tooMuch * 0.92) : now;
     if (gpu > 0 && gpu < 14.5 && want < now) want = now;
     want = clamp(want, 0.5, 1);
     if (want > 0.94) want = 1;
@@ -217,14 +223,22 @@ export class Game {
   }
   private load = { sum: 0, n: 0 };
   readonly gauge: Gauge;
+  private tooMuch = 2;
   renderScale = 1;
 
   /** Builds everything for one quality level. Without a code the current run carries on. */
   async setup(id: QualityId, code: DreamCode | null): Promise<void> {
     // Frames must not run on a half-built world.
-    const was = this.phase;
+    this.after = this.phase;
     this.building = true;
     this.phase = 'boot';
+    // A film stands on sets that are about to go. It begins again on new ones.
+    const film = this.cinema;
+    if (film) {
+      for (const w of film.worlds) if (w !== this.room) w.dispose();
+      this.cinema = null;
+      this.queuedFilm = [film.film, this.afterFilm];
+    }
     this.quality = QUALITIES[id];
     this.renderScale = 1;
     this.loom?.dispose();
@@ -269,15 +283,28 @@ export class Game {
     if (!this.lounge) this.prepareNext();
     if (reel) this.preload(reel);
     this.last = 0;
-    this.phase = was;
+    this.phase = this.after === 'pause' || this.after === 'drive' ? 'pause' : this.after;
     this.building = false;
     this.setCalm(this.calm);
-    const q = this.queued;
-    const f = this.queuedFilm;
-    this.queued = this.queuedFilm = null;
-    if (f) this.roll(...f);
+    if (this.dozing) {
+      // The dream behind the bedroom has just been built as the world, so it simply begins.
+      const plan = this.dozing;
+      this.dozing = null;
+      this.falseWake = 0;
+      this.onFalseWake(false);
+      this.onFlip(plan);
+    }
+    const [q, f, r] = [this.queued, this.queuedFilm, this.queuedRest];
+    this.queued = this.queuedFilm = this.queuedRest = null;
+    if (r) this.rest(...r);
+    else if (f) this.roll(...f);
     else if (q) this.start(...q);
+    else if (this.after === 'drive') this.setPhase('drive');
   }
+
+  /** Where a rebuild goes back to. A pause can end while it is running. */
+  private after: Phase = 'boot';
+  private queuedRest: [phase: 'title' | 'rest', view: keyof typeof FRAMES] | null = null;
 
   private weave(plan: FlipPlan): World {
     const costume = this.save.settings.costume;
@@ -312,11 +339,12 @@ export class Game {
   roll(film: Film, then: () => void): void {
     if (this.building) {
       this.queuedFilm = [film, then];
-      this.queued = null;
+      this.queued = this.queuedRest = null;
       this.onWait();
       return;
     }
     this.attract = false;
+    this.urge = null;
     this.preload(film);
     const worlds = this.reel!.worlds;
     this.reel = null;
@@ -373,6 +401,12 @@ export class Game {
 
   /** Back to the bedside, behind a menu. `view` picks the framing. */
   rest(phase: 'title' | 'rest', view: keyof typeof FRAMES = 'title'): void {
+    if (this.building) {
+      this.queuedRest = [phase, view];
+      this.queued = this.queuedFilm = null;
+      return;
+    }
+    this.urge = null;
     if (this.dozing) this.onFalseWake(false);
     this.dozing = null;
     this.falseWake = 0;
@@ -551,7 +585,9 @@ export class Game {
     const plan = this.sim.director.at(this.sim.flip.plan.index + 1);
     if (this.next) this.bury(this.next);
     this.next = this.weave(plan);
-    this.loom.start(this.next);
+    // Whoever started quickly left the Lull half made. Without him there are no hands in a rip and no face before a boss.
+    const he = this.phantom?.world;
+    this.loom.start(this.next, he && !he.ready ? [he] : []);
   }
 
   private bury(w: World): void {
@@ -580,13 +616,14 @@ export class Game {
     this.attract = attract;
     if (this.building) {
       this.queued = [code, attract, mode, terms, night];
-      this.queuedFilm = null;
+      this.queuedFilm = this.queuedRest = null;
       this.onWait();
       return;
     }
     if (!this.home.ready) {
       // Somebody is quicker than the weaving. The bedroom stays until the road is there.
       if (!this.lounge || this.phase === 'boot') this.rest('rest', 'wide');
+      // (`rest` forgets what was waiting, so this comes after it.)
       this.urge = [code, attract, mode, terms, night];
       this.hurry();
       return;
@@ -676,6 +713,10 @@ export class Game {
   }
 
   pause(on: boolean): void {
+    if (this.building) {
+      if (this.after === 'pause' || this.after === 'drive') this.after = on ? 'pause' : 'drive';
+      return;
+    }
     if (on && this.phase === 'drive') this.setPhase('pause');
     else if (!on && this.phase === 'pause') {
       this.input.clear();
@@ -747,6 +788,7 @@ export class Game {
     this.world = next;
     this.next = null;
     this.bury(old);
+    this.restoreLens();
     this.dress(true);
     this.world.def.enter(this.world);
     this.car.become();
@@ -788,7 +830,8 @@ export class Game {
   recostume(): void {
     const c = this.save.settings.costume;
     this.home.setCar(c === 'dream' ? this.home.def.car : c);
-    if (this.next) this.prepareNext();
+    // Behind a false awakening waits the next dream itself, not the one after it.
+    if (this.next && !this.dozing) this.prepareNext();
   }
 
   /** Applies look changes made in the menus. */
@@ -823,7 +866,7 @@ export class Game {
     } catch (e) {
       // One bad frame is forgiven. A dream that breaks sixty times a second is not.
       if (++this.stumbles === 1) console.error(e);
-      if (this.stumbles > 20) this.onBroken(e);
+      if (this.stumbles === 21) this.onBroken(e);
     } finally {
       this.gauge.end();
     }
@@ -848,6 +891,8 @@ export class Game {
     this.stats.fps = 1000 / Math.max(this.stats.ms, 0.1);
     this.renderer.info.reset();
     this.input.poll();
+    // A gamepad may just have asked for another picture quality, and then there is nothing to draw with.
+    if (this.building) return;
     this.onFrame(dt);
 
     if (this.phase === 'film' && this.cinema) {
@@ -896,8 +941,11 @@ export class Game {
       this.breathe();
       this.prepareNext();
     }
-    this.load.sum += raw * 1000;
-    this.load.n++;
+    // A pause is slow on purpose.
+    if (running) {
+      this.load.sum += raw * 1000;
+      this.load.n++;
+    }
     const was = this.loom.label;
     // Let a transition breathe before the next dream starts competing for the GPU.
     if (!fresh && (!this.post.tearing || this.sim.flip.t + 6 > this.sim.flip.plan.duration)) this.loom.work(2.5);

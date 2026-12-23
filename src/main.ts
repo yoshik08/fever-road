@@ -128,4 +128,4 @@ requestAnimationFrame(game.frame);
 // Unless something has been chosen already: that has begun by itself.
 if (game.phase === 'boot') game.rest('title');
 if (game.quality.id !== wanted()) void rebuild(wanted());
-if (!save.opened) game.preload(OPENING);
+if (!save.opened && game.phase !== 'film') game.preload(OPENING);

@@ -115,6 +115,7 @@ export class Ui {
       h('div', { class: 'caption on lull' }, 'sleep'), h('div', { class: 'under on' }, strokeWord('Sleep', 1.7), h('span', {}, 'sleep')),
       h('div', { class: 'layer over' }, h('div', { class: 'result' }, strokeWord('Woke', 1.7, 'head'), h('div', { class: 'big' }, '6', h('em', {}, 'six')))));
     root.append(warm);
+    document.addEventListener('visibilitychange', () => (this.idleAt = performance.now() + 25000));
     document.addEventListener('fullscreenchange', () => {
       const o = this.layer.querySelector('.full output');
       if (o) o.textContent = document.fullscreenElement ? 'on' : 'off';
@@ -557,7 +558,7 @@ export class Ui {
 
   private press(): void {
     const a = document.activeElement as HTMLElement | null;
-    if (a && this.layer.contains(a) && a.tagName === 'BUTTON') a.click();
+    if (a && this.layer.contains(a) && /^(BUTTON|A)$/.test(a.tagName)) a.click();
     else this.items()[0]?.click();
   }
 
@@ -692,6 +693,7 @@ export class Ui {
 
   /** Night `n` from dream `stop` on. The first one explains the car as it goes. */
   private sleep(n: number, stop: number): void {
+    if (this.hands(() => this.sleep(n, stop))) return;
     const s = this.game.save;
     const { code, terms } = nightRun(s, n, stop);
     this.report = null;
@@ -728,7 +730,11 @@ export class Ui {
     const old = s.results[night.n];
     const order = 'DCBAS';
     const better = !old || order.indexOf(rank) > order.indexOf(old.rank) || (rank === old.rank && score > old.score);
-    if (better) s.results[night.n] = { score, rank, unders: g.sim.unders, seconds: Math.round(g.sim.seconds), windows };
+    // The best of everything: a night without going under stays one, even if another had the higher mark.
+    const unders = Math.min(old?.unders ?? 1e9, g.sim.unders);
+    const most = Math.max(old?.windows ?? 0, windows);
+    if (better) s.results[night.n] = { score, rank, unders, seconds: Math.round(g.sim.seconds), windows: most };
+    else Object.assign(old, { unders, windows: most });
     g.persist();
     this.report = {
       night, score, rank, unders: g.sim.unders, seconds: g.sim.seconds, windows, of: night.stops.length, chain: st.chain, nears: st.nears, record: better && old !== undefined, fresh,
@@ -788,6 +794,7 @@ export class Ui {
   }
 
   private goHome(): void {
+    if (this.hands(() => this.goHome())) return;
     this.result = null;
     this.game.start(parseCode('THE-WAY-HOME', 99), false, 'homeward');
     // The last scene has a set of its own. There is more than a minute of road to weave it in.
@@ -869,9 +876,14 @@ export class Ui {
     this.begin(freshCode(this.game.save).text);
   }
 
-  private hintTouch(): void {
+  private hintTouch(waited = false): void {
     const i = this.game.input;
     if (!i.usingTouch) return;
+    // The sensor takes a moment to answer after it has been switched on.
+    if (!waited) {
+      setTimeout(() => this.hintTouch(true), 450);
+      return;
+    }
     const slip = this.game.save.nights > 0 ? ', flick to slip' : '';
     this.touchHint.replaceChildren(...(i.tilt.on ? ['tap to jump', `lean to steer${slip}`, 'hold or hammer to boost'] : ['hold a side to steer', `both to boost, swipe up to jump${slip}`]).map((t) => h('span', {}, t)));
     this.touchHint.classList.add('on');

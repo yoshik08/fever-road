@@ -86,6 +86,7 @@ export class Loom {
 
   cancel(): void {
     this.shelve();
+    this.lanes = 1;
     this.queue = [];
     this.world = null;
     this.stage = 'done';
@@ -165,7 +166,7 @@ export class Loom {
         }
         return;
       case 'env':
-        if (this.index++ < 6) w.probe(r);
+        if (this.index++ < 6) w.probe(r, true);
         else {
           this.stage = 'draw';
           this.index = 0;
