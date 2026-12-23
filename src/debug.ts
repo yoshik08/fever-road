@@ -62,7 +62,7 @@ declare global {
 }
 
 /** Exists only with `?debug=1`. Works in the production build. */
-export function installDebug(game: Game, audio: () => unknown, tail: (l: number[], p: number) => number): void {
+export function installDebug(game: Game, audio: (reset?: boolean) => unknown, tail: (l: number[], p: number) => number): void {
   const sim = game.sim;
   const modsOf = (ids: string[] = []): Modifier[] => ids.map((id) => modById(id)).filter((m): m is Modifier => m !== undefined);
   const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -91,6 +91,7 @@ export function installDebug(game: Game, audio: () => unknown, tail: (l: number[
     if (ok && opts.cut) {
       game.post.finishTear();
       game.rig.cut();
+      game.car.settle();
     } else if (ok && opts.settle !== false) await until(() => !game.post.tearing && !game.rig.inShot);
     return ok;
   };

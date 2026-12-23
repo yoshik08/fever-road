@@ -9,6 +9,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 /* ---------------------------------------------------------------- hud */
 .hud { position: absolute; inset: 0; opacity: 0; transition: opacity .35s; pointer-events: none; --safe: max(26px, env(safe-area-inset-left)); }
 .hud.on { opacity: 1; }
+.hud.warming:not(.on) { opacity: .006; transition: none; }
 .hud .tl { position: absolute; left: calc(var(--safe) + 6px); top: max(18px, env(safe-area-inset-top)); }
 .hud .ft { display: block; }
 .hud .row { display: flex; align-items: center; gap: 6px; margin-top: -2px; }
@@ -25,14 +26,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .edge { position: absolute; top: 0; bottom: 0; width: 9px; background: #05040a80; }
 .edge.left { left: 0; }
 .edge.right { right: 0; }
-.edge i { position: absolute; inset: 0; transform-origin: 50% 100%; background: linear-gradient(0deg, #ffd9a8, #ff8a3a 45%, #ff1f3d); }
-.edge.right i { background: linear-gradient(0deg, #6fe3ff, #e9fbff); }
+/* Flat colours on purpose: a gradient here cost a quarter of a second of browser shader compiling. */
+.edge i { position: absolute; inset: 0; transform-origin: 50% 100%; background: #ffb978; }
+.edge.warm i { background: #ff7a35; }
+.edge.hot i { background: #ff2b3f; }
+.edge.right i { background: #8fe9ff; }
 .edge.right.empty i { background: #ff2b3f; }
 .edge b { position: absolute; left: 13px; translate: 0 50%; font-size: 11px; font-weight: 400; opacity: .62; text-shadow: 0 0 4px #000, 0 0 4px #000; }
-.wild .edge.left i { background: linear-gradient(0deg, #fff36b, #ff4fd8, #4fd8ff); }
+.wild .edge.left i { background: #fff36b; }
 .flipname { position: absolute; left: 0; right: 0; bottom: 12%; display: grid; justify-items: center; gap: 4px; opacity: 0; transition: opacity .5s; text-align: center; }
 .flipname.on { opacity: 1; }
-.warm { position: absolute; inset: 0; opacity: .006; pointer-events: none; }
+.prepaint { position: absolute; inset: 0; opacity: .006; pointer-events: none; }
 .flipname p { margin: 0; font-size: clamp(16px, 1.7vw, 23px); text-shadow: 0 0 8px #000, 0 1px 2px #000; }
 .flipname .mods { color: #ffe08a; }
 .word { height: clamp(30px, 4.6vw, 62px); overflow: visible; }

@@ -67,6 +67,12 @@ export class CarRig {
     this.squash.v += 3;
   }
 
+  /** Skips the change of form, for cuts. */
+  settle(): void {
+    this.morph = 1;
+    this.squash.reset();
+  }
+
   update(w: World, m: CarMotion, dt: number, calm: boolean): void {
     this.boost = damp(this.boost, m.boost, 7, dt);
     const bank = m.grounded ? 0.0105 : -0.019;

@@ -45,11 +45,15 @@ export class Ui {
     this.mood();
     // Paint every kind of lettering once, all but invisible. The browser compiles its own text shaders on
     // first use, and that hitch belongs in the boot, not on the first flip.
-    const warm = h('div', { class: 'warm' },
+    const warm = h('div', { class: 'prepaint' },
       h('div', { class: 'flipname on' }, strokeWord('Sleep', 1.7), h('p', {}, 'sleep'), h('p', { class: 'mods' }, '+')),
-      h('div', { class: 'quest on' }, 'sleep'), h('div', { class: 'pops' }, h('div', { class: 'pop huge go' }, '42')), h('div', { class: 'caption on' }, 'sleep'));
+      h('div', { class: 'quest on' }, 'sleep'), h('div', { class: 'boss on' }, 'sleep', h('div', { class: 'bar' }, h('i'))), h('div', { class: 'pops' }, h('div', { class: 'pop huge go' }, '42')), h('div', { class: 'caption on' }, 'sleep'));
     root.append(warm);
-    setTimeout(() => warm.remove(), 2500);
+    this.hud.el.classList.add('warming');
+    setTimeout(() => {
+      warm.remove();
+      this.hud.el.classList.remove('warming');
+    }, 2500);
     game.onPhase = (p) => {
       this.hud.show(p === 'drive' || p === 'pause');
       if (p === 'drive') this.open('none');

@@ -1,4 +1,5 @@
 import './style.css';
+import { Sound } from './audio/audio';
 import { makeCode } from './core/rng';
 import { loadSave } from './core/save';
 import { DebugOverlay, installDebug } from './debug';
@@ -13,18 +14,32 @@ const params = new URLSearchParams(location.search);
 const save = loadSave();
 const game = new Game(canvas, surface, save);
 const ui = new Ui(surface, game);
+const sound = new Sound(game, save);
 const overlay = new DebugOverlay(game);
+ui.sounds = { ui: (k) => sound.ui(k), volumes: () => sound.volumes() };
+game.input.onAnyKey = () => sound.wake();
 
 game.input.onCommand = (c) => {
   if (c === 'debug') overlay.toggle();
   else if (c !== 'confirm' || !ui.overIsFresh) ui.command(c);
 };
-game.onEvent = (e) => ui.event(e);
+game.onEvent = (e) => {
+  ui.event(e);
+  sound.event(e);
+};
+const titled = game.onFlip;
+game.onFlip = (plan) => {
+  titled(plan);
+  sound.flip(plan);
+};
 game.onDrawn = () => {
   ui.afterFrame();
   overlay.update(performance.now());
 };
-game.onFrame = () => ui.update(performance.now());
+game.onFrame = () => {
+  ui.update(performance.now());
+  sound.update();
+};
 
 const wanted = (): QualityId => (save.settings.quality === 'auto' ? (save.autoQuality ?? 'high') : save.settings.quality);
 const rebuild = async (q: QualityId): Promise<void> => {
@@ -50,4 +65,4 @@ if (!save.noticed) {
     if (save.settings.quality === 'auto') await rebuild(q);
   }
 }
-if (params.get('debug') === '1') installDebug(game, () => null, avgTail);
+if (params.get('debug') === '1') installDebug(game, (reset) => sound.measure(reset), avgTail);

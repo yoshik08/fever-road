@@ -55,6 +55,9 @@ export class Hud {
   private bossName = h('span');
 
   constructor(private game: Game) {
+    // The first drawing on a canvas starts the browser's 2D machinery, so do it while booting.
+    this.score.set('0');
+    this.temp.set('37.0°');
     for (let i = 5; i > 0; i--) this.edgeL.append(h('b', { style: `bottom:${i * 20 - 20}%` }, String(36 + i)));
     const lids = h('div', { class: 'lids' });
     for (let i = 0; i < MAX_LUCIDITY; i++) {
@@ -199,6 +202,8 @@ export class Hud {
     if (this.mult.textContent !== m) this.mult.textContent = m;
     this.el.classList.toggle('wild', wild);
     this.mercury.style.transform = `scaleY(${wild ? g.delirium / 8 : clamp((g.fever - 36.9) / 5.1, 0.01, 1)})`;
+    this.edgeL.classList.toggle('warm', g.fever > 38.5 && g.fever <= 40);
+    this.edgeL.classList.toggle('hot', g.fever > 40);
     this.juice.style.transform = `scaleY(${clamp(g.car.boost, 0.004, 1)})`;
     this.edgeR.classList.toggle('empty', g.car.boostLock || g.car.boost < 0.06);
     this.eyes.forEach((e, i) => e.classList.toggle('closed', i >= g.lucidity));

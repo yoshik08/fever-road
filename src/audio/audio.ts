@@ -1,0 +1,432 @@
+import { clamp } from '../core/math';
+import type { Save } from '../core/save';
+import type { Game } from '../game';
+import { CARS } from '../render/cars';
+import type { FlipPlan } from '../sim/director';
+import type { SimEvent } from '../sim/types';
+import { EngineSound } from './engine';
+import { Song } from './song';
+import { hiss, hz, kick, noiseBuffer, roomImpulse, tone, VOICES } from './voices';
+
+/** The clipper never lets anything past -1 dBFS. */
+const CEILING = 0.89;
+/** Extra room before the compressor; Chrome's adds make-up gain by itself. */
+const HEADROOM = 0.42;
+
+/**
+ * music + effects -> headroom gain -> compressor -> soft clipper -> speakers.
+ * Nothing exists until the first click or key, because browsers refuse sound before that.
+ */
+export class Sound {
+  ctx: AudioContext | null = null;
+  private pre!: GainNode;
+  private fade!: GainNode;
+  private music!: GainNode;
+  private tone!: BiquadFilterNode;
+  private sfx!: GainNode;
+  private room!: GainNode;
+  private noise!: AudioBuffer;
+  private tap!: AnalyserNode;
+  private tapData!: Float32Array<ArrayBuffer>;
+  private engine!: EngineSound;
+  private song: Song | null = null;
+  private plan: FlipPlan | null = null;
+  private combo = 0;
+  private comboAt = 0;
+  private loudest = 0;
+  private sawNaN = false;
+  private rms = 0;
+  private lastSkid = 0;
+
+  constructor(
+    private game: Game,
+    private save: Save,
+  ) {}
+
+  /** Call from a user gesture. */
+  wake(): void {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended' && !document.hidden) void this.ctx.resume();
+      return;
+    }
+    const ctx = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
+    const g = (v: number, to?: AudioNode): GainNode => {
+      const n = ctx.createGain();
+      n.gain.value = v;
+      if (to) n.connect(to);
+      return n;
+    };
+    const clip = ctx.createWaveShaper();
+    const curve = new Float32Array(2049);
+    for (let i = 0; i < curve.length; i++) {
+      const x = (i / (curve.length - 1)) * 2 - 1;
+      curve[i] = (Math.tanh(x * 1.35) / Math.tanh(1.35)) * CEILING;
+    }
+    clip.curve = curve;
+    clip.connect(ctx.destination);
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -16;
+    comp.knee.value = 14;
+    comp.ratio.value = 6;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.16;
+    comp.connect(clip);
+    this.tap = ctx.createAnalyser();
+    this.tap.fftSize = 16384;
+    this.tapData = new Float32Array(this.tap.fftSize);
+    comp.connect(this.tap);
+    this.fade = g(0, comp);
+    this.pre = g(HEADROOM, this.fade);
+    this.fade.gain.setTargetAtTime(1, ctx.currentTime, 0.4);
+    this.tone = ctx.createBiquadFilter();
+    this.tone.type = 'lowpass';
+    this.tone.frequency.value = 14000;
+    this.tone.Q.value = 0.4;
+    this.music = g(0, this.pre);
+    this.tone.connect(this.music);
+    this.sfx = g(0, this.pre);
+    const verb = ctx.createConvolver();
+    verb.buffer = roomImpulse(ctx, 2.6);
+    this.room = g(0.55);
+    this.room.connect(verb);
+    verb.connect(this.tone);
+    this.noise = noiseBuffer(ctx);
+    this.engine = new EngineSound(ctx, this.sfx, this.noise);
+    this.volumes();
+    setInterval(() => this.pump(), 40);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.fade.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
+        setTimeout(() => document.hidden && void ctx.suspend(), 140);
+      } else {
+        void ctx.resume();
+        this.fade.gain.setTargetAtTime(1, ctx.currentTime, 0.12);
+      }
+    });
+    if (this.plan) this.flip(this.plan);
+  }
+
+  volumes(): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.music.gain.setTargetAtTime(this.save.settings.music * 0.9, t, 0.08);
+    this.sfx.gain.setTargetAtTime(this.save.settings.sfx, t, 0.08);
+  }
+
+  private pump(): void {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    this.song?.pump(this.ctx.currentTime + 0.2);
+  }
+
+  /** New flip, new key, tempo and band. */
+  flip(plan: FlipPlan): void {
+    this.plan = plan;
+    if (!this.ctx) return;
+    const has = (id: string): boolean => plan.mods.some((m) => m.id === id);
+    const spec = plan.flip.music;
+    const bpm = spec.bpm * (has('moon') ? 0.88 : 1) * (has('late') ? 1.12 : 1);
+    const first = plan.index === 0;
+    this.song?.fade(first ? 0.35 : 0.9);
+    this.song = new Song(this.ctx, spec, plan.seed, this.tone, this.room, this.noise, bpm, has('tape') ? 24 : 0);
+    if (!first && !this.game.attract) this.whoosh(plan);
+  }
+
+  private whoosh(plan: FlipPlan): void {
+    const c = this.ctx as AudioContext;
+    const t = c.currentTime;
+    hiss(c, this.noise, t, { v: 0.32, type: 'bandpass', f: 260, to: 5200, q: 0.9, a: 0.32, d: 0.22, sweep: 0.9, out: this.sfx });
+    tone(c, t, { f: 150, to: 34, v: 0.42, a: 0.01, d: 0.25, time: 0.95, out: this.sfx });
+    if (plan.transition === 'shatter' || plan.transition === 'tiles') for (let i = 0; i < 12; i++) tone(c, t + 0.03 + i * 0.035, { f: 2400 + ((i * 977) % 3600), v: 0.035, d: 0.05, out: this.sfx });
+    if (plan.transition === 'tear') hiss(c, this.noise, t, { v: 0.3, f: 1800, to: 6500, a: 0.05, d: 0.16, sweep: 0.5, out: this.sfx });
+    if (plan.transition === 'liquid' || plan.transition === 'drip') for (let i = 0; i < 7; i++) tone(c, t + i * 0.09, { f: 240 + i * 60, to: 620 + i * 90, v: 0.07, d: 0.04, time: 0.1, out: this.sfx });
+    if (plan.flip.kind === 'boss') for (const [i, m] of [31, 32, 31, 37].entries()) VOICES.brass(c, { f: hz(m), t: t + i * 0.42, dur: 0.36, v: 1, out: this.sfx });
+  }
+
+  /** Once per frame. Follows speed, fever and phase; hands the beat to the shaders. */
+  update(): void {
+    const g = this.game;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const s = g.sim;
+    const c = s.car;
+    const live = g.phase === 'drive' && !s.awake;
+    const v = CARS[g.world.carId].voice;
+    this.engine.update(v, c.speed, c.boosting ? 1 : 0, c.grounded ? 0 : 1, live && !g.attract ? 1 : 0);
+    const now = this.ctx.currentTime;
+    const heat = s.delirium > 0 ? 1 : clamp((s.fever - 37) / 5, 0, 1);
+    if (this.song) {
+      this.song.wild = s.delirium > 0;
+      if (!this.song.stopped) {
+        this.song.sparkle.gain.setTargetAtTime(g.attract ? 0.3 : 0.12 + heat * 0.85, now, 0.4);
+        this.song.rhythm.gain.setTargetAtTime(g.attract ? 0.35 : 0.9, now, 0.3);
+      }
+      g.beat = this.song.pulse();
+    }
+    const spec = s.flip.def.music;
+    const open = (spec.tone ?? 13000) * (0.75 + heat * 0.35 + (c.boosting ? 0.25 : 0)) * (g.slow < 0.9 ? 0.45 : 1);
+    const cut = g.phase === 'pause' ? 480 : g.phase === 'over' ? 900 : g.attract ? 3800 : open;
+    this.tone.frequency.setTargetAtTime(clamp(cut, 200, 16000), now, 0.09);
+  }
+
+  // ---------------------------------------------------------------- effects
+
+  private pan(x: number, to: AudioNode = this.sfx): AudioNode {
+    const p = (this.ctx as AudioContext).createStereoPanner();
+    p.pan.value = clamp(x / 9, -0.8, 0.8);
+    p.connect(to);
+    setTimeout(() => p.disconnect(), 4000);
+    return p;
+  }
+
+  /** A pitch that belongs to the music currently playing. */
+  private tuned(i: number): number {
+    return this.song?.tuned(i) ?? 440;
+  }
+
+  event(e: SimEvent): void {
+    if (!this.ctx || this.ctx.state !== 'running' || this.game.attract) return;
+    const c = this.ctx;
+    const t = c.currentTime;
+    const n = this.noise;
+    const out = this.sfx;
+    const car = this.game.sim.car;
+    switch (e.type) {
+      case 'jump':
+        tone(c, t, { type: 'triangle', f: e.air ? 330 : 190, to: e.air ? 820 : 520, v: 0.17, d: 0.05, time: 0.17, out });
+        break;
+      case 'land':
+        if (e.force > 6) {
+          kick(c, t, clamp(e.force / 26, 0.2, 1), out, 40);
+          hiss(c, n, t, { v: 0.12 * clamp(e.force / 22, 0.2, 1), type: 'lowpass', f: 900, to: 200, d: 0.06, out });
+        }
+        break;
+      case 'near': {
+        const p = this.pan(e.side * 8);
+        hiss(c, n, t, { v: 0.34, type: 'bandpass', f: 2800, to: 480, q: 1.4, a: 0.05, d: 0.09, sweep: 0.32, out: p });
+        tone(c, t + 0.02, { f: this.tuned(6), v: 0.09, d: 0.12, out: p });
+        break;
+      }
+      case 'crash':
+        hiss(c, n, t, { v: 0.6, type: 'lowpass', f: 5200, to: 240, d: 0.2, sweep: 0.6, out });
+        tone(c, t, { f: 120, to: 26, v: 0.6, d: 0.2, time: 0.6, out });
+        for (let i = 0; i < 9; i++) tone(c, t + 0.02 + i * 0.028, { type: 'square', f: 900 + ((i * 1367) % 4200), v: 0.03, d: 0.035, out });
+        break;
+      case 'smash':
+        hiss(c, n, t, { v: 0.38, type: 'bandpass', f: 1800, to: 500, q: 0.8, d: 0.1, out });
+        tone(c, t, { type: 'triangle', f: this.tuned(3) / 2, v: 0.2, d: 0.1, out });
+        break;
+      case 'fall':
+        tone(c, t, { f: 720, to: 70, v: 0.22, a: 0.02, d: 0.12, time: 0.85, out });
+        break;
+      case 'rail':
+        hiss(c, n, t, { v: 0.26, type: 'bandpass', f: 3400, to: 1700, q: 3, a: 0.01, d: 0.09, out: this.pan(e.side * 9) });
+        break;
+      case 'boost':
+        if (e.on) hiss(c, n, t, { v: 0.24, type: 'bandpass', f: 300, to: 3000, q: 0.8, a: 0.09, d: 0.16, sweep: 0.45, out });
+        break;
+      case 'pickup':
+        this.pickup(e.kind, e.x, t);
+        break;
+      case 'door':
+        for (const [i, m] of [0, 4, 7, 11, 14].entries()) VOICES.glass(c, { f: hz(62 + m), t: t + i * 0.07, dur: 0.6, v: 0.9, out });
+        tone(c, t, { type: 'sawtooth', f: 90, to: 160, v: 0.05, a: 0.1, d: 0.1, time: 0.5, out });
+        break;
+      case 'delirium':
+        if (e.on) {
+          for (let i = 0; i < 14; i++) VOICES.saw(c, { f: this.tuned(i), t: t + i * 0.045, dur: 0.1, v: 0.8, out });
+          hiss(c, n, t, { v: 0.4, type: 'bandpass', f: 400, to: 9000, q: 0.7, a: 0.5, d: 0.25, sweep: 0.8, out });
+        } else tone(c, t, { type: 'sawtooth', f: 880, to: 110, v: 0.1, d: 0.12, time: 0.6, out });
+        break;
+      case 'challenge': {
+        const seq = e.phase === 'start' ? [0, 3] : e.phase === 'won' ? [0, 1, 2, 3, 5] : [2, 0];
+        seq.forEach((i, k) => VOICES['music-box'](c, { f: this.tuned(i) * (e.phase === 'lost' ? 0.5 : 1), t: t + k * 0.1, dur: 0.2, v: 1, out }));
+        break;
+      }
+      case 'note':
+        VOICES.keys(c, { f: this.tuned(e.lane % 12) / (e.lane < 5 ? 2 : 1), t, dur: 0.3, v: 0.95, out: this.pan(e.lane - 7) });
+        break;
+      case 'boss':
+        hiss(c, n, t, { v: 0.4, type: 'bandpass', f: 900, to: 260, q: 1, d: 0.18, out });
+        [0, 6, 12].forEach((d, i) => VOICES.fm(c, { f: hz(38 - d * (e.phase === 'dead' ? 1 : -0.4)), t: t + i * 0.09, dur: 0.24, v: 1, out }));
+        if (e.phase === 'dead') for (let i = 0; i < 10; i++) VOICES.bell(c, { f: this.tuned(9 - i), t: t + 0.3 + i * 0.12, dur: 0.4, v: 0.8, out });
+        break;
+      case 'wake':
+        this.alarm(t + 0.5);
+        break;
+      case 'cue':
+        this.cue(e.name, t, e.x ?? car.x);
+        break;
+      case 'flip':
+        break;
+    }
+  }
+
+  private alarm(t: number): void {
+    const c = this.ctx as AudioContext;
+    for (let i = 0; i < 6; i++) for (const k of [0, 0.09]) tone(c, t + i * 0.42 + k, { type: 'square', f: 1900, v: 0.05, d: 0.018, time: 0.07, out: this.sfx });
+    // Morning, with birds
+    for (let i = 0; i < 9; i++) {
+      const at = t + 2.8 + i * 0.37 + (i % 3) * 0.11;
+      tone(c, at, { f: 2600 + ((i * 531) % 1400), to: 3900 + ((i * 311) % 900), v: 0.03, a: 0.01, d: 0.03, time: 0.09, out: this.pan((i % 5) * 4 - 8) });
+    }
+  }
+
+  private pickup(kind: string, x: number, t: number): void {
+    const c = this.ctx as AudioContext;
+    const out = this.pan(x);
+    if (kind === 'mote') {
+      // A trail of lights climbs the scale of the song.
+      this.combo = t - this.comboAt < 0.9 ? Math.min(this.combo + 1, 11) : 0;
+      this.comboAt = t;
+      VOICES['music-box'](c, { f: this.tuned(this.combo), t, dur: 0.1, v: 0.55, out });
+    } else if (kind === 'shard') for (let i = 0; i < 7; i++) VOICES.glass(c, { f: this.tuned(i + 2) * 2, t: t + i * 0.055, dur: 0.3, v: 0.85, out });
+    else if (kind === 'ring') {
+      VOICES.bell(c, { f: this.tuned(3), t, dur: 0.2, v: 0.9, out });
+      VOICES.bell(c, { f: this.tuned(5), t: t + 0.08, dur: 0.2, v: 0.9, out });
+    } else if (kind === 'pad') {
+      hiss(c, this.noise, t, { v: 0.3, type: 'bandpass', f: 500, to: 5200, q: 1, a: 0.05, d: 0.12, sweep: 0.35, out });
+      tone(c, t, { type: 'sawtooth', f: 140, to: 560, v: 0.08, d: 0.06, time: 0.25, out });
+    } else if (kind === 'ramp' || kind === 'bounce') {
+      tone(c, t, { f: 170, to: 760, v: 0.26, d: 0.08, time: 0.28, out });
+      for (let i = 0; i < 5; i++) tone(c, t + 0.05 + i * 0.06, { f: 420 - i * 40, to: 300, v: 0.07 / (i + 1), d: 0.03, out });
+    }
+  }
+
+  /** Sounds that belong to one flip's rule. */
+  private cue(name: string, t: number, x: number): void {
+    const c = this.ctx as AudioContext;
+    const n = this.noise;
+    const out = this.sfx;
+    if (name.startsWith('sheep')) {
+      const k = Number(name.slice(6)) || 1;
+      this.baa(t, 1 + ((k * 37) % 23) / 60, this.pan(x));
+      VOICES['music-box'](c, { f: this.tuned(k % 9), t, dur: 0.1, v: 0.8, out });
+      return;
+    }
+    switch (name) {
+      case 'bump':
+        tone(c, t, { type: 'square', f: 1250, to: 620, v: 0.11, d: 0.03, time: 0.09, out: this.pan(x) });
+        VOICES.bell(c, { f: this.tuned(((t * 7) | 0) % 8), t, dur: 0.12, v: 1, out: this.pan(x) });
+        break;
+      case 'tock':
+        for (const k of [0, 0.5, 1]) tone(c, t + k, { type: 'triangle', f: k % 1 ? 900 : 640, v: 0.2, d: 0.03, out });
+        tone(c, t, { f: 98, v: 0.3, a: 0.01, d: 0.7, out });
+        break;
+      case 'squeak':
+        for (let i = 0; i < 3; i++) tone(c, t + i * 0.13, { f: 1500 + i * 120, to: 2100, v: 0.05, a: 0.02, d: 0.03, time: 0.1, out });
+        break;
+      case 'crackle':
+        for (let i = 0; i < 9; i++) hiss(c, n, t + ((i * 71) % 40) / 100, { v: 0.16, f: 4800, d: 0.006, out });
+        break;
+      case 'zap':
+        tone(c, t, { type: 'sawtooth', f: 2600, to: 60, v: 0.28, d: 0.09, time: 0.35, out });
+        hiss(c, n, t, { v: 0.42, f: 2400, d: 0.1, out });
+        break;
+      case 'applause':
+        for (let i = 0; i < 26; i++) hiss(c, n, t + ((i * 137) % 100) / 90, { v: 0.05, type: 'bandpass', f: 1100 + ((i * 331) % 1500), q: 1.6, d: 0.012, out: this.pan(((i * 53) % 18) - 9) });
+        break;
+      case 'surge':
+        kick(c, t, 0.8, out, 36);
+        kick(c, t + 0.2, 0.55, out, 34);
+        break;
+      case 'skid':
+        if (t - this.lastSkid > 0.16) {
+          this.lastSkid = t;
+          hiss(c, n, t, { v: 0.07, type: 'bandpass', f: 5200, to: 3600, q: 4, a: 0.03, d: 0.07, out: this.pan(x) });
+        }
+        break;
+      case 'relay':
+        tone(c, t, { type: 'square', f: 90, v: 0.16, d: 0.02, out });
+        tone(c, t + 0.03, { type: 'sawtooth', f: 60, to: 240, v: 0.07, d: 0.1, time: 0.3, out });
+        break;
+      case 'channel':
+        hiss(c, n, t, { v: 0.26, f: 900, a: 0.004, d: 0.05, out });
+        tone(c, t + 0.1, { f: 1000, v: 0.05, d: 0.03, time: 0.12, out });
+        break;
+      case 'shake':
+        for (let i = 0; i < 16; i++) tone(c, t + i * 0.055, { f: 3900 + ((i * 419) % 1900), v: 0.035, d: 0.05, out: this.pan(Math.sin(i * 1.4) * 8) });
+        tone(c, t, { f: 70, to: 46, v: 0.4, a: 0.02, d: 0.25, time: 0.8, out });
+        break;
+      case 'ringing':
+        for (let i = 0; i < 10; i++) for (const f of [1480, 1890]) tone(c, t + i * 0.045, { type: 'triangle', f: f + (i % 2) * 30, v: 0.06, d: 0.035, out });
+        break;
+      case 'bite':
+        kick(c, t + 0.06, 1, out, 30);
+        hiss(c, n, t, { v: 0.32, type: 'lowpass', f: 1500, to: 180, d: 0.09, out });
+        break;
+      case 'unsure':
+        tone(c, t, { type: 'triangle', f: 330, to: 247, v: 0.13, a: 0.02, d: 0.06, time: 0.3, out });
+        break;
+      case 'thud':
+        kick(c, t, 0.9, out, 34);
+        break;
+      case 'secret':
+        [0, 1, 2, 3, 4, 5, 7, 9].forEach((i, k) => VOICES['music-box'](c, { f: this.tuned(i), t: t + k * 0.075, dur: 0.2, v: 0.9, out }));
+        break;
+      default:
+        break;
+    }
+  }
+
+  /** A sheep, more or less: a wobbling saw through two vowels. */
+  private baa(t: number, pitch: number, out: AudioNode): void {
+    const c = this.ctx as AudioContext;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.55, t + 0.05);
+    g.gain.setTargetAtTime(0, t + 0.34, 0.07);
+    g.connect(out);
+    const o = c.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(215 * pitch, t);
+    o.frequency.linearRampToValueAtTime(178 * pitch, t + 0.45);
+    const lfo = c.createOscillator();
+    lfo.frequency.value = 21;
+    const d = c.createGain();
+    d.gain.value = 17;
+    lfo.connect(d);
+    d.connect(o.frequency);
+    for (const [f, v] of [[760, 0.6], [1750, 0.32]] as const) {
+      const b = c.createBiquadFilter();
+      b.type = 'bandpass';
+      b.frequency.value = f * pitch;
+      b.Q.value = 5;
+      const a = c.createGain();
+      a.gain.value = v;
+      o.connect(b);
+      b.connect(a);
+      a.connect(g);
+    }
+    o.start(t);
+    lfo.start(t);
+    o.stop(t + 1);
+    lfo.stop(t + 1);
+  }
+
+  ui(kind: 'move' | 'ok' | 'back'): void {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    if (kind === 'move') tone(this.ctx, t, { type: 'triangle', f: 660, v: 0.06, d: 0.02, out: this.sfx });
+    else tone(this.ctx, t, { type: 'triangle', f: kind === 'ok' ? 520 : 420, to: kind === 'ok' ? 1040 : 260, v: 0.12, d: 0.05, time: 0.14, out: this.sfx });
+  }
+
+  // ---------------------------------------------------------------- measuring
+
+  /** Peak and level right before the clipper. Test and debug only. */
+  measure(reset = false): { state: string; peak: number; rms: number; nan: boolean; time: number; song: string } {
+    if (!this.ctx) return { state: 'none', peak: 0, rms: 0, nan: false, time: 0, song: '' };
+    this.tap.getFloatTimeDomainData(this.tapData);
+    let sum = 0;
+    let top = 0;
+    for (const v of this.tapData) {
+      if (!Number.isFinite(v)) this.sawNaN = true;
+      const a = Math.abs(v);
+      if (a > top) top = a;
+      sum += v * v;
+    }
+    this.rms = Math.sqrt(sum / this.tapData.length);
+    this.loudest = Math.max(this.loudest, top);
+    const out = { state: this.ctx.state, peak: this.loudest, rms: this.rms, nan: this.sawNaN, time: this.ctx.currentTime, song: this.plan?.flip.id ?? '' };
+    if (reset) this.loudest = 0;
+    return out;
+  }
+}

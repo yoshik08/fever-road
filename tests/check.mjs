@@ -98,6 +98,49 @@ const { errors, warnings } = await session(
       expect(banked.shards === 4 && banked.best.code === 'BANK:0' && banked.runs === 1, 'a finished run is banked in localStorage');
     }
 
+    if (want('audio')) {
+      const quiet = await page.evaluate(() => window.__FEVER_DEBUG__.audio());
+      expect(quiet.state === 'none', 'no sound before the first key');
+      await page.keyboard.press('Shift');
+      await sleep(400);
+      await page.evaluate(() => {
+        const d = window.__FEVER_DEBUG__;
+        d.immortal(true);
+        d.start('CHECK-AUDIO:99');
+        d.autopilot(true);
+        d.audio(true);
+      });
+      let peak = 0;
+      let nan = false;
+      let state = '';
+      const levels = {};
+      // The loudest corners: bosses, bumpers, delirium, and a restart in the middle of it all.
+      const tour = has.flips.length > 30 ? ['canyon', 'bossalarm', 'pinball', 'theatre', 'bosssheep', 'piano', 'horizon', 'voxel'] : has.flips.slice(0, 6);
+      for (const id of tour) {
+        await page.evaluate((id) => window.__FEVER_DEBUG__.flip(id, [], { cut: true }), id);
+        if (id === 'pinball') await page.evaluate(() => window.__FEVER_DEBUG__.sim.heat(9));
+        if (id === 'piano') {
+          await page.keyboard.press('r');
+          await page.evaluate(() => window.__FEVER_DEBUG__.flip('piano', [], { cut: true }));
+        }
+        let loud = 0;
+        for (let i = 0; i < 11; i++) {
+          await sleep(300);
+          const m = await page.evaluate(() => window.__FEVER_DEBUG__.audio());
+          peak = Math.max(peak, m.peak);
+          loud = Math.max(loud, m.rms);
+          nan ||= m.nan;
+          state = m.state;
+        }
+        levels[id] = loud.toFixed(3);
+      }
+      console.log(`loudest rms per flip: ${Object.entries(levels).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+      expect(state === 'running', `AudioContext is ${state} after a key press`);
+      expect(Object.values(levels).every((v) => Number(v) > 0.005), 'every flip makes sound');
+      expect(!nan, 'no NaN in the signal');
+      expect(peak < 1, `peak before the soft clipper ${peak.toFixed(3)} stays under 1.0`);
+    }
+
     if (want('seed') && has.flips.length >= 2) {
       const [a, b, c] = await page.evaluate(() => {
         const d = window.__FEVER_DEBUG__;
@@ -111,7 +154,8 @@ const { errors, warnings } = await session(
   { limit: 100 },
 );
 for (const e of errors.slice(0, 8)) console.log(`console error: ${e.slice(0, 800)}`);
-const real = [...new Set(warnings.map((w) => w.slice(0, 220)))].filter((w) => !/X4122|X3571|X4008/.test(w));
+// X4000 on f_land and f_sky: HLSL does not follow early returns in the translated functions. Harmless.
+const real = [...new Set(warnings.map((w) => w.slice(0, 220)))].filter((w) => !/X4122|X3571|X4008|X4000.*f_(land|sky)/.test(w));
 if (real.length) console.log(`warnings:\n  ${real.slice(0, 8).join('\n  ')}`);
 expect(errors.length === 0, `no console errors (${errors.length})`);
 console.log(fail.length ? `\n${fail.length} FAILED` : '\nALL GOOD');

@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "check": "node tests/check.mjs",
+    "check": "node tests/all.mjs",
     "shots": "node tests/shots.mjs",
     "leak": "node tests/leak.mjs"
   },
