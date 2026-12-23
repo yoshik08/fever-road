@@ -22,6 +22,8 @@
       body:is([data-screen='title'], [data-screen='settings'], [data-screen='controls'], [data-screen='nights'], [data-screen='endless'], [data-screen='codex'], [data-screen='code']) #boot { place-content: center end; padding-right: 17vw; }
       body[data-screen] #boot i { width: 330px; height: 160px; }
       body[data-screen] #boot i::before { width: 116px; height: 116px; margin: -58px; box-shadow: 0 0 0 22px #ff5a2a; }
+      #turn { position: fixed; inset: 0; z-index: 20; display: none; place-content: center; padding: 10vw; text-align: center; background: #05040a; color: #f6efe4; font: 24px/1.4 Bahnschrift, 'DIN Alternate', 'Roboto Condensed', system-ui, sans-serif; }
+      @media (pointer: coarse) and (orientation: portrait) { #turn { display: grid; } }
       @media (max-aspect-ratio: 1 / 1) { body[data-screen] #boot { place-content: start center; padding: 12vh 0 0; } }
       #boot i { position: relative; width: 190px; height: 92px; overflow: hidden; border-radius: 50%; background: #f6efe4; }
       #boot i::before { content: ''; position: absolute; left: 50%; top: 50%; width: 66px; height: 66px; margin: -33px; border-radius: 50%; background: #05040a; box-shadow: 0 0 0 13px #ff5a2a; animation: look 5.2s ease-in-out infinite; }
@@ -34,6 +36,7 @@
     <canvas id="view"></canvas>
     <div id="boot" role="status"><i></i><span>Falling asleep</span></div>
     <div id="ui"></div>
+    <div id="turn">Lay it on its side.<br />He is lying down as well.</div>
     <noscript>This dream runs on JavaScript, and it is switched off in this browser.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
