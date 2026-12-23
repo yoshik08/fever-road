@@ -12,10 +12,12 @@ float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*
 vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
 vec3 h33(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
-float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
-float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
- return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
-            mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}
+// Value noise between h21 or h31 of the corners. All corners at once, sharing what they have in common: the same numbers for half the work.
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec4 q=fract(vec4(i,i+1.)*.1031);vec4 X=q.xzxz,Y=q.yyww;
+ vec4 s=Y*(2.*X+33.33)+X*(X+66.66);vec4 h=fract((X+Y+2.*s)*(X+s));vec2 m=mix(h.xz,h.yw,f.x);return mix(m.x,m.y,f.y);}
+float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec3 a=fract(i*.1031),b=fract((i+1.)*.1031);
+ vec4 X=vec4(a.x,b.x,a.x,b.x),Y=vec4(a.yy,b.yy),D=2.*X+31.32,S=X*31.32+Y*(Y+31.32),T=X+Y;
+ vec4 s=S+a.z*D,t=S+b.z*D;vec4 h=mix(fract((T+2.*s)*(a.z+s)),fract((T+2.*t)*(b.z+t)),f.z);vec2 m=mix(h.xz,h.yw,f.x);return mix(m.x,m.y,f.y);}
 #if QL==0
 #define OCT 3
 #else
