@@ -523,6 +523,9 @@ export class Post {
     this.composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: quality.msaa });
     // Only the blur of Ultra reads how far away things are. Without a reader the four depths of every point need not be boiled down to one.
     if (!quality.cinematic) this.composer.inputBuffer.resolveDepthBuffer = this.composer.outputBuffer.resolveDepthBuffer = false;
+    // Only the world has edges to smooth. The second buffer holds finished pictures during a transition, and four samples of each are waste.
+    this.composer.outputBuffer.samples = 0;
+    this.composer.outputBuffer.depthBuffer = false;
     this.renderPass = new RenderPass(scene, camera);
     this.warp = new WarpEffect(quality.cinematic ? 8 : 3);
     this.bloom = new BloomEffect({ blendFunction: BlendFunction.ADD, mipmapBlur: true, luminanceThreshold: 0.92, luminanceSmoothing: 0.35, intensity: 0.6, radius: 0.7, levels: quality.bloomLevels });
