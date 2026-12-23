@@ -1,0 +1,144 @@
+import * as THREE from 'three';
+import type { Quality } from './quality';
+import type { World } from './world';
+
+/**
+ * Weaves the next dream while the current one is on screen: a little geometry, one shader compile or
+ * one tiny draw per frame. Warm-up targets use the same format as the composer's, because three.js
+ * and the driver both treat a different target as a different shader variant.
+ */
+export class Loom {
+  private target: THREE.WebGLRenderTarget;
+  private pending = 0;
+  private stage: 'jobs' | 'compile' | 'wait' | 'env' | 'draw' | 'done' = 'done';
+  private index = 0;
+  private textures: THREE.Texture[] = [];
+  world: World | null = null;
+  /** Longest slice in milliseconds, for the debug overlay. */
+  worst = 0;
+
+  constructor(
+    private renderer: THREE.WebGLRenderer,
+    private camera: THREE.PerspectiveCamera,
+    quality: Quality,
+  ) {
+    this.target = new THREE.WebGLRenderTarget(48, 32, { type: THREE.HalfFloatType, samples: quality.msaa, depthBuffer: true });
+  }
+
+  start(world: World): void {
+    this.world = world;
+    this.stage = 'jobs';
+    this.index = 0;
+    this.pending = 0;
+  }
+
+  cancel(): void {
+    this.world = null;
+    this.stage = 'done';
+  }
+
+  get busy(): boolean {
+    return this.stage !== 'done';
+  }
+
+  /** Spends about `budget` milliseconds. */
+  work(budget: number): void {
+    const w = this.world;
+    if (!w || this.stage === 'done') return;
+    const t0 = performance.now();
+    do {
+      const before = this.stage;
+      this.step(w);
+      if (before === 'wait' && this.stage === 'wait') break;
+    } while (this.busy && performance.now() - t0 < budget);
+    this.worst = Math.max(this.worst, performance.now() - t0);
+  }
+
+  private step(w: World): void {
+    const r = this.renderer;
+    switch (this.stage) {
+      case 'jobs': {
+        const job = w.jobs.shift();
+        if (job) job.run();
+        else {
+          this.stage = 'compile';
+          this.index = 0;
+          this.textures = [w.path.texture];
+        }
+        return;
+      }
+      case 'compile': {
+        const tex = this.textures.pop();
+        if (tex) {
+          r.initTexture(tex);
+          return;
+        }
+        const m = w.drawables[this.index++];
+        if (!m) {
+          this.stage = 'wait';
+          return;
+        }
+        const old = r.getRenderTarget();
+        r.setRenderTarget(this.target);
+        this.pending++;
+        const done = (): void => {
+          if (this.world === w) this.pending--;
+        };
+        r.compileAsync(m, this.camera, w.scene).then(done, done);
+        r.setRenderTarget(old);
+        return;
+      }
+      case 'wait':
+        if (this.pending <= 0) {
+          this.stage = 'env';
+          this.index = 0;
+        }
+        return;
+      case 'env':
+        if (this.index++ < 6) w.probe(r);
+        else {
+          this.stage = 'draw';
+          this.index = 0;
+        }
+        return;
+      case 'draw': {
+        const m = w.drawables[this.index++];
+        if (!m) {
+          this.stage = 'done';
+          w.ready = true;
+          return;
+        }
+        this.drawOne(w, m);
+        return;
+      }
+      case 'done':
+    }
+  }
+
+  private drawOne(w: World, m: THREE.Mesh): void {
+    const r = this.renderer;
+    const seen = w.drawables.map((d) => d.visible);
+    for (const d of w.drawables) d.visible = d === m;
+    const geo = m.geometry as THREE.InstancedBufferGeometry;
+    const n = geo.instanceCount;
+    if (geo.isInstancedBufferGeometry && n === 0) geo.instanceCount = 1;
+    const old = r.getRenderTarget();
+    r.setRenderTarget(this.target);
+    r.render(w.scene, this.camera);
+    r.setRenderTarget(old);
+    if (geo.isInstancedBufferGeometry) geo.instanceCount = n;
+    w.drawables.forEach((d, i) => (d.visible = seen[i] as boolean));
+  }
+
+  /** Finishes everything now. Only for boot, before anything is on screen. */
+  async finish(): Promise<void> {
+    while (this.busy) {
+      this.work(24);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+
+  dispose(): void {
+    this.target.dispose();
+  }
+}

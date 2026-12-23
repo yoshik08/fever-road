@@ -1,0 +1,26 @@
+{
+  "name": "fever-road",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "An endless drive through a dream that never stops mutating.",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "check": "node tests/check.mjs",
+    "shots": "node tests/shots.mjs",
+    "leak": "node tests/leak.mjs"
+  },
+  "dependencies": {
+    "postprocessing": "6.39.6",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.5"
+  }
+}

@@ -1,0 +1,628 @@
+import * as THREE from 'three';
+import { clamp, mod } from '../core/math';
+import { Rng } from '../core/rng';
+import type { Flip, Hex, Vec3 } from '../flips/types';
+import type { FlipPlan } from '../sim/director';
+import type { Sim } from '../sim/sim';
+import { isHazard, KINDS, type Kind } from '../sim/types';
+import { buildCar, type CarId } from './cars';
+import { Fx } from './fx';
+import { kit, Kit, M } from './kit';
+import {
+  entityMaterial, objectMaterial, propMaterial, roadMaterial, skyMaterial, terrainMaterial, weatherMaterial, type Blend, type MatOptions,
+  type Uniforms,
+} from './materials';
+import { Path } from './path';
+import type { Quality } from './quality';
+
+export const v3 = (x = 0, y = 0, z = 0): THREE.IUniform<THREE.Vector3> => ({ value: new THREE.Vector3(x, y, z) });
+export const v4 = (x = 0, y = 0, z = 0, w = 0): THREE.IUniform<THREE.Vector4> => ({ value: new THREE.Vector4(x, y, z, w) });
+export const colorOf = (hex: Hex, k = 1): THREE.Vector3 => {
+  const c = new THREE.Color(hex);
+  return new THREE.Vector3(c.r * k, c.g * k, c.b * k);
+};
+
+export interface PropSpec {
+  geo: (k: Kit) => void;
+  count: number;
+  /** Metres of road over which the pattern repeats. */
+  loop?: number;
+  behind?: number;
+  /** Fills one instance: s inside [0, loop), x, y, scale, yaw. */
+  place: (i: number, r: Rng) => { s: number; x: number; y?: number; k?: number; yaw?: number };
+  /** GLSL: `inout vec3 p, n; inout vec4 a (s, x, y, scale); vec4 sd; inout vec4 u`. */
+  vert?: string;
+  /** GLSL: `inout Surf o`. */
+  frag?: string;
+  lib?: string;
+  blend?: Blend;
+  double?: boolean;
+  flat?: boolean;
+  uniforms?: Uniforms;
+  order?: number;
+  /** Keep the count on every quality level, for things that carry the composition. */
+  fixed?: boolean;
+}
+
+export interface SkinSpec {
+  geo: (k: Kit, halfWidth: number) => void;
+  vert?: string;
+  frag?: string;
+  lib?: string;
+  flat?: boolean;
+  blend?: Blend;
+  double?: boolean;
+  /** Y rotation per entity from its seed. */
+  yaw?: (seed: number, tag: number) => number;
+}
+
+export interface WeatherSpec {
+  count: number;
+  size: number;
+  box: Vec3;
+  vel: Vec3;
+  color: Hex;
+  /** Streak length factor; 0 is a round sprite. */
+  stretch?: number;
+  vert?: string;
+  /** Returns premultiplied vec4 from `vec2 q` in -1..1 and `vec4 r`. */
+  frag?: string;
+  lib?: string;
+  power?: number;
+}
+
+export interface TerrainSpec {
+  /** GLSL body of `float land(vec2 p)`. */
+  height: string;
+  surface: string;
+  lib?: string;
+  width?: number;
+  columns?: number;
+  rows?: number;
+  step?: number;
+  /** Height of the ground right under the road. */
+  sink?: number;
+  flat?: boolean;
+  blend?: Blend;
+}
+
+interface Batch {
+  kind: Kind;
+  mesh: THREE.Mesh;
+  geo: THREE.InstancedBufferGeometry;
+  a: THREE.InstancedBufferAttribute;
+  b: THREE.InstancedBufferAttribute;
+  cap: number;
+  n: number;
+  yaw?: (seed: number, tag: number) => number;
+}
+
+const CAP: Partial<Record<Kind, number>> = { mote: 180, block: 90, tower: 48, ring: 40 };
+const QUAD = new THREE.PlaneGeometry(1, 1);
+
+/** What the frame loop knows about the car, interpolated between two simulation steps. */
+export interface View {
+  s: number;
+  x: number;
+  y: number;
+  height: number;
+  speed: number;
+  boost: number;
+  steer: number;
+  fever: number;
+  flipTime: number;
+  beat: readonly [number, number, number, number];
+}
+
+/**
+ * Everything one flip owns on the GPU. Creation is a queue of small jobs so the next dream can be
+ * assembled while the current one is still running.
+ */
+export class World {
+  readonly scene = new THREE.Scene();
+  readonly path: Path;
+  readonly u: Uniforms;
+  readonly rng: Rng;
+  readonly fx: Fx;
+  /** Free values readable in every shader of this flip as `uMem`. */
+  readonly mem: THREE.Vector4;
+  curl: number;
+  /** Seconds since this world became visible. */
+  age = 0;
+  car!: THREE.Mesh;
+  carId: CarId;
+  readonly carUniforms: { parts: THREE.IUniform<THREE.Vector4>; morph: THREE.IUniform<number>; ghost: THREE.IUniform<number> };
+  view: View = { s: 0, x: 0, y: 0, height: 0, speed: 40, boost: 0, steer: 0, fever: 0, flipTime: 0, beat: [0, 0, 0, 0] };
+  jobs: { name: string; run: () => void }[] = [];
+  drawables: THREE.Mesh[] = [];
+  env: THREE.WebGLCubeRenderTarget;
+  sky!: THREE.Mesh;
+  private cube: THREE.CubeCamera;
+  private envScene = new THREE.Scene();
+  private envFace = 0;
+  private batches = new Map<Kind, Batch>();
+  private skins = new Map<Kind, SkinSpec>();
+  private decal!: Batch;
+  private offsets: { u: THREE.IUniform<THREE.Vector3>; box: Vec3 }[] = [];
+  private disposed = false;
+  ready = false;
+  readonly mat: MatOptions;
+
+  constructor(
+    readonly def: Flip,
+    readonly plan: FlipPlan,
+    readonly quality: Quality,
+    calm: boolean,
+    costume: CarId | null,
+  ) {
+    this.rng = new Rng(plan.seed).fork('visual');
+    this.path = new Path(def.road.shape, plan.seed);
+    this.curl = def.road.curl ?? 0;
+    this.carId = costume ?? def.car;
+    this.env = new THREE.WebGLCubeRenderTarget(quality.env, {
+      type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false,
+    });
+    this.cube = new THREE.CubeCamera(0.1, 10, this.env);
+    const p = def.palette;
+    const sun = new THREE.Vector3(...p.sunDir).normalize();
+    const holes = Array.from({ length: 6 }, () => new THREE.Vector4(1, -1, 0, 0));
+    this.u = {
+      uTime: { value: 0 }, uFt: { value: 0 }, uCar: v4(), uDrive: v4(), uBeat: v4(), uCam: v3(), uCurl: { value: this.curl },
+      uHw: { value: def.road.halfWidth }, uWrap: { value: def.road.edge === 'wrap' ? 1 : 0 }, uCalm: { value: calm ? 1 : 0 }, uMem: v4(),
+      uHaz: { value: colorOf(p.hazard) }, uEdge: { value: colorOf(p.edge) }, uAcc: { value: colorOf(p.accent) }, uRoadCol: { value: colorOf(p.road) },
+      uPath: { value: this.path.texture }, uPathInfo: { value: this.path.info },
+      uSunDir: { value: sun }, uSun: { value: colorOf(p.sun, p.sunPower ?? 1.6) }, uAmb: { value: p.ambient ?? 1 }, uFog: { value: colorOf(p.fog) },
+      uFogP: { value: new THREE.Vector2(1 / p.fogFar, p.fogTint ?? 0.25) }, uEnv: { value: this.env.texture }, uHoles: { value: holes },
+      uGround: v4(0, 1, 0.9, 1),
+    };
+    this.mem = this.u['uMem']!.value as THREE.Vector4;
+    this.mat = { uniforms: this.u, level: quality.level, roadY: def.road.height ? def.road.height.glsl : 'return 0.;' };
+    this.carUniforms = { parts: v4(), morph: { value: 1 }, ghost: { value: 0 } };
+    this.fx = new Fx(this);
+
+    this.job('sky', () => this.buildSky());
+    this.job('road', () => this.buildRoad());
+    def.build(this);
+    this.job('car', () => this.buildCar());
+    for (const kind of KINDS) this.job(`skin ${kind}`, () => this.buildBatch(kind));
+    this.job('decals', () => this.buildDecals());
+    this.fx.build();
+  }
+
+  job(name: string, run: () => void): void {
+    this.jobs.push({ name, run });
+  }
+
+  /** Adds a mesh that will be compiled and warmed before the flip. */
+  addMesh(geo: THREE.BufferGeometry, mat: THREE.Material, order = 0): THREE.Mesh {
+    const m = new THREE.Mesh(geo, mat);
+    m.frustumCulled = false;
+    m.matrixAutoUpdate = false;
+    m.renderOrder = order;
+    this.scene.add(m);
+    this.drawables.push(m);
+    return m;
+  }
+
+  // ---------------------------------------------------------------- authoring API for flips
+
+  /** Repeating scenery. */
+  props(spec: PropSpec): void {
+    this.job('props', () => {
+      const k = kit();
+      spec.geo(k);
+      const base = k.build();
+      const count = Math.max(1, Math.round(spec.count * (spec.fixed ? 1 : this.quality.density)));
+      const loop = spec.loop ?? 640;
+      const a = new Float32Array(count * 4);
+      const b = new Float32Array(count * 4);
+      const r = this.rng.fork(`props${this.drawables.length}`);
+      for (let i = 0; i < count; i++) {
+        const o = spec.place(i, r);
+        a.set([mod(o.s, loop), o.x, o.y ?? 0, o.k ?? 1], i * 4);
+        b.set([o.yaw ?? 0, r.next(), r.next(), r.next()], i * 4);
+      }
+      const geo = instanced(base, count);
+      geo.setAttribute('iA', new THREE.InstancedBufferAttribute(a, 4));
+      geo.setAttribute('iB', new THREE.InstancedBufferAttribute(b, 4));
+      const mat = propMaterial(
+        { ...this.mat, blend: spec.blend ?? 'opaque', double: spec.double ?? false, flat: spec.flat ?? false },
+        spec.vert ?? '', spec.frag ?? '', spec.lib ?? '',
+        { uLoop: { value: new THREE.Vector2(loop, spec.behind ?? 40) }, ...spec.uniforms },
+      );
+      this.addMesh(geo, mat, spec.order ?? ((spec.blend ?? 'opaque') === 'opaque' ? 0 : 20));
+    });
+  }
+
+  terrain(spec: TerrainSpec): void {
+    this.job('terrain', () => {
+      const cols = Math.round((spec.columns ?? 84) * (this.quality.level === 0 ? 0.6 : 1));
+      const step = spec.step ?? 5;
+      const rows = spec.rows ?? 132;
+      const grid = new Float32Array((cols + 1) * (rows + 1) * 2);
+      let n = 0;
+      for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
+        grid[n++] = (i / cols) * 2 - 1;
+        grid[n++] = j - 8;
+      }
+      const idx: number[] = [];
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const q = j * (cols + 1) + i;
+        idx.push(q, q + 1, q + cols + 1, q + 1, q + cols + 2, q + cols + 1);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('aGrid', new THREE.BufferAttribute(grid, 2));
+      geo.setIndex(idx);
+      fakePosition(geo, (cols + 1) * (rows + 1));
+      const mat = terrainMaterial(
+        { ...this.mat, flat: spec.flat ?? false, blend: spec.blend ?? 'opaque' }, spec.height, spec.surface, spec.lib ?? '',
+        { uStep: { value: new THREE.Vector3(step, spec.width ?? 420, spec.sink ?? -0.5) } },
+      );
+      this.addMesh(geo, mat, (spec.blend ?? 'opaque') === 'opaque' ? 5 : 15);
+    });
+  }
+
+  weather(spec: WeatherSpec): void {
+    this.job('weather', () => {
+      const count = Math.max(8, Math.round(spec.count * this.quality.density));
+      const pts = new Float32Array(count * 4);
+      const r = this.rng.fork(`weather${this.drawables.length}`);
+      for (let i = 0; i < pts.length; i++) pts[i] = r.next();
+      const geo = instanced(QUAD.clone(), count);
+      geo.setAttribute('iP', new THREE.InstancedBufferAttribute(pts, 4));
+      const off = v3();
+      this.offsets.push({ u: off, box: spec.box });
+      const mat = weatherMaterial(
+        this.mat,
+        {
+          size: spec.size, stretch: spec.stretch ?? 0, vert: spec.vert ?? '', lib: spec.lib ?? '',
+          frag: spec.frag ?? 'float d=exp(-dot(q,q)*4.)-.02;return vec4(uTint*max(d,0.),0.);',
+        },
+        { uBox: v3(...spec.box), uVel: v3(...spec.vel), uOff: off, uFlow: this.flow, uTint: { value: colorOf(spec.color, spec.power ?? 1.5) } },
+      );
+      this.addMesh(geo, mat, 40);
+    });
+  }
+  private flow = v3();
+
+  /** Overrides how one kind of thing on the road looks. */
+  skin(kind: Kind, spec: SkinSpec): void {
+    this.skins.set(kind, spec);
+  }
+
+  /** A single free-standing mesh with its own matrix. */
+  object(spec: { geo: (k: Kit) => void; vert?: string; frag?: string; lib?: string; blend?: Blend; double?: boolean; flat?: boolean; uniforms?: Uniforms; order?: number; ready?: (m: THREE.Mesh) => void }): void {
+    this.job('object', () => {
+      const k = kit();
+      spec.geo(k);
+      const mat = objectMaterial(
+        { ...this.mat, blend: spec.blend ?? 'opaque', double: spec.double ?? false, flat: spec.flat ?? false }, false,
+        spec.vert ?? '', spec.frag ?? '', spec.lib ?? '', spec.uniforms ?? {},
+      );
+      const m = this.addMesh(k.build(), mat, spec.order ?? 0);
+      spec.ready?.(m);
+    });
+  }
+
+  // ---------------------------------------------------------------- built-in parts
+
+  private buildSky(): void {
+    const mat = skyMaterial(this.mat, this.def.sky, this.def.skyLib ?? '', {});
+    const geo = new THREE.SphereGeometry(5, 32, 20);
+    this.sky = this.addMesh(geo, mat, 10);
+    // The reflection probe shares geometry and material; only the scene differs.
+    const probe = new THREE.Mesh(geo, mat);
+    probe.frustumCulled = false;
+    this.envScene.add(probe);
+  }
+
+  private buildRoad(): void {
+    const road = this.def.road;
+    const wide = road.edge === 'wrap' || Math.abs(road.curl ?? 0) > 0.02;
+    const across = wide ? 72 : 28;
+    const th = road.thickness ?? 0.7;
+    const prof: number[][] = [];
+    for (let i = 0; i <= across; i++) prof.push([(i / across) * 2 - 1, 0, 0, 1]);
+    const strips: number[][][] = [prof];
+    if (road.edge !== 'wrap') {
+      strips.push([[1, 0, 1, 0], [1, -th, 1, 0]], [[-1, -th, -1, 0], [-1, 0, -1, 0]], [[1, -th, 0, -1], [0, -th * 1.25, 0, -1], [-1, -th, 0, -1]]);
+    }
+    const rows = 252;
+    const step = 2.5;
+    const aProf: number[] = [];
+    const aRow: number[] = [];
+    const idx: number[] = [];
+    for (const strip of strips) {
+      const base = aRow.length;
+      const w = strip.length;
+      for (let j = 0; j <= rows; j++) for (const p of strip) {
+        aProf.push(...p);
+        aRow.push(j - 14);
+      }
+      for (let j = 0; j < rows; j++) for (let i = 0; i < w - 1; i++) {
+        const q = base + j * w + i;
+        idx.push(q, q + 1, q + w, q + 1, q + w + 1, q + w);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('aProf', new THREE.Float32BufferAttribute(aProf, 4));
+    geo.setAttribute('aRow', new THREE.Float32BufferAttribute(aRow, 1));
+    geo.setIndex(aRow.length > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
+    fakePosition(geo, aRow.length);
+    this.addMesh(geo, roadMaterial(this.mat, road.surface, road.lib ?? '', { uStep: { value: new THREE.Vector2(step, 0) } }), 2);
+  }
+
+  private buildCar(): void {
+    const { geo, vert, frag } = buildCar(this.carId);
+    const mat = objectMaterial({ ...this.mat, double: true }, true, vert ?? '', frag ?? '', '', {
+      uParts: this.carUniforms.parts, uMorph: this.carUniforms.morph, uGhost: this.carUniforms.ghost,
+    });
+    this.car = this.addMesh(geo, mat, -5);
+  }
+
+  private buildBatch(kind: Kind): void {
+    const spec = this.skins.get(kind) ?? fallbackSkin(kind, this.skins);
+    const k = kit();
+    spec.geo(k, this.def.road.halfWidth);
+    const cap = CAP[kind] ?? 28;
+    const geo = instanced(k.build(), cap);
+    const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    const b = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    a.setUsage(THREE.DynamicDrawUsage);
+    b.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('iA', a);
+    geo.setAttribute('iB', b);
+    const mat = entityMaterial(
+      { ...this.mat, blend: spec.blend ?? 'opaque', double: spec.double ?? false, flat: spec.flat ?? false }, isHazard(kind),
+      spec.vert ?? '', spec.frag ?? '', spec.lib ?? '', { uLoop: { value: new THREE.Vector2(1, 0) } },
+    );
+    const mesh = this.addMesh(geo, mat, (spec.blend ?? 'opaque') === 'opaque' ? -2 : 22);
+    this.batches.set(kind, { kind, mesh, geo, a, b, cap, n: 0, ...(spec.yaw ? { yaw: spec.yaw } : {}) });
+  }
+
+  /** Footprints: a dark contact patch, a hot outline and a warning streak towards the car. */
+  private buildDecals(): void {
+    const cap = 220;
+    const geo = instanced(new THREE.PlaneGeometry(2, 2, 4, 4).rotateX(-Math.PI / 2), cap);
+    const n = 25;
+    geo.setAttribute('aCol', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+    geo.setAttribute('aMat', new THREE.BufferAttribute(new Float32Array(n * 4), 4));
+    const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    const b = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    a.setUsage(THREE.DynamicDrawUsage);
+    b.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('iA', a);
+    geo.setAttribute('iB', b);
+    const mat = entityMaterial(
+      { ...this.mat, blend: 'alpha' }, false,
+      // a.w carries the half width here, b = half depth, streak length, -1, lift.
+      `float hw=a.w;a.w=0.;float back=b.y;p.x*=hw+.5;p.z=p.z*(b.x+.5+back*.5)+back*.5;p.y=.045;u=vec4(p.x,p.z,hw,b.x);p/=max(b.x,1e-3);`,
+      `float w=o.u.z,d=o.u.w;vec2 q=o.u.xy;float back=o.sd.x,lift=o.sd.z;
+       float e=box2(q,vec2(w,d));
+       float dark=exp(-max(e,0.)*(3./(1.+lift*.6)))*(.75/(1.+lift*.25));
+       float rim=smoothstep(.16,.03,abs(e));
+       float t=sat((q.y-d)/max(back,.01));
+       float streak=step(d,q.y)*step(abs(q.x),w)*(1.-t)*(.35+.65*smoothstep(.35,.5,fract((q.y-abs(q.x)*.55)*.42+uTime*1.6)));
+       vec3 hot=uHaz*(rim*1.7+streak*.55);
+       o.alb=vec3(0.);o.metal=0.;o.rough=1.;o.emi=hot;o.fog=.9;o.alpha=sat(dark+rim*.8+streak*.22);`,
+      '', { uLoop: { value: new THREE.Vector2(1, 0) } },
+    );
+    mat.polygonOffset = true;
+    mat.polygonOffsetFactor = -2;
+    mat.polygonOffsetUnits = -2;
+    const mesh = this.addMesh(geo, mat, 12);
+    this.decal = { kind: 'block', mesh, geo, a, b, cap, n: 0 };
+  }
+
+  // ---------------------------------------------------------------- per frame
+
+  /** Copies the simulation's entities into instance buffers. */
+  syncEntities(g: Sim): void {
+    for (const b of this.batches.values()) b.n = 0;
+    const d = this.decal;
+    if (!d) return;
+    d.n = 0;
+    const now = g.time;
+    for (const e of g.entities) {
+      const b = this.batches.get(e.kind);
+      if (!b) continue;
+      const age = e.hit < 0 ? -1 : now - e.hit;
+      if (age > 1 || b.n >= b.cap) continue;
+      const i = b.n++;
+      b.a.setXYZW(i, e.s, e.x, e.y, b.yaw ? b.yaw(e.seed, e.tag) : 0);
+      b.b.setXYZW(i, 1, e.seed, age, e.tag);
+      if (isHazard(e.kind) && age < 0 && d.n < d.cap) {
+        const j = d.n++;
+        const lift = Math.max(0, e.y);
+        d.a.setXYZW(j, e.s, e.x, 0, e.w * 0.92);
+        d.b.setXYZW(j, e.d * 0.9, e.kind === 'bar' ? 5 : 9, -1, lift);
+      }
+    }
+    for (const b of this.batches.values()) this.flush(b);
+    this.flush(d);
+    const holes = this.u['uHoles']!.value as THREE.Vector4[];
+    for (let i = 0; i < 6; i++) {
+      const h = g.holes[i];
+      if (h) (holes[i] as THREE.Vector4).set(h.s0, h.s1, h.x, h.w);
+      else (holes[i] as THREE.Vector4).set(1, -1, 0, 0);
+    }
+  }
+
+  private flush(b: Batch): void {
+    b.geo.instanceCount = b.n;
+    b.mesh.visible = b.n > 0;
+    if (b.n === 0) return;
+    b.a.clearUpdateRanges();
+    b.b.clearUpdateRanges();
+    b.a.addUpdateRange(0, b.n * 4);
+    b.b.addUpdateRange(0, b.n * 4);
+    b.a.needsUpdate = true;
+    b.b.needsUpdate = true;
+  }
+
+  /** Moves the whole world to where the car is. Call before placing the camera. */
+  follow(view: View, time: number, dt: number): void {
+    this.view = view;
+    this.age += dt;
+    this.path.update(view.s);
+    const u = this.u;
+    u['uTime']!.value = time;
+    u['uFt']!.value = view.flipTime;
+    u['uCurl']!.value = this.curl;
+    (u['uCar']!.value as THREE.Vector4).set(view.x, view.y, view.s, view.height);
+    (u['uDrive']!.value as THREE.Vector4).set(view.speed, view.boost, view.steer, view.fever);
+    (u['uBeat']!.value as THREE.Vector4).set(...view.beat);
+    const lift = Math.max(view.height, 0);
+    (u['uGround']!.value as THREE.Vector4).set(view.x, 1.6 / (1 + lift * 0.35), 0.92 / (1 + lift * 0.28), 1 + lift * 0.12);
+    const o = this.path.origin;
+    for (const f of this.offsets) f.u.value.set(mod(o.x, f.box[0]), mod(o.y, f.box[1]), mod(o.z, f.box[2]));
+    TMP_Q.identity();
+    this.path.frame(view.s, TMP_P, TMP_Q);
+    this.flow.value.set(0, 0, view.speed).applyQuaternion(TMP_Q);
+    this.def.update(this, dt);
+  }
+
+  setCamera(pos: THREE.Vector3): void {
+    (this.u['uCam']!.value as THREE.Vector3).copy(pos);
+  }
+
+  /** Refreshes one face of the reflection probe, so moving skies move in the paint. */
+  probe(renderer: THREE.WebGLRenderer, all = false): void {
+    if (!this.sky) return;
+    const old = renderer.getRenderTarget();
+    if (all) this.cube.update(renderer, this.envScene);
+    else {
+      const face = this.envFace;
+      this.envFace = (face + 1) % 6;
+      renderer.setRenderTarget(this.env, face);
+      renderer.render(this.envScene, this.cube.children[face] as THREE.Camera);
+    }
+    renderer.setRenderTarget(old);
+  }
+
+  /** World position of a road-space point, for camera, sound and flips. */
+  at(x: number, y: number, s: number, out = new THREE.Vector3(), q = TMP_Q): THREE.Vector3 {
+    this.path.toWorld(x, y, s, this.curl, out, q);
+    return out;
+  }
+
+  /** Reuses the persistent home world for a new run. */
+  rewind(seed: number): void {
+    this.path.reset(this.def.road.shape, seed);
+    this.age = 0;
+    this.carUniforms.morph.value = 1;
+    this.fx.clear();
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.jobs.length = 0;
+    for (const m of this.drawables) {
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+    }
+    this.scene.clear();
+    this.envScene.clear();
+    this.drawables.length = 0;
+    this.batches.clear();
+    this.path.dispose();
+    this.env.dispose();
+  }
+}
+
+const TMP_P = new THREE.Vector3();
+const TMP_Q = new THREE.Quaternion();
+
+export function instanced(base: THREE.BufferGeometry, count: number): THREE.InstancedBufferGeometry {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setIndex(base.index);
+  for (const name of Object.keys(base.attributes)) g.setAttribute(name, base.getAttribute(name));
+  g.instanceCount = count;
+  return g;
+}
+
+/** three.js derives draw ranges from `position`, which these shader-built meshes do not have. */
+export function fakePosition(geo: THREE.BufferGeometry, count: number): void {
+  geo.setAttribute('position', new THREE.BufferAttribute(new Uint8Array(count * 3), 3));
+}
+
+// ------------------------------------------------------------------ default looks
+
+function fallbackSkin(kind: Kind, own: Map<Kind, SkinSpec>): SkinSpec {
+  if (kind === 'mover' || kind === 'roller' || kind === 'slam') {
+    const base = own.get('block');
+    if (base) return base;
+  }
+  return DEFAULT_SKINS[kind];
+}
+
+const chevrons = `float v=fract((o.l.z*.32+abs(o.l.x)*.28)-uTime*1.8);`;
+
+const DEFAULT_SKINS: Record<Kind, SkinSpec> = {
+  block: { geo: (k) => k.poly('dodeca', 1.35, { c: 0x22262e, m: M.gloss, p: [0, 1.1, 0], flat: true }) },
+  bar: {
+    geo: (k, hw) => {
+      k.rbox(hw * 2, 0.5, 0.6, 0.2, { c: 0x22262e, m: M.gloss, p: [0, 0.65, 0] });
+      for (let x = -hw + 1; x < hw; x += 3) k.box(0.3, 0.6, 0.3, { c: 0x111318, p: [x, 0.3, 0] });
+    },
+  },
+  tower: { geo: (k) => k.cyl(0.7, 1, 8, { c: 0x22262e, m: M.gloss, p: [0, 4, 0] }, 7) },
+  wall: { geo: (k, hw) => k.rbox(hw, 4.6, 1.2, 0.2, { c: 0x22262e, m: M.gloss, p: [0, 2.3, 0] }) },
+  mover: { geo: (k) => k.poly('ico', 1.4, { c: 0x22262e, m: M.gloss, p: [0, 1.2, 0], flat: true }) },
+  roller: { geo: (k) => k.ball(1.6, { c: 0x22262e, m: M.gloss, p: [0, 1.6, 0] }) },
+  slam: { geo: (k) => k.rbox(3.2, 3, 3.2, 0.3, { c: 0x22262e, m: M.gloss, p: [0, 1.5, 0] }) },
+  mote: {
+    geo: (k) => k.poly('octa', 0.34, { m: M.glow(2.4), flat: true }),
+    vert: 'p.xz=rot(uTime*3.+b.y*6.)*p.xz;p.y+=.15*sin(uTime*4.+a.x*.3);',
+    frag: 'o.alb=uAcc;o.emi=(uAcc*1.15+.06)*(1.+.4*uBeat.x)+.5*pow(max(dot(o.n,o.v),0.),6.);',
+  },
+  shard: {
+    geo: (k) => {
+      k.poly('octa', 0.8, { s: [0.62, 1.5, 0.62], m: M.oil, flat: true });
+      k.torus(1.25, 0.05, { r: [Math.PI / 2, 0, 0], m: M.glow(3) });
+    },
+    vert: 'float t=uTime*2.2;if(aMat.z<1.)p.xz=rot(t)*p.xz;else p.yz=rot(t*.7)*p.yz;p.y+=1.1+.25*sin(uTime*3.);',
+    frag: 'if(vM.z<1.){vec3 f=pal(o.l.y*.5+uTime*.4+dot(o.n,o.v));o.alb=f;o.emi=f*(1.2+1.6*pow(1.-max(dot(o.n,o.v),0.),2.));}else o.emi=vec3(2.6);',
+  },
+  ring: {
+    geo: (k) => {
+      k.torus(2.6, 0.16, { m: M.glow(2), p: [0, 1.2, 0] }, 8, 48);
+      k.torus(2.95, 0.05, { m: M.glow(1), p: [0, 1.2, 0] }, 6, 48);
+    },
+    vert: 'p.y-=1.2;p.xy=rot(uTime*1.5+b.y*6.)*p.xy;p.y+=1.2;',
+    frag: 'float a=atan(o.l.y-1.2,o.l.x);o.alb=uAcc;o.emi=mix(uAcc,vec3(1.),.25)*(1.2+1.6*step(.5,fract(a*1.273+uTime*.6)));',
+  },
+  pad: {
+    geo: (k) => k.slab(3.6, 0.1, 6, 1, 1, 6, { p: [0, 0.07, 0] }),
+    frag: `${chevrons}o.alb=vec3(.02);o.emi=(uAcc*2.2+.2)*smoothstep(.45,.55,v)*step(.5,o.n.y);`,
+  },
+  ramp: {
+    geo: (k) => k.ext([[-3, 0], [3, 1.5], [3, 1.35], [2.6, 0]], 5.6, 0.04, { r: [0, Math.PI / 2, 0], c: 0x15171d, m: M.gloss }),
+    frag: `${chevrons}o.emi=(uAcc*2.4+.15)*smoothstep(.45,.55,v)*smoothstep(.3,.7,o.n.y)*step(abs(o.l.x),2.5);`,
+  },
+  bounce: {
+    geo: (k) => {
+      k.torus(1.9, 0.26, { r: [Math.PI / 2, 0, 0], p: [0, 0.5, 0], c: 0x181a20, m: M.gloss });
+      k.disc(1.75, { r: [-Math.PI / 2, 0, 0], p: [0, 0.5, 0], m: M.glow(1) }, 32);
+    },
+    frag: 'if(vM.z>.5){float d=length(o.l.xz);o.alb=uAcc;o.emi=uAcc*(1.+1.8*step(.5,fract(d*1.1-uTime*1.6)));}',
+  },
+  door: {
+    geo: (k) => {
+      k.box(0.35, 4.8, 0.4, { p: [-1.75, 2.4, 0], c: 0xf4efe4, m: M.satin });
+      k.box(0.35, 4.8, 0.4, { p: [1.75, 2.4, 0], c: 0xf4efe4, m: M.satin });
+      k.box(3.9, 0.4, 0.5, { p: [0, 4.9, 0], c: 0xf4efe4, m: M.satin });
+      k.plane(3.2, 4.7, { p: [0, 2.4, 0], m: M.glow(1) }, 1, 1);
+      k.at([-1.6, 2.4, 0], [0, 1.9, 0], 1, (q) => {
+        q.rbox(3.1, 4.6, 0.12, 0.05, { p: [1.55, 0, 0], c: 0xd4342c, m: M.gloss });
+        q.ball(0.13, { p: [2.8, 0, 0.12], c: 0xffd76a, m: M.gold });
+      });
+    },
+    frag: `if(vM.z>.5){vec2 q=(o.l.xy-vec2(0.,2.4))*vec2(1.,.7);float r=length(q);float a=atan(q.y,q.x);
+      float s=fbm(vec2(a*1.6+uTime*.7+4./(r+.4),r*2.-uTime*2.2));o.alb=vec3(0.);o.emi=pal(s+uTime*.15)*(1.+3.*smoothstep(.45,.8,s))+vec3(1.6)*exp(-r*2.4);}
+      else o.emi+=o.alb*.25;`,
+  },
+};
+
+export const clampAbs = (v: number, m: number): number => clamp(v, -m, m);

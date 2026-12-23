@@ -1,0 +1,95 @@
+import { Rng, type DreamCode } from '../core/rng';
+import type { Flip, Modifier } from '../flips/types';
+
+export const TRANSITIONS = ['shatter', 'liquid', 'portal', 'bleed', 'drip', 'tear', 'tiles', 'blink'] as const;
+export type TransitionId = (typeof TRANSITIONS)[number];
+
+export interface FlipPlan {
+  index: number;
+  flip: Flip;
+  mods: Modifier[];
+  /** Seconds of simulation time. */
+  duration: number;
+  seed: number;
+  transition: TransitionId;
+}
+
+/** Flips available at a given dream depth: 12 to start, 3 more per level. */
+export const poolSize = (depth: number): number => 12 + depth * 3;
+
+/**
+ * Rolls the whole dream from its code. Plans depend on the code and nothing else, so
+ * neither the player nor the renderer can shift what comes next.
+ */
+export class FlipDirector {
+  private rng: Rng;
+  private plans: FlipPlan[] = [];
+  private bag: Flip[] = [];
+  private bossBag: Flip[] = [];
+  private last = '';
+  private forced = new Map<number, { flip: Flip; mods: Modifier[]; duration?: number }>();
+
+  constructor(
+    readonly code: DreamCode,
+    private flips: readonly Flip[],
+    private mods: readonly Modifier[],
+    private home: Flip,
+  ) {
+    this.rng = new Rng(code.seed).fork('director');
+  }
+
+  at(index: number): FlipPlan {
+    while (this.plans.length <= index) this.plans.push(this.roll(this.plans.length));
+    const plan = this.plans[index] as FlipPlan;
+    const f = this.forced.get(index);
+    return f ? { ...plan, flip: f.flip, mods: f.mods, duration: f.duration ?? plan.duration } : plan;
+  }
+
+  /** Debug only. The underlying roll still happens, so later plans do not move. */
+  force(index: number, flip: Flip, mods: Modifier[], duration?: number): void {
+    this.forced.set(index, { flip, mods, ...(duration === undefined ? {} : { duration }) });
+  }
+
+  private roll(index: number): FlipPlan {
+    const r = this.rng;
+    const seed = r.int(0, 0x7fffffff);
+    const transition = r.pick(TRANSITIONS);
+    const spread = r.next();
+    if (index === 0) return { index, flip: this.home, mods: [], duration: 14, seed, transition };
+
+    let flip: Flip;
+    const secret = r.next();
+    const secrets = this.flips.filter((f) => f.kind === 'secret');
+    if (index % 6 === 5) {
+      if (this.bossBag.length === 0) this.bossBag = r.shuffle(this.flips.filter((f) => f.kind === 'boss'));
+      flip = this.bossBag.pop() ?? this.draw();
+    } else if (index > 3 && secret < 0.05 && secrets.length > 0) {
+      flip = r.pick(secrets);
+    } else {
+      flip = this.draw();
+    }
+    this.last = flip.id;
+
+    // Dreams stack deeper the longer you sleep.
+    const count = flip.kind !== 'normal' ? 0 : index < 3 ? 0 : r.next() < 0.3 + index * 0.02 ? (r.next() < 0.25 + index * 0.02 ? 2 : 1) : 0;
+    const allowed = r.shuffle(this.mods.filter((m) => !flip.bans?.includes(m.id)));
+    const mods: Modifier[] = [];
+    for (const m of allowed) {
+      if (mods.length >= count) break;
+      if (!mods.some((o) => o.kind === m.kind)) mods.push(m);
+    }
+    const [lo, hi] = flip.duration;
+    return { index, flip, mods, duration: lo + (hi - lo) * spread, seed, transition };
+  }
+
+  /** Shuffled bag: every flip is seen before any repeats. */
+  private draw(): Flip {
+    if (this.bag.length === 0) {
+      const pool = this.flips.filter((f) => f.kind === 'normal').slice(0, poolSize(this.code.depth));
+      this.bag = this.rng.shuffle(pool.slice());
+      const top = this.bag[this.bag.length - 1];
+      if (this.bag.length > 1 && top?.id === this.last) this.bag.unshift(this.bag.pop() as Flip);
+    }
+    return this.bag.pop() ?? this.home;
+  }
+}

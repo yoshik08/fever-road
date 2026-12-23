@@ -1,0 +1,154 @@
+import type { Game } from './game';
+import { makeCode, parseCode } from './core/rng';
+import { FLIPS, flipById, HOME } from './flips';
+import { MODS, modById } from './flips/mods';
+import type { Modifier } from './flips/types';
+import type { QualityId } from './render/quality';
+import { CARS, CAR_IDS, type CarId } from './render/cars';
+import { sleepwalk } from './sim/bot';
+import { TRANSITIONS, type TransitionId } from './sim/director';
+import { DT } from './sim/types';
+
+/** F3 overlay. */
+export class DebugOverlay {
+  private el = document.createElement('pre');
+  private on = false;
+  private next = 0;
+  private lows: number[] = [];
+
+  constructor(private game: Game) {
+    this.el.className = 'debug';
+    this.el.hidden = true;
+    document.body.append(this.el);
+  }
+
+  toggle(): void {
+    this.on = !this.on;
+    this.el.hidden = !this.on;
+  }
+
+  update(now: number): void {
+    if (!this.on) return;
+    this.lows.push(this.game.stats.ms);
+    if (now < this.next) return;
+    this.next = now + 200;
+    const g = this.game;
+    const s = g.sim;
+    const m = g.renderer.info.memory;
+    const size = g.drawingSize;
+    this.lows.length = 0;
+    this.el.textContent = [
+      `fps ${g.stats.fps.toFixed(0)}  ${g.stats.ms.toFixed(1)} ms`,
+      `draws ${g.stats.calls}  tris ${(g.stats.triangles / 1000).toFixed(0)}k`,
+      `geo ${m.geometries}  tex ${m.textures}  ${g.quality.id} ${size.x}x${size.y}`,
+      `flip #${s.flip.plan.index} ${s.flip.def.id}${s.flip.mods.map((x) => ` + ${x.id}`).join('')}`,
+      `t ${s.flip.t.toFixed(1)}/${s.flip.plan.duration.toFixed(1)}  tick ${s.tick}`,
+      `next ${s.director.at(s.flip.plan.index + 1).flip.id} ${g.next?.ready ? 'warm' : 'weaving'}  slice ${g.loom.worst.toFixed(1)} ms`,
+      `seed ${s.code.text}`,
+      `s ${s.car.s.toFixed(0)}  x ${s.car.x.toFixed(1)}  y ${s.car.y.toFixed(1)}  v ${s.car.speed.toFixed(0)}`,
+    ].join('\n');
+  }
+}
+
+export interface FeverDebug {
+  ready: boolean;
+  [key: string]: unknown;
+}
+
+declare global {
+  interface Window {
+    __FEVER_DEBUG__?: FeverDebug;
+  }
+}
+
+/** Exists only with `?debug=1`. Works in the production build. */
+export function installDebug(game: Game, audio: () => unknown): void {
+  const sim = game.sim;
+  const modsOf = (ids: string[] = []): Modifier[] => ids.map((id) => modById(id)).filter((m): m is Modifier => m !== undefined);
+  const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+  const until = async (test: () => boolean, ms = 20000): Promise<boolean> => {
+    const end = performance.now() + ms;
+    while (!test()) {
+      if (performance.now() > end) return false;
+      await wait(16);
+    }
+    return true;
+  };
+
+  /** Forces the next flip and waits until it is on screen and the wipe is over. */
+  const flip = async (id: string, mods: string[] = [], opts: { duration?: number; transition?: TransitionId; settle?: boolean } = {}): Promise<boolean> => {
+    const def = flipById(id);
+    if (!def) throw new Error(`no flip ${id}`);
+    const i = sim.flip.plan.index + 1;
+    const plan = sim.director.at(i);
+    sim.director.force(i, def, modsOf(mods), opts.duration ?? 600);
+    if (opts.transition) plan.transition = opts.transition;
+    game.prepareNext();
+    if (!(await until(() => game.next?.ready === true))) return false;
+    sim.flip.plan = { ...sim.flip.plan, duration: sim.flip.t };
+    const ok = await until(() => sim.flip.plan.index === i);
+    if (ok && opts.settle !== false) await until(() => !game.post.tearing && !game.rig.inShot);
+    return ok;
+  };
+
+  window.__FEVER_DEBUG__ = {
+    ready: true,
+    game,
+    sim,
+    flips: () => [HOME, ...FLIPS].map((f) => ({ id: f.id, name: f.name, kind: f.kind, car: f.car, twist: f.twist })),
+    mods: () => MODS.map((m) => ({ id: m.id, name: m.name, kind: m.kind })),
+    cars: () => CAR_IDS.map((id) => ({ id, name: CARS[id].name })),
+    transitions: TRANSITIONS,
+    renderer: () => game.rendererName,
+    info: () => ({ memory: { ...game.renderer.info.memory }, programs: game.renderer.info.programs?.length ?? 0, calls: game.stats.calls, triangles: game.stats.triangles }),
+    audio,
+    setQuality: (id: QualityId) => game.setup(id, sim.code).then(() => game.start(sim.code)),
+    start: (seed: string, depth = 99) => game.start(seed.includes(':') ? parseCode(seed, depth) : makeCode(seed, depth)),
+    autopilot: (on: boolean) => {
+      game.autopilot = on;
+    },
+    immortal: (on: boolean) => {
+      sim.immortal = on;
+    },
+    costume: (id: CarId | 'dream') => {
+      game.save.settings.costume = id;
+    },
+    flip,
+    until,
+    /** Fast-forwards inside the current flip without waiting for it. */
+    skip: (t: number) => {
+      while (sim.flip.t < Math.min(t, sim.flip.plan.duration - 0.2)) {
+        sim.step(sleepwalk(sim));
+        sim.events.length = 0;
+      }
+    },
+    logging: (on: boolean) => {
+      sim.logging = on;
+    },
+    log: () => sim.log.map((l) => `${l.tick} ${l.what}`),
+    plan: (n: number) => Array.from({ length: n }, (_, i) => {
+      const p = sim.director.at(i);
+      return `${i} ${p.flip.id} [${p.mods.map((m) => m.id).join('+')}] ${p.duration.toFixed(2)} ${p.transition}`;
+    }),
+    /** Runs the simulation alone, as fast as possible, with the autopilot. */
+    headless: (seed: string, seconds: number, depth = 99) => {
+      const S = sim.constructor as new (...a: unknown[]) => typeof sim;
+      const g = new S(FLIPS, MODS, HOME);
+      g.logging = true;
+      g.immortal = true;
+      g.reset(seed.includes(':') ? parseCode(seed, depth) : makeCode(seed, depth));
+      g.note(`seed ${g.code.text}`);
+      const n = Math.round(seconds / DT);
+      for (let i = 0; i < n && !g.awake; i++) {
+        g.step(sleepwalk(g));
+        g.events.length = 0;
+      }
+      return { log: g.log.map((l) => `${l.tick} ${l.what}`), stats: g.stats, score: g.score, flips: g.flip.plan.index, time: g.time };
+    },
+    trace: (on: boolean) => {
+      const t = game.trace;
+      game.trace = on ? [] : null;
+      return t;
+    },
+  };
+}

@@ -1,0 +1,493 @@
+import {
+  BlendFunction, BloomEffect, DepthOfFieldEffect, Effect, EffectComposer, EffectPass, Pass, RenderPass, ToneMappingEffect, ToneMappingMode,
+} from 'postprocessing';
+import * as THREE from 'three';
+import { damp, lerp } from '../core/math';
+import type { Look } from '../flips/types';
+import { TRANSITIONS, type TransitionId } from '../sim/director';
+import { NOISE } from './glsl';
+import type { Quality } from './quality';
+
+export const NEUTRAL: Look = {
+  exposure: 0.86, contrast: 1.14, saturation: 1.16, shadows: 0xffffff, highlights: 0xffffff, tint: 0, bloom: 0.62, aberration: 1, vignette: 0.42, grain: 0.5, rays: 0.5,
+  wave: 0, melt: 0, fisheye: 0, kaleido: 0, pixel: 0, mirror: 0, glitch: 0, ink: 0, halftone: 0, thermal: 0, negative: 0, poster: 0, mono: 0, scan: 0,
+};
+
+type U = THREE.IUniform;
+
+const WARP = /* glsl */ `
+uniform vec4 warpA; // wave, melt, fisheye, kaleido
+uniform vec4 warpB; // pixel, mirror, glitch, calm
+uniform vec4 warpC; // time, aberration, blur, stylised edge lines
+uniform vec2 warpF; // vanishing point
+float wh(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*43758.5);}
+float wn(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(wh(vec2(i,1.)),wh(vec2(i+1.,1.)),f);}
+void mainUv(inout vec2 uv){
+  vec2 c=uv-.5;float asp=resolution.x/resolution.y;float tt=warpC.x;
+  if(warpA.z!=0.){vec2 a=c*vec2(asp,1.);float r2=dot(a,a);c*=1.+warpA.z*(r2-.45);}
+  if(warpA.x>0.){c+=warpA.x*.0055*vec2(sin(c.y*19.+tt*1.9)+.5*sin(c.y*43.-tt*2.7),cos(c.x*17.+tt*1.6))*smoothstep(0.,.3,length(c));}
+  if(warpA.y>0.){float d=wn((c.x+.5)*26.)*.6+wn((c.x+.5)*70.)*.25;float m=smoothstep(-.05,.5,c.y+.12*sin(tt*.4));c.y+=warpA.y*.09*m*d*(.7+.3*sin(tt*.7+d*8.));}
+  if(warpA.w>0.){vec2 a=c*vec2(asp,1.);float r=length(a),g=atan(a.y,a.x);float r0=.40;float k=smoothstep(r0,r0+.05,r)*warpA.w;
+    float n=6.2831853/8.;float gg=g+tt*.12;float fo=abs(mod(gg,n)-n*.5);r=mix(r,abs(r0-(r-r0)*.9)+.02,k);g=mix(g,fo+.7,k);
+    a=vec2(cos(g),sin(g))*r;c=a/vec2(asp,1.);}
+  if(warpB.y>0.){float f=smoothstep(.0,.02,abs(c.x)-.5*(1.-warpB.y*.44));if(f>0.)c.x=sign(c.x)*((1.-warpB.y*.44)-abs(c.x));}
+  if(warpB.z>0.){float q=floor(tt*mix(12.,3.,warpB.w));float row=floor((c.y+.5)*28.);float on=step(1.-warpB.z*.12,wh(vec2(row,q)));
+    c.x+=on*(wh(vec2(q,row))-.5)*.09*warpB.z*mix(1.,.35,warpB.w);}
+  if(warpB.x>0.){vec2 g=vec2(asp,1.)*mix(260.,120.,warpB.x);c=(floor(c*g)+.5)/g;}
+  uv=clamp(c+.5,vec2(.0005),vec2(.9995));
+}
+void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){
+  vec2 d=uv-.5;float r2=dot(d,d);
+  vec2 off=d*r2*.022*warpC.y;
+#if TAPS>3
+  vec2 e=uv-warpF;float car=smoothstep(.05,.30,length((uv-vec2(.5,.30))*vec2(1.5,1.)));
+  vec2 bl=e*warpC.z*.075*car*smoothstep(.02,.4,length(e));
+  vec3 s=vec3(0.),w=vec3(0.);float j=wh(uv*resolution);
+  for(int i=0;i<TAPS;i++){float t=(float(i)+j)/float(TAPS);vec3 k=vec3(smoothstep(.75,0.,t),1.-abs(t-.5)*1.6,smoothstep(.25,1.,t));
+    s+=min(texture2D(inputBuffer,uv+off*(t-.5)*2.-bl*t).rgb,vec3(48.))*k;w+=k;}
+  vec3 c=s/w;
+#else
+  vec3 c=vec3(texture2D(inputBuffer,uv+off).r,inputColor.g,texture2D(inputBuffer,uv-off).b);
+#endif
+  if(warpC.w>0.){
+    vec2 px=texelSize*1.6;vec3 L=vec3(.3,.5,.2);
+    float a=dot(texture2D(inputBuffer,uv+vec2(px.x,0.)).rgb,L),b=dot(texture2D(inputBuffer,uv-vec2(px.x,0.)).rgb,L);
+    float g=dot(texture2D(inputBuffer,uv+vec2(0.,px.y)).rgb,L),h=dot(texture2D(inputBuffer,uv-vec2(0.,px.y)).rgb,L);
+    float m=dot(c,L)+.06;float ed=length(vec2(a-b,g-h))/m;float ln=smoothstep(.22,.75,ed);
+    c=mix(c,c*.05,ln*warpC.w);
+  }
+  outputColor=vec4(c,inputColor.a);
+}`;
+
+const GRADE = /* glsl */ `
+uniform sampler2D gradeLum;
+uniform vec4 gradeA; // exposure, contrast, saturation, tint
+uniform vec4 gradeB; // vignette, grain, rays, time
+uniform vec4 gradeC; // halftone, thermal, negative, poster
+uniform vec4 gradeD; // mono, scan, fever, calm
+uniform vec4 gradeE; // flash, white fade, eyelids, letterbox
+uniform vec4 gradeS; // sun u, v, visible, saturation punch
+uniform vec3 gradeLo;uniform vec3 gradeHi;uniform vec3 gradeFlash;uniform vec3 gradeSun;
+float gh(vec2 q){vec3 p3=fract(vec3(q.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+float gl(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){
+  vec3 c=max(inputColor.rgb,vec3(0.));
+  vec2 px=uv*resolution;float rnd=gh(px+fract(gradeB.w)*91.7);
+  if(gradeB.z*gradeS.z>.001){
+    // Only light close to the sun may scatter, or every lamp and exhaust would grow a beam.
+    vec2 st=(gradeS.xy-uv);float ln=length(st);st*=min(1.,.8/max(ln,1e-3))/float(RAYS);
+    float ign=fract(52.9829189*fract(dot(px+5.588*floor(mod(gradeB.w*60.,64.)),vec2(.06711056,.00583715))));
+    vec2 q=uv+st*ign;float dec=1.;vec3 s=vec3(0.);vec2 asp=vec2(resolution.x/resolution.y,1.);
+    for(int i=0;i<RAYS;i++){float near=smoothstep(.42,.08,length((q-gradeS.xy)*asp));s+=min(texture2D(gradeLum,q).rgb,vec3(4.))*dec*near;dec*=DECAY;q+=st;}
+    c+=s*gradeSun*(gradeB.z*gradeS.z*1.5/float(RAYS));
+  }
+  c*=gradeA.x;
+  float l=gl(c);
+  c=mix(vec3(l),c,gradeA.z+gradeD.z*.18);
+  c=max(c,vec3(0.));
+  c=exp2((log2(c+1e-4)-log2(.18))*gradeA.y+log2(.18));
+  float t=smoothstep(0.,.8,l);
+  c*=mix(vec3(1.),mix(gradeLo,gradeHi,t),gradeA.w);
+  vec2 d=(uv-.5)*vec2(1.,.86);float r=dot(d,d)*2.;
+  if(gradeC.y>0.){float v=pow(l/(1.+l),.7);vec3 th=clamp(vec3(v*2.4-.55,sin(v*3.1416)*1.1-.15+step(.86,v),1.1-abs(v-.28)*3.4),0.,1.);c=mix(c,th*th*2.1,gradeC.y);}
+  if(gradeC.z>0.){vec3 v=c/(1.+c);v=1.-v;v=v*v*v;c=mix(c,v*2.2,gradeC.z);}
+  if(gradeC.w>0.){vec3 v=c/(1.+c);v=(floor(v*5.+.5*(gh(floor(px/2.))-.5))+.5)/5.;c=mix(c,v/max(1.02-v,.02),gradeC.w);}
+  if(gradeD.x>0.){float v=gl(c);c=mix(c,vec3(v)*vec3(1.06,1.,.92),gradeD.x);}
+  if(gradeC.x>0.){float v=gl(c/(1.+c));vec2 q=mat2(.8,.6,-.6,.8)*px/6.;vec2 f=fract(q)-.5;float dot_=smoothstep(.06,-.06,length(f)-sqrt(max(1.-v*1.35,0.))*.62);
+    c=mix(c,c*1.25*(1.-dot_*.88),gradeC.x);}
+  if(gradeD.y>0.){c*=1.+gradeD.y*(.35*sin(px.y*1.6)-.05);c*=mix(vec3(1.),.7+.6*vec3(step(fract(px.x/3.),.34),step(abs(fract(px.x/3.)-.5),.17),step(.66,fract(px.x/3.))),gradeD.y*.5);
+    float roll=fract(uv.y-gradeB.w*.13);c*=1.+gradeD.y*.18*smoothstep(.9,1.,roll);}
+  c*=1.-gradeB.x*smoothstep(.12,.95,r*1.25);
+  // Fever creeps in from the edges like a warm vignette.
+  c+=vec3(1.,.16,.05)*gradeD.z*gradeD.z*smoothstep(.22,.75,r)*.16;
+  float g=(rnd-.5)*gradeB.y*.085;c+=g*(sqrt(max(gl(c),0.))*.55+.012);
+  c+=gradeFlash*gradeE.x;
+  c=mix(c,vec3(9.),gradeE.y);
+  if(gradeE.z>0.){float k=1.-gradeE.z;float bend=(uv.x-.5)*(uv.x-.5)*.55;float up=.5+k*.62-bend*k*1.6,dn=.5-k*.62+bend*k*1.6;
+    float m=smoothstep(up,up-.05-.1*k,uv.y)*smoothstep(dn,dn+.05+.1*k,uv.y);float glow=(1.-m)*m*4.;c=c*m+vec3(.5,.06,.03)*glow*.35;}
+  if(gradeE.w>0.){c*=step(gradeE.w*.11,uv.y)*step(uv.y,1.-gradeE.w*.11);}
+  outputColor=vec4(max(c,vec3(0.)),inputColor.a);
+}`;
+
+/** Finds bright pixels and warps, so it owns the uv. */
+class WarpEffect extends Effect {
+  constructor(taps: number) {
+    super('WarpEffect', WARP, {
+      blendFunction: BlendFunction.SRC,
+      defines: new Map([['TAPS', String(taps)]]),
+      uniforms: new Map<string, THREE.Uniform>([
+        ...(['warpA', 'warpB', 'warpC'] as const).map((k): [string, THREE.Uniform] => [k, new THREE.Uniform(new THREE.Vector4())]),
+        ['warpF', new THREE.Uniform(new THREE.Vector2(0.5, 0.55))],
+      ]),
+    });
+  }
+}
+
+class GradeEffect extends Effect {
+  constructor(rays: number) {
+    super('GradeEffect', GRADE, {
+      blendFunction: BlendFunction.SRC,
+      defines: new Map([['RAYS', String(rays)], ['DECAY', Math.pow(0.24, 1 / rays).toFixed(5)]]),
+      uniforms: new Map<string, THREE.Uniform>([
+        ['gradeLum', new THREE.Uniform(null)],
+        ...(['gradeA', 'gradeB', 'gradeC', 'gradeD', 'gradeE', 'gradeS'] as const).map((k): [string, THREE.Uniform] => [k, new THREE.Uniform(new THREE.Vector4())]),
+        ...(['gradeLo', 'gradeHi', 'gradeFlash', 'gradeSun'] as const).map((k): [string, THREE.Uniform] => [k, new THREE.Uniform(new THREE.Vector3(1, 1, 1))]),
+      ]),
+    });
+  }
+}
+
+const FULLSCREEN = 'varying vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,1.,1.);}';
+
+/**
+ * Tears the last frame of the old world off the new one. All modes live in one shader, so the first
+ * use of a mode never compiles anything.
+ */
+const TEAR = /* glsl */ `
+precision highp float;precision highp int;
+${NOISE}
+uniform sampler2D tNew;uniform sampler2D tOld;uniform float uP;uniform int uMode;uniform float uAsp;uniform float uSeed;uniform vec3 uInk;uniform float uSoft;uniform float uClock;
+varying vec2 vUv;
+vec3 N(vec2 u){return texture2D(tNew,clamp(u,vec2(.001),vec2(.999))).rgb;}
+vec3 O(vec2 u){return texture2D(tOld,clamp(u,vec2(.001),vec2(.999))).rgb;}
+void main(){
+  vec2 uv=vUv,a=vec2((uv.x-.5)*uAsp,uv.y-.5);float p=uP;vec3 c;float hot=mix(3.,.35,uSoft);
+  if(uMode==0){ // shatter: glass cells fall away, each with its own spin
+    float best=9.,sec=9.;vec2 id=vec2(0.),ctr=vec2(0.);vec2 g=a*5.5+uSeed;
+    // Search where shards came from by undoing their fall for the nearest few cells.
+    c=N(uv);float cover=0.;
+    for(int y=-1;y<=2;y++)for(int x=-1;x<=1;x++){
+      vec2 cell=floor(g)+vec2(x,y);vec2 h=h22(cell);
+      vec2 cc=(cell+h-uSeed)/5.5;
+      float del=length(cc)*.42+h.x*.18;float t=max(p*1.75-del,0.);
+      vec2 fall=vec2((h.x-.5)*1.3*t,-(2.6*t*t)+.3*t);float sc=1./(1.+t*(h.y*1.6+.2));
+      vec2 q=(a-cc-fall*step(.0001,t))/max(sc,.05);
+      float an=t*(h.y-.5)*7.;q=rot(an)*q;
+      vec2 src=cc+q;
+      // Inside this shard only if the source point belongs to this cell.
+      vec2 sg=src*5.5+uSeed;vec2 fi=floor(sg);float m=9.,m2=9.;vec2 mi=vec2(0.);
+      for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 n=fi+vec2(i,j);vec2 o=n+h22(n)-sg;float d=dot(o,o);if(d<m){m2=m;m=d;mi=n;}else if(d<m2)m2=d;}
+      if(all(lessThan(abs(mi-cell),vec2(.5)))&&t<1.2){
+        float edge=sqrt(m2)-sqrt(m);vec2 su=vec2(src.x/uAsp+.5,src.y+.5);
+        vec3 sh=O(su+(h-.5)*.05*min(t*4.,1.));
+        sh=sh*(1.-t*.5)+vec3(1.)*smoothstep(.09,.0,edge)*hot*.35*step(.0001,t)+uInk*smoothstep(.2,.0,edge)*.4*min(t*5.,1.);
+        if(t>=cover){cover=max(t,1e-5);c=sh;}
+      }
+    }
+  }else if(uMode==1){ // liquid wipe
+    float w=fbm(vec2(uv.x*3.+uSeed,uClock*.35))*.42+.12*sin(uv.x*9.+uClock*2.5+uSeed);
+    float f=uv.y+w-.05-(1.-p)*1.65+.2;f=-f+.35;
+    float d=f;vec2 rf=vec2(0.,exp(-abs(d)*16.)*.09);
+    c=d>0.?O(uv+rf):N(uv-rf);
+    c+=uInk*exp(-abs(d)*42.)*hot+uInk*exp(-abs(d)*9.)*.25;
+  }else if(uMode==2){ // portal zoom
+    float r=length(a),g=atan(a.y,a.x);float R=pow(p,1.7)*1.35;float wob=.05*sin(g*5.+uClock*4.)+.035*sin(g*9.-uClock*5.);
+    float d=r-R*(1.+wob);float tw=exp(-max(d,0.)*4.)*p*2.4;
+    vec2 q=rot(tw)*a/(1.+p*1.4);
+    c=d>0.?O(vec2(q.x/uAsp+.5,q.y+.5)):N(uv+normalize(a+1e-4)*exp(d*14.)*-.05);
+    float s=fbm(vec2(g*2.5+uClock,r*9.-uClock*3.));
+    c+=(uInk+.25)*exp(-abs(d)*24.)*hot*(.5+s)+pal(s+g*.16)*exp(-abs(d)*9.)*.4*(1.-uSoft);
+  }else if(uMode==3){ // colour bleed: ink soaking through paper
+    float n=fbm(a*3.2+uSeed)*.7+fbm(a*11.+uSeed*2.)*.3;vec3 o=O(uv);
+    float th=n*.8+length(a)*.16+luma(o)/(1.+luma(o))*.12;float d=th-p*1.25+.05;
+    vec3 so=O(uv+vec2(fbm(a*6.+uClock*.3)-.5,fbm(a*6.+9.)-.5)*.16*p);
+    so=mix(so,vec3(luma(so))*uInk*2.2,smoothstep(.16,0.,d));
+    c=mix(N(uv),so,smoothstep(0.,.035,d));c+=uInk*exp(-abs(d)*46.)*hot*.4;
+  }else if(uMode==4){ // drip: the old frame runs down the screen like paint
+    float col=floor(uv.x*92.);float n=h11(col+uSeed)*.35+vn(vec2(uv.x*9.,uSeed))*.75;
+    float y=max(p*2.3-n*1.1,0.);y=y*y*.9;vec2 q=uv+vec2(0.,y);
+    float in_=step(q.y,1.);float tail=smoothstep(1.,.86,q.y);
+    c=in_>.5?O(vec2(uv.x,mix(q.y,1.-pow(1.-uv.y,1.),0.)))*(1.-.25*y):N(uv);
+    c+=uInk*smoothstep(.97,1.,q.y)*in_*hot*.4*step(.001,y);
+  }else if(uMode==5){ // tear: paper ripped down the middle
+    float e=(fbm(vec2(uv.y*7.,uSeed))-.5)*.34+(vn(vec2(uv.y*60.,uSeed))-.5)*.02;float x=a.x-e;
+    float op=p*p*(3.-2.*p)*1.35;float si=sign(x);vec2 q=a-vec2(si*op,0.);q=rot(-si*op*.22)*q;
+    float x2=q.x-((fbm(vec2((q.y+.5)*7.,uSeed))-.5)*.34+(vn(vec2((q.y+.5)*60.,uSeed))-.5)*.02);
+    bool inside=si*x2>0.;float lip=abs(x2);
+    float sh=exp(-max(-si*x2,0.)*12.)*.6*step(.001,op);
+    c=inside?O(vec2(q.x/uAsp+.5,q.y+.5)):N(uv)*(1.-sh);
+    if(inside&&op>.001)c=mix(c,vec3(1.6,1.52,1.4),smoothstep(.028+.012*vn(q*90.),.012,lip));
+  }else if(uMode==6){ // tiles turn over
+    vec2 g=vec2(uAsp*8.,8.);vec2 u=uv*vec2(8.*uAsp,8.);vec2 id=floor(u),f=fract(u)-.5;
+    float del=(id.x/(8.*uAsp)+(1.-id.y/8.))*.32+h21(id+uSeed)*.12;float t=sat((p*1.55-del)*2.6);
+    float cs=cos(t*PI);float sx=f.x/max(abs(cs),.02);
+    if(abs(sx)>.5)c=vec3(.01)+uInk*.05;else{vec2 q=(id+.5+vec2(cs<0.?sx:sx,f.y))/vec2(8.*uAsp,8.);c=cs>0.?O(q):N(q);c*=.55+.45*abs(cs);}
+    if(t<=0.)c=O(uv);if(t>=1.)c=N(uv);
+  }else{ // blink: heavy eyelids
+    float k=p<.45?1.-p/.45:(p-.45)/.55;k=k*k*(3.-2.*k);float bd=a.x*a.x*.3;float up=.5+k*.75-bd*k*1.5,dn=.5-k*.75+bd*k*1.5;
+    float m=smoothstep(up,up-.06-.12*k,uv.y)*smoothstep(dn,dn+.06+.12*k,uv.y);
+    vec2 bz=(uv-.5)*(1.+.08*(1.-k))+.5;c=(p<.45?O(bz):N(bz))*m+vec3(.35,.03,.02)*m*(1.-m)*2.;
+  }
+  if(uSoft>.5){vec3 s=mix(O(uv),N(uv),smoothstep(0.,1.,p));c=mix(c,s,uMode==7?0.:.75);}
+  gl_FragColor=vec4(min(max(c,vec3(0.)),vec3(48.)),1.);
+}`;
+
+const ECHO = /* glsl */ `
+precision highp float;uniform sampler2D tNew;uniform sampler2D tOld;uniform float uK;uniform float uClock;varying vec2 vUv;
+void main(){vec2 c=vUv-.5;float s=sin(uClock*.7)*.004;vec2 q=mat2(cos(s),sin(s),-sin(s),cos(s))*c*.985+.5;
+ vec3 n=texture2D(tNew,vUv).rgb;vec3 o=texture2D(tOld,q).rgb;o=o.gbr*.06+o*.94;
+ float keep=uK*smoothstep(.10,.34,length(c*vec2(1.2,1.)+vec2(0.,.1)));
+ gl_FragColor=vec4(min(mix(n,max(n,o*.965),keep),vec3(48.)),1.);}`;
+
+const COPY = 'precision highp float;uniform sampler2D tNew;varying vec2 vUv;void main(){gl_FragColor=texture2D(tNew,vUv);}';
+
+/** Owns the snapshot of the previous world. Costs nothing while neither a transition nor an echo runs. */
+class TearPass extends Pass {
+  readonly tear: THREE.ShaderMaterial;
+  private echo: THREE.ShaderMaterial;
+  private copy: THREE.ShaderMaterial;
+  private snap = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+  private hist = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }));
+  private w = 4;
+  private h = 4;
+  progress = 1;
+  echoAmount = 0;
+  private echoFresh = true;
+
+  constructor() {
+    super('TearPass');
+    this.needsSwap = true;
+    const mk = (fragmentShader: string, uniforms: Record<string, U>): THREE.ShaderMaterial =>
+      new THREE.ShaderMaterial({ vertexShader: FULLSCREEN, fragmentShader, uniforms, depthTest: false, depthWrite: false, defines: { QL: 1 } });
+    this.tear = mk(TEAR, {
+      tNew: { value: null }, tOld: { value: null }, uP: { value: 0 }, uMode: { value: 0 }, uAsp: { value: 1.7 }, uSeed: { value: 0 },
+      uInk: { value: new THREE.Vector3(1, 1, 1) }, uSoft: { value: 0 }, uClock: { value: 0 },
+    });
+    this.echo = mk(ECHO, { tNew: { value: null }, tOld: { value: null }, uK: { value: 0 }, uClock: { value: 0 } });
+    this.copy = mk(COPY, { tNew: { value: null } });
+    this.enabled = false;
+  }
+
+  /** Copies the last rendered scene, still in HDR, before the new world is drawn over it. */
+  capture(renderer: THREE.WebGLRenderer, source: THREE.WebGLRenderTarget): void {
+    if (this.snap.width !== this.w || this.snap.height !== this.h) this.snap.setSize(this.w, this.h);
+    this.draw(renderer, this.copy, source.texture, null, this.snap);
+  }
+
+  private draw(renderer: THREE.WebGLRenderer, m: THREE.ShaderMaterial, a: THREE.Texture, b: THREE.Texture | null, to: THREE.WebGLRenderTarget | null): void {
+    m.uniforms['tNew']!.value = a;
+    if (b) m.uniforms['tOld']!.value = b;
+    this.fullscreenMaterial = m;
+    renderer.setRenderTarget(to);
+    renderer.render(this.scene, this.camera);
+  }
+
+  override render(renderer: THREE.WebGLRenderer, input: THREE.WebGLRenderTarget, output: THREE.WebGLRenderTarget): void {
+    let src = input;
+    if (this.echoAmount > 0) {
+      const [a, b] = this.hist as [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget];
+      if (a.width !== this.w || a.height !== this.h) {
+        a.setSize(this.w, this.h);
+        b.setSize(this.w, this.h);
+        this.echoFresh = true;
+      }
+      this.echo.uniforms['uK']!.value = this.echoFresh ? 0 : this.echoAmount;
+      this.draw(renderer, this.echo, input.texture, a.texture, b);
+      this.hist.reverse();
+      this.echoFresh = false;
+      src = b;
+    }
+    if (this.progress < 1) this.draw(renderer, this.tear, src.texture, this.snap.texture, output);
+    else this.draw(renderer, this.copy, src.texture, null, output);
+  }
+
+  stopEcho(): void {
+    this.echoAmount = 0;
+    this.echoFresh = true;
+    for (const h of this.hist) if (h.width > 4) h.setSize(4, 4);
+  }
+
+  /** Frees the snapshot once a transition is over. */
+  release(): void {
+    if (this.snap.width > 4) this.snap.setSize(4, 4);
+  }
+
+  override setSize(w: number, h: number): void {
+    this.w = w;
+    this.h = h;
+    this.tear.uniforms['uAsp']!.value = w / h;
+  }
+
+  override dispose(): void {
+    super.dispose();
+    for (const m of [this.tear, this.echo, this.copy]) m.dispose();
+    this.snap.dispose();
+    for (const h of this.hist) h.dispose();
+  }
+}
+
+export class Post {
+  readonly composer: EffectComposer;
+  private renderPass: RenderPass;
+  private warp: WarpEffect;
+  private bloom: BloomEffect;
+  private grade: GradeEffect;
+  private tear = new TearPass();
+  private dof: DepthOfFieldEffect | null = null;
+  private pass: EffectPass;
+  private look: Look = { ...NEUTRAL };
+  private goal: Look = { ...NEUTRAL };
+  private lo = new THREE.Vector3(1, 1, 1);
+  private hi = new THREE.Vector3(1, 1, 1);
+  private loGoal = new THREE.Vector3(1, 1, 1);
+  private hiGoal = new THREE.Vector3(1, 1, 1);
+  private tearLength = 1;
+  calm = false;
+  /** Short-lived pushes from gameplay. */
+  flash = 0;
+  punch = 0;
+  white = 0;
+  lids = 0;
+  bars = 0;
+  fever = 0;
+  speed = 0;
+  readonly sunUv = new THREE.Vector3(0.5, 0.5, 0);
+
+  constructor(
+    private renderer: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    readonly quality: Quality,
+  ) {
+    renderer.toneMapping = THREE.NoToneMapping;
+    this.composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: quality.msaa });
+    this.renderPass = new RenderPass(scene, camera);
+    this.warp = new WarpEffect(quality.cinematic ? 8 : 3);
+    this.bloom = new BloomEffect({ blendFunction: BlendFunction.ADD, mipmapBlur: true, luminanceThreshold: 0.92, luminanceSmoothing: 0.35, intensity: 0.6, radius: 0.7, levels: quality.bloomLevels });
+    this.grade = new GradeEffect(quality.level === 0 ? 8 : quality.cinematic ? 28 : 18);
+    this.grade.uniforms.get('gradeLum')!.value = this.bloom.luminancePass.texture;
+    const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
+    const effects: Effect[] = [this.warp];
+    if (quality.cinematic) {
+      this.dof = new DepthOfFieldEffect(camera, { worldFocusDistance: 14, worldFocusRange: 46, bokehScale: 2.2, resolutionScale: 0.5 });
+      effects.push(this.dof);
+    }
+    effects.push(this.bloom, this.grade, tone);
+    this.pass = new EffectPass(camera, ...effects);
+    this.pass.dithering = true;
+    this.composer.addPass(this.renderPass);
+    this.composer.addPass(this.tear);
+    this.composer.addPass(this.pass);
+  }
+
+  setScene(scene: THREE.Scene): void {
+    this.renderPass.mainScene = scene;
+  }
+
+  setSize(w: number, h: number): void {
+    this.composer.setSize(w, h);
+  }
+
+  /** Grade targets of the current flip plus its modifiers. */
+  setLook(parts: Partial<Look>[], instant: boolean): void {
+    const g: Look = { ...NEUTRAL };
+    for (const p of parts) Object.assign(g, p);
+    if (this.calm) {
+      g.aberration *= 0.4;
+      g.glitch *= 0.25;
+      g.wave *= 0.5;
+      g.grain *= 0.6;
+      g.bloom *= 0.75;
+      g.negative *= 0.6;
+    }
+    this.goal = g;
+    setColor(this.loGoal, g.shadows);
+    setColor(this.hiGoal, g.highlights);
+    if (instant) {
+      this.look = { ...g };
+      this.lo.copy(this.loGoal);
+      this.hi.copy(this.hiGoal);
+    }
+  }
+
+  setEcho(k: number): void {
+    if (k > 0) this.tear.echoAmount = this.calm ? k * 0.7 : k;
+    else if (this.tear.echoAmount > 0) this.tear.stopEcho();
+  }
+
+  begin(mode: TransitionId, seconds: number, ink: THREE.Vector3, seed: number): void {
+    this.tear.capture(this.renderer, this.composer.inputBuffer);
+    const u = this.tear.tear.uniforms;
+    // Calm mode swaps every violent wipe for a slow soak.
+    const m = this.calm && mode !== 'blink' ? 'bleed' : mode;
+    u['uMode']!.value = TRANSITIONS.indexOf(m);
+    u['uSeed']!.value = (seed % 977) * 0.37;
+    u['uSoft']!.value = this.calm ? 1 : 0;
+    (u['uInk']!.value as THREE.Vector3).copy(ink);
+    this.tear.progress = 0;
+    this.tearLength = seconds;
+  }
+
+  get tearing(): boolean {
+    return this.tear.progress < 1;
+  }
+
+  /** Runs every pass once so no shader is compiled mid-game. */
+  prime(): void {
+    this.tear.enabled = true;
+    this.tear.capture(this.renderer, this.composer.inputBuffer);
+    this.tear.progress = 0.5;
+    this.tear.echoAmount = 0.5;
+    this.composer.render(0.016);
+    this.tear.progress = 1;
+    this.composer.render(0.016);
+    this.tear.stopEcho();
+  }
+
+  render(dt: number, time: number): void {
+    const k = this.look;
+    const g = this.goal;
+    const numeric = k as unknown as Record<string, number>;
+    const goal = g as unknown as Record<string, number>;
+    for (const key in goal) if (key !== 'shadows' && key !== 'highlights') numeric[key] = damp(numeric[key] as number, goal[key] as number, 3.2, dt);
+    this.lo.lerp(this.loGoal, 1 - Math.exp(-3.2 * dt));
+    this.hi.lerp(this.hiGoal, 1 - Math.exp(-3.2 * dt));
+
+    const zero = (v: number): number => (v < 0.004 ? 0 : v);
+    const calm = this.calm ? 1 : 0;
+    const w = this.warp.uniforms;
+    (w.get('warpA')!.value as THREE.Vector4).set(zero(k.wave), zero(k.melt), Math.abs(k.fisheye) < 0.004 ? 0 : k.fisheye, zero(k.kaleido));
+    (w.get('warpB')!.value as THREE.Vector4).set(zero(k.pixel - 0.02), zero(k.mirror), zero(k.glitch), calm);
+    (w.get('warpC')!.value as THREE.Vector4).set(time, k.aberration * (1 + this.speed * 0.9 + this.punch * 5 * (1 - calm * 0.8)), this.speed * (1 - calm * 0.5), zero(k.ink));
+    const u = this.grade.uniforms;
+    const v = (n: string): THREE.Vector4 => u.get(n)!.value as THREE.Vector4;
+    v('gradeA').set(k.exposure, k.contrast, k.saturation, k.tint);
+    v('gradeB').set(k.vignette + this.speed * 0.12, k.grain, k.rays, time);
+    v('gradeC').set(zero(k.halftone), zero(k.thermal), zero(k.negative), zero(k.poster));
+    v('gradeD').set(zero(k.mono), zero(k.scan), this.fever, calm);
+    v('gradeE').set(this.flash * (1 - calm), this.white, zero(this.lids), zero(this.bars));
+    v('gradeS').set(this.sunUv.x, this.sunUv.y, this.sunUv.z, 0);
+    (u.get('gradeLo')!.value as THREE.Vector3).copy(this.lo);
+    (u.get('gradeHi')!.value as THREE.Vector3).copy(this.hi);
+    this.bloom.intensity = k.bloom * lerp(1, 1.25, this.fever);
+
+    const t = this.tear;
+    if (t.progress < 1) {
+      t.progress = Math.min(1, t.progress + dt / this.tearLength);
+      if (t.progress >= 1) t.release();
+    }
+    t.tear.uniforms['uP']!.value = t.progress;
+    t.tear.uniforms['uClock']!.value = time;
+    t.enabled = t.progress < 1 || t.echoAmount > 0;
+    this.composer.render(dt);
+  }
+
+  set flashColor(c: THREE.Vector3) {
+    (this.grade.uniforms.get('gradeFlash')!.value as THREE.Vector3).copy(c);
+  }
+
+  set sunColor(c: THREE.Vector3) {
+    (this.grade.uniforms.get('gradeSun')!.value as THREE.Vector3).copy(c);
+  }
+
+  dispose(): void {
+    this.composer.dispose();
+  }
+}
+
+function setColor(out: THREE.Vector3, hex: number): void {
+  const c = new THREE.Color(hex);
+  // Normalised to keep split toning from changing brightness.
+  const l = Math.max(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, 0.05);
+  out.set(c.r / l, c.g / l, c.b / l);
+}

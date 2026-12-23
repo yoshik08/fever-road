@@ -1,0 +1,531 @@
+import * as THREE from 'three';
+import { Input, type Command } from './core/input';
+import { clamp, damp, lerp, mod } from './core/math';
+import { makeCode, randomCode, type DreamCode } from './core/rng';
+import { storeSave, type Save } from './core/save';
+import { FLIPS, HOME } from './flips';
+import { MODS } from './flips/mods';
+import type { Modifier } from './flips/types';
+import { CameraRig, SHOTS } from './render/camera';
+import { CarRig } from './render/carrig';
+import { Loom } from './render/loom';
+import { Post } from './render/post';
+import { QUALITIES, type Quality, type QualityId } from './render/quality';
+import { colorOf, World } from './render/world';
+import { sleepwalk } from './sim/bot';
+import type { FlipPlan } from './sim/director';
+import { Sim } from './sim/sim';
+import { DT, type SimEvent } from './sim/types';
+
+export type Phase = 'boot' | 'title' | 'drive' | 'pause' | 'over';
+
+export interface FrameStats {
+  fps: number;
+  ms: number;
+  calls: number;
+  triangles: number;
+}
+
+/** Glues simulation, worlds, camera, sound and screen together. Knows nothing about any single flip. */
+export class Game {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly input: Input;
+  readonly sim = new Sim(FLIPS, MODS, HOME);
+  readonly rig = new CameraRig();
+  readonly car = new CarRig();
+  post!: Post;
+  loom!: Loom;
+  world!: World;
+  home!: World;
+  next: World | null = null;
+  phase: Phase = 'boot';
+  quality: Quality = QUALITIES.high;
+  /** Visual clock. Runs with slow motion, never drives the simulation. */
+  time = 0;
+  stats: FrameStats = { fps: 60, ms: 16.7, calls: 0, triangles: 0 };
+  autopilot = false;
+  /** Title-screen driving. */
+  attract = true;
+  slow = 1;
+  hitstop = 0;
+  beat: readonly [number, number, number, number] = [0, 0, 0, 0];
+  onEvent: (e: SimEvent) => void = () => {};
+  onFlip: (plan: FlipPlan) => void = () => {};
+  onPhase: (p: Phase) => void = () => {};
+  onCommand: (c: Command) => void = () => {};
+  onFrame: (dt: number) => void = () => {};
+  /** Frame times in ms, kept for tests and the first-launch check. */
+  trace: number[] | null = null;
+  /** Fixed render step for tests that need exact motion. */
+  private acc = 0;
+  private last = 0;
+  private graveyard: { world: World; at: number }[] = [];
+  private slowHold = 0;
+  private fever = 0;
+  private wakeT = 0;
+  private size = new THREE.Vector2();
+  private losing = false;
+  fixedSize: [number, number] | null = null;
+
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    surface: HTMLElement,
+    readonly save: Save,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: false, powerPreference: 'high-performance' });
+    this.renderer.info.autoReset = false;
+    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.renderer.debug.onShaderError = (gl, program, vs, fs) => {
+      const log = [gl.getProgramInfoLog(program), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs)].filter(Boolean).join('\n');
+      const lines = (gl.getShaderSource(gl.getShaderInfoLog(vs) ? vs : fs) ?? '').split('\n');
+      const at = /ERROR: \d+:(\d+)/.exec(log);
+      const n = at ? Number(at[1]) : 0;
+      console.error(`shader: ${log}\n${lines.slice(Math.max(0, n - 3), n + 2).join('\n')}`);
+    };
+    this.input = new Input(surface);
+    this.input.onCommand = (c) => this.onCommand(c);
+    const halt = (): void => {
+      if (this.phase === 'drive' && !this.attract) this.pause(true);
+      this.input.clear();
+    };
+    document.addEventListener('visibilitychange', () => {
+      this.last = 0;
+      if (document.hidden) halt();
+    });
+    addEventListener('blur', halt);
+    addEventListener('resize', () => this.resize());
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.losing = true;
+    });
+    canvas.addEventListener('webglcontextrestored', () => location.reload());
+  }
+
+  get calm(): boolean {
+    return this.save.settings.calm;
+  }
+
+  get rendererName(): string {
+    const gl = this.renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  }
+
+  // ---------------------------------------------------------------- setup
+
+  /** Builds everything for one quality level. Also used when the player changes it. */
+  async setup(id: QualityId, code: DreamCode): Promise<void> {
+    this.quality = QUALITIES[id];
+    this.loom?.dispose();
+    this.post?.dispose();
+    for (const w of new Set([this.world, this.home, this.next])) w?.dispose();
+    for (const g of this.graveyard) g.world.dispose();
+    this.graveyard.length = 0;
+    this.next = null;
+    this.sim.reset(code);
+    this.loom = new Loom(this.renderer, this.rig.camera, this.quality);
+    this.home = this.world = this.weave(this.sim.flip.plan);
+    this.loom.start(this.home);
+    await this.loom.finish();
+    this.post = new Post(this.renderer, this.world.scene, this.rig.camera, this.quality);
+    this.post.calm = this.calm;
+    this.resize();
+    this.dress(true);
+    this.present(1 / 60);
+    this.post.prime();
+    this.prepareNext();
+  }
+
+  private weave(plan: FlipPlan): World {
+    const costume = this.save.settings.costume;
+    return new World(plan.flip, plan, this.quality, this.calm, costume === 'dream' ? null : costume);
+  }
+
+  /** Starts building the flip after the current one. */
+  prepareNext(): void {
+    const plan = this.sim.director.at(this.sim.flip.plan.index + 1);
+    if (this.next) this.bury(this.next);
+    this.next = this.weave(plan);
+    this.loom.start(this.next);
+  }
+
+  private bury(w: World): void {
+    if (w === this.home) return;
+    this.graveyard.push({ world: w, at: performance.now() + 1500 });
+  }
+
+  resize(): void {
+    if (!this.post) return;
+    const [w, h] = this.fixedSize ?? [innerWidth, innerHeight];
+    const device = Math.min(this.fixedSize ? 1 : devicePixelRatio || 1, 2);
+    const ratio = this.quality.pixelRatio <= 1 ? Math.min(device, 1.25) * this.quality.pixelRatio : Math.min(device, this.quality.pixelRatio);
+    this.renderer.setPixelRatio(ratio);
+    this.post.setSize(w, h);
+    this.rig.camera.aspect = w / h;
+    this.rig.aspectPull = w / h < 1 ? lerp(4.5, 0, clamp(w / h, 0.45, 1)) : 0;
+    this.rig.camera.updateProjectionMatrix();
+  }
+
+  // ---------------------------------------------------------------- run control
+
+  /** One key, no loading: the home world never leaves memory. */
+  start(code: DreamCode, attract = false): void {
+    this.attract = attract;
+    const from = this.world;
+    const ink = colorOf(this.world.def.palette.accent, 1.5);
+    this.post.begin(attract ? 'bleed' : 'blink', attract ? 1 : 0.45, ink, code.seed);
+    this.loom.cancel();
+    if (this.next) this.bury(this.next);
+    this.next = null;
+    this.sim.reset(code);
+    this.home.rewind(this.sim.flip.plan.seed);
+    this.world = this.home;
+    if (from !== this.home) this.bury(from);
+    this.acc = 0;
+    this.slow = 1;
+    this.slowHold = 0;
+    this.hitstop = 0;
+    this.fever = 0;
+    this.wakeT = 0;
+    this.post.flash = this.post.white = this.post.lids = this.post.bars = this.post.punch = 0;
+    this.car.reset();
+    this.rig.reset();
+    this.input.clear();
+    this.dress(true);
+    if (!attract) this.rig.play('dive', 1.1, 1);
+    this.prepareNext();
+    this.onFlip(this.sim.flip.plan);
+    this.setPhase(attract ? 'title' : 'drive');
+  }
+
+  startFresh(depth: number): void {
+    this.start(randomCode(depth));
+  }
+
+  setPhase(p: Phase): void {
+    if (this.phase === p) return;
+    this.phase = p;
+    this.onPhase(p);
+  }
+
+  pause(on: boolean): void {
+    if (on && this.phase === 'drive') this.setPhase('pause');
+    else if (!on && this.phase === 'pause') {
+      this.input.clear();
+      this.last = 0;
+      this.setPhase('drive');
+    }
+  }
+
+  // ---------------------------------------------------------------- flips
+
+  private dress(instant: boolean): void {
+    const { def, mods } = this.sim.flip;
+    this.post.setScene(this.world.scene);
+    this.post.calm = this.calm;
+    this.rig.calm = this.calm;
+    this.post.setLook([def.look, ...mods.map((m: Modifier) => m.look ?? {})], instant);
+    this.post.setEcho(Math.max(0, ...mods.map((m) => m.echo ?? 0)));
+    this.post.sunColor = colorOf(def.palette.sun, 0.8);
+    this.rig.tweaks = mods.flatMap((m) => (m.camera ? [m.camera] : []));
+    this.car.scale = mods.reduce((k, m) => k * (m.carScale ?? 1), 1);
+  }
+
+  /** The old world is torn away over the one that was built during it. */
+  private flipNow(plan: FlipPlan): void {
+    const old = this.world;
+    const next = this.next;
+    if (!next) return;
+    this.post.begin(plan.transition, this.calm ? 1.7 : 1.35, colorOf(plan.flip.palette.accent, 1.4), plan.seed);
+    old.def.exit(old);
+    this.world = next;
+    this.next = null;
+    this.bury(old);
+    this.dress(true);
+    this.world.def.enter(this.world);
+    this.car.become();
+    this.rig.reset(this.sim.car.x, this.sim.car.y);
+    const r = this.world.rng;
+    this.rig.play(r.pick(SHOTS), 2.1, r.sign());
+    if (!this.calm) this.slowMo(0.32, 0.75);
+    this.prepareNext();
+    this.onFlip(plan);
+  }
+
+  slowMo(scale: number, seconds: number): void {
+    this.slow = Math.min(this.slow, scale);
+    this.slowHold = seconds;
+  }
+
+  // ---------------------------------------------------------------- frame
+
+  frame = (now: number): void => {
+    requestAnimationFrame(this.frame);
+    if (this.losing || this.phase === 'boot') return;
+    const raw = this.last === 0 ? 1 / 60 : (now - this.last) / 1000;
+    this.last = now;
+    this.tick(raw);
+  };
+
+  tick(raw: number): void {
+    const dt = clamp(raw, 0.0005, 0.1);
+    if (this.trace && raw < 1) this.trace.push(raw * 1000);
+    this.stats.ms = lerp(this.stats.ms, raw * 1000, 0.08);
+    this.stats.fps = 1000 / Math.max(this.stats.ms, 0.1);
+    this.renderer.info.reset();
+    this.input.poll();
+    this.onFrame(dt);
+
+    const running = this.phase !== 'pause';
+    if (running) this.advance(dt);
+    this.present(running ? dt : 0);
+
+    this.loom.work(this.post.tearing ? 1.5 : 3);
+    const t = performance.now();
+    const dead = this.graveyard[0];
+    if (dead && t > dead.at && !this.post.tearing) {
+      this.graveyard.shift();
+      dead.world.dispose();
+    }
+    this.stats.calls = this.renderer.info.render.calls;
+    this.stats.triangles = this.renderer.info.render.triangles;
+  }
+
+  private advance(dt: number): void {
+    const g = this.sim;
+    this.slowHold -= dt;
+    if (this.slowHold <= 0) this.slow = damp(this.slow, 1, 3.4, dt);
+    let scale = this.slow * g.flip.timeScale;
+    if (this.hitstop > 0) {
+      this.hitstop -= dt;
+      scale = 0.02;
+    }
+    // Never flip into a dream that is still being woven: time waits instead.
+    const due = g.flip.t + 0.1 >= g.flip.plan.duration;
+    if (due && this.next && !this.next.ready) {
+      this.loom.work(14);
+      if (!this.next.ready) scale = 0;
+    }
+    this.time += dt * lerp(scale, 1, 0.25);
+    this.acc += dt * scale;
+    let n = 0;
+    while (this.acc >= DT && n < 16) {
+      this.acc -= DT;
+      n++;
+      const bot = this.attract || this.autopilot;
+      g.step(bot ? sleepwalk(g) : this.input.take());
+      if (g.events.length > 0) this.drain();
+      if (g.awake) break;
+    }
+    if (n === 16) this.acc = 0;
+  }
+
+  private drain(): void {
+    const g = this.sim;
+    const list = g.events.splice(0);
+    for (const e of list) {
+      this.react(e);
+      this.onEvent(e);
+    }
+  }
+
+  /** Physical feedback. Sound and words live elsewhere. */
+  private react(e: SimEvent): void {
+    const g = this.sim;
+    const c = g.car;
+    const w = this.world;
+    const p = w.def.palette;
+    const fx = w.fx;
+    switch (e.type) {
+      case 'flip':
+        if (e.index > 0) this.flipNow(g.flip.plan);
+        break;
+      case 'jump':
+        this.car.jump();
+        fx.burst(12, c.x, c.y + 0.1, c.s, { color: p.accent, speed: 5, life: 0.35, size: 0.1, along: c.speed * 0.8 });
+        if (e.air) fx.ring(c.x, c.y, c.s, 2.4, p.accent, 0.35);
+        break;
+      case 'land':
+        this.car.land(e.force);
+        if (e.force > 9) {
+          fx.ring(c.x, 0, c.s + 1, 1.6 + e.force * 0.13, p.accent, 0.45, 1.4);
+          fx.burst(Math.min(26, e.force | 0), c.x, c.y, c.s, { color: p.accent, speed: 7, life: 0.4, size: 0.1, along: c.speed * 0.85, up: 2 });
+          this.rig.shake(e.force * 0.007);
+          this.rig.kick(0, -e.force * 0.25);
+        }
+        break;
+      case 'near':
+        fx.burst(26, e.x, e.y, e.s, { color: 0xffe0a0, speed: 9, life: 0.45, size: 0.11, along: c.speed * 0.72, up: 2, power: 5 });
+        this.rig.kick(-e.side * 9, e.over ? 7 : 2);
+        this.car.kick(-e.side * 1.6, 0);
+        this.post.punch = Math.max(this.post.punch, 0.25);
+        break;
+      case 'crash':
+      case 'smash': {
+        const big = e.type === 'crash';
+        fx.burst(big ? 80 : 50, e.x, e.y + 1, e.s, { color: p.hazard, speed: 17, life: 0.9, size: 0.2, along: c.speed * 0.6, up: 5, power: 4 });
+        fx.burst(30, e.x, e.y + 1, e.s, { color: 0xffffff, speed: 11, life: 0.5, size: 0.12, along: c.speed * 0.5, power: 5 });
+        fx.ring(e.x, 0, e.s, big ? 9 : 6, p.hazard, 0.6, 3);
+        this.rig.shake(big ? 0.85 : 0.3);
+        this.rig.kick(0, big ? 14 : 5);
+        this.post.punch = Math.max(this.post.punch, big ? 1 : 0.4);
+        if (big) {
+          this.hitstop = this.calm ? 0.04 : 0.095;
+          this.car.kick(Math.sign(c.vx) * 7, 3.5);
+          this.post.flashColor = colorOf(p.hazard, 1);
+          this.post.flash = 0.5;
+        }
+        break;
+      }
+      case 'fall':
+        this.post.punch = 1;
+        this.post.lids = 0.9;
+        this.rig.shake(0.5);
+        break;
+      case 'rail':
+        fx.burst(22, c.x + e.side * 0.9, c.y + 0.4, c.s, { color: p.edge, speed: 7, life: 0.4, size: 0.1, along: c.speed * 0.8, power: 5 });
+        this.rig.kick(-e.side * 7, 0);
+        this.car.kick(e.side * 2.4, 0);
+        break;
+      case 'pickup':
+        this.pickup(e.kind, e.x, e.y, e.s);
+        break;
+      case 'boost':
+        if (e.on) {
+          this.rig.surge(90);
+          fx.ring(c.x, c.y + 0.1, c.s - 1, 3.4, p.accent, 0.4, 2.4);
+          this.post.punch = Math.max(this.post.punch, 0.3);
+        }
+        break;
+      case 'delirium':
+        if (e.on) {
+          this.slowMo(0.3, 0.5);
+          this.rig.surge(160);
+          fx.ring(c.x, 0.1, c.s, 26, 0xffffff, 1, 3);
+        }
+        break;
+      case 'boss':
+        this.rig.shake(0.7);
+        this.post.punch = 1;
+        this.hitstop = 0.08;
+        if (e.phase === 'dead') this.slowMo(0.22, 1.1);
+        break;
+      case 'wake':
+        this.hitstop = 0.16;
+        this.wakeT = 0;
+        break;
+      default:
+        break;
+    }
+  }
+
+  private pickup(kind: string, x: number, y: number, s: number): void {
+    const g = this.sim;
+    const c = g.car;
+    const p = this.world.def.palette;
+    const fx = this.world.fx;
+    if (kind === 'mote') fx.burst(5, x, y + 0.6, s, { color: p.accent, speed: 4, life: 0.35, size: 0.09, along: c.speed * 0.9 });
+    else if (kind === 'shard') {
+      for (const color of [0xff4fd8, 0x4fd8ff, 0xfff04f]) fx.burst(18, x, y + 1, s, { color, speed: 10, life: 0.9, size: 0.14, along: c.speed * 0.85, up: 4, power: 4 });
+      this.slowMo(0.55, 0.12);
+      this.post.punch = 0.6;
+    } else if (kind === 'ring') {
+      fx.burst(24, x, y + 1.2, s, { color: p.accent, speed: 8, life: 0.5, size: 0.12, along: c.speed * 0.9 });
+      this.rig.surge(35);
+    } else if (kind === 'ramp' || kind === 'bounce') {
+      const air = 0.55 + this.world.rng.next() * 0.3;
+      const steer = g.lastInput.steer;
+      if (Math.abs(steer) > 0.3) this.car.spin('z', -Math.sign(steer), air);
+      else this.car.spin(this.world.rng.pick(['x', 'x', 'y', 'z'] as const), this.world.rng.sign(), air);
+      this.car.jump();
+      this.rig.surge(60);
+      fx.ring(c.x, c.y + 0.1, c.s, 5, p.accent, 0.5, 2.4);
+    } else if (kind === 'pad') this.rig.surge(75);
+  }
+
+  /** Interpolates between the last two steps and draws. */
+  private present(dt: number): void {
+    const g = this.sim;
+    const c = g.car;
+    const k = clamp(this.acc / DT, 0, 1);
+    const s = lerp(g.prev.s, c.s, k);
+    const x = lerp(g.prev.x, c.x, k);
+    const y = lerp(g.prev.y, c.y, k);
+    const w = this.world;
+    const f = g.flip;
+    const ft = Math.max(0, f.t - DT + this.acc);
+    const heat = g.delirium > 0 ? 1 : clamp((g.fever - 37) / 5, 0, 1);
+    this.fever = damp(this.fever, heat, 3, Math.max(dt, 0.001));
+    const ground = g.heightAt(x, s);
+    if (this.beat[2] === 0) {
+      const bp = mod(this.time * (w.def.music.bpm / 60), 4);
+      this.beat = [Math.exp(-mod(bp, 1) * 5), Math.exp(-mod(bp + 1, 2) * 5), mod(bp, 1), bp / 4];
+    }
+
+    w.syncEntities(g);
+    w.follow(
+      { s, x, y, height: y - ground, speed: c.speed, boost: c.boosting ? 1 : 0, steer: g.lastInput.steer, fever: this.fever, flipTime: ft, beat: this.beat },
+      this.time, dt,
+    );
+    this.car.update(
+      w,
+      { x, y, s, vx: c.vx, vy: c.vy, speed: c.speed, steer: g.lastInput.steer, boost: c.boosting ? 1 : 0, grounded: c.grounded, invuln: c.invuln, delirium: g.delirium },
+      dt, this.calm,
+    );
+    if (dt > 0 && c.boosting && !g.awake) {
+      w.fx.burst(2, x, y + 0.5, s - 2, { color: w.def.palette.accent, speed: 2.4, life: 0.4, size: 0.15, along: c.speed * 0.4, power: 1.4 });
+    }
+    if (dt > 0 && g.delirium > 0) {
+      w.fx.burst(3, x, y + 0.6, s, { color: [0xff3b6b, 0xffd23b, 0x3bffd2, 0x7a3bff][(this.time * 14) & 3] as number, speed: 6, life: 0.7, size: 0.24, along: c.speed * 0.5, power: 4 });
+    }
+    w.fx.update(x, y, s, c.boosting ? 1 : 0.55);
+    this.rig.update(w, { x, y, s, vx: c.vx, speed: c.speed, boost: c.boosting ? 1 : 0, grounded: c.grounded, ground }, Math.max(dt, 1e-4), this.time);
+
+    this.projectSun(w);
+    this.wake(dt);
+    const p = this.post;
+    p.flash = Math.max(0, p.flash - dt * 3.2);
+    p.punch = damp(p.punch, 0, 6, dt);
+    p.fever = this.fever;
+    p.speed = damp(p.speed, clamp((c.speed - 60) / 75, 0, 1) * 0.65 + (c.boosting ? 0.35 : 0), 5, Math.max(dt, 0.001));
+    p.bars = damp(p.bars, this.rig.inShot && !this.attract ? 1 : 0, 6, Math.max(dt, 0.001));
+    if (this.phase !== 'over' && !g.awake) p.lids = damp(p.lids, 0, 5, dt);
+
+    w.probe(this.renderer);
+    p.render(Math.max(dt, 1e-4), this.time);
+    this.beat = [0, 0, 0, 0];
+  }
+
+  /** Waking up: the eyes open onto a bright bedroom. */
+  private wake(dt: number): void {
+    if (!this.sim.awake || this.hitstop > 0) return;
+    this.wakeT += dt;
+    const t = this.wakeT;
+    const p = this.post;
+    p.lids = t < 0.7 ? clamp(t / 0.6, 0, 1) : clamp(1 - (t - 0.8) / 0.9, 0, 1);
+    p.white = this.calm ? clamp((t - 0.7) * 0.5, 0, 0.35) : t > 0.7 ? 0.35 + 0.65 * Math.exp(-(t - 0.7) * 2) : 0;
+    if (t > 0.72 && this.phase === 'drive') this.setPhase('over');
+  }
+
+  private projectSun(w: World): void {
+    const cam = this.rig.camera;
+    const d = w.u['uSunDir']!.value as THREE.Vector3;
+    const v = TMP.copy(cam.position).addScaledVector(d, 1000).project(cam);
+    const fwd = TMP2.set(0, 0, -1).applyQuaternion(cam.quaternion).dot(d);
+    const out = Math.max(Math.abs(v.x), Math.abs(v.y));
+    const vis = fwd > 0 ? clamp(1.9 - out, 0, 1) * clamp(fwd * 3, 0, 1) : 0;
+    this.post.sunUv.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, vis);
+  }
+
+  get drawingSize(): THREE.Vector2 {
+    return this.renderer.getDrawingBufferSize(this.size);
+  }
+
+  persist(): void {
+    storeSave(this.save);
+  }
+}
+
+const TMP = new THREE.Vector3();
+const TMP2 = new THREE.Vector3();
+export const titleCode = (): DreamCode => makeCode(`TITLE-${(Date.now() / 1000) | 0}`, 99);
