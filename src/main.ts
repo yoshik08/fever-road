@@ -17,7 +17,12 @@ const ui = new Ui(surface, game);
 const sound = new Sound(game, save);
 const overlay = new DebugOverlay(game);
 ui.sounds = { ui: (k) => sound.ui(k), volumes: () => sound.volumes() };
-game.input.onAnyKey = () => sound.wake();
+game.input.onAnyKey = () => {
+  sound.wake();
+  ui.stir();
+};
+ui.onSecret = () => sound.say('secret');
+ui.onGuest = (s) => sound.say(s);
 
 game.input.onCommand = (c) => {
   if (c === 'debug') overlay.toggle();
@@ -42,18 +47,24 @@ game.onFrame = () => {
 };
 
 const wanted = (): QualityId => (save.settings.quality === 'auto' ? (save.autoQuality ?? 'high') : save.settings.quality);
-const rebuild = async (q: QualityId): Promise<void> => {
-  if (game.quality.id === q) return;
-  const phase = game.phase;
-  game.phase = 'boot';
-  await game.setup(q, null);
-  game.phase = phase;
+let target: QualityId = 'high';
+let building: Promise<void> | null = null;
+/** Presets can be flicked through faster than they can be built; only the last one counts. */
+const rebuild = (q: QualityId): Promise<void> => {
+  target = q;
+  building ??= (async () => {
+    while (game.quality.id !== target) await game.setup(target, null);
+    building = null;
+  })();
+  return building;
 };
 ui.onQuality = () => void rebuild(wanted());
 
 await game.setup(wanted(), titleCode());
 requestAnimationFrame(game.frame);
 game.start(makeCode('TITLE-0', 99), true);
+
+if (params.get('debug') === '1') installDebug(game, (reset) => sound.measure(reset), avgTail);
 
 if (!save.noticed) {
   ui.notice();
@@ -65,4 +76,3 @@ if (!save.noticed) {
     if (save.settings.quality === 'auto') await rebuild(q);
   }
 }
-if (params.get('debug') === '1') installDebug(game, (reset) => sound.measure(reset), avgTail);

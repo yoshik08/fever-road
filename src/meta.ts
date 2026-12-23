@@ -32,7 +32,7 @@ export const MAX_DEPTH = Math.max(0, Math.ceil((normals - poolSize(0)) / 3));
 /** One ladder for everything. Shards never have to be spent; the dream simply gets larger. */
 export const UNLOCKS: readonly Unlock[] = (() => {
   const depths = Array.from({ length: MAX_DEPTH }, (_, i) => ({ kind: 'depth' as const, depth: i + 1 }));
-  const cars = CAR_IDS.filter((id) => id !== 'dreamer').map((id) => ({ kind: 'car' as const, id }));
+  const cars = CAR_IDS.filter((id) => id !== 'dreamer' && id !== 'goose').map((id) => ({ kind: 'car' as const, id }));
   const moods = Object.keys(MOODS).slice(1).map((id) => ({ kind: 'mood' as const, id }));
   const out: Unlock[] = [];
   let at = 0;
@@ -46,7 +46,9 @@ export const UNLOCKS: readonly Unlock[] = (() => {
 })();
 
 export const depthOf = (shards: number): number => UNLOCKS.reduce((d, u) => (u.kind === 'depth' && u.at <= shards ? Math.max(d, u.depth) : d), 0);
-export const hasCar = (s: Save, id: CarId): boolean => id === 'dreamer' || UNLOCKS.some((u) => u.kind === 'car' && u.id === id && u.at <= s.shards);
+/** The goose is never handed out. Ask for it by name, or dream every dream there is. */
+export const hasCar = (s: Save, id: CarId): boolean =>
+  id === 'dreamer' || (id === 'goose' && (s.secrets.includes('goose') || FLIPS.every((f) => (s.seen[f.id] ?? 0) > 0))) || UNLOCKS.some((u) => u.kind === 'car' && u.id === id && u.at <= s.shards);
 export const hasMood = (s: Save, id: string): boolean => id === 'fever' || UNLOCKS.some((u) => u.kind === 'mood' && u.id === id && u.at <= s.shards);
 export const nextUnlock = (shards: number): Unlock | undefined => UNLOCKS.find((u) => u.at > shards);
 

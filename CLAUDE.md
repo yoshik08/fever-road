@@ -9,6 +9,7 @@ Vite + TypeScript + Three.js 0.187.0 + postprocessing 6.39.6 (pinned; three 0.18
 - Test the production build through Vite's `preview()` API, closed in a `finally`.
 - Simulation code (`src/sim`, `tick` in flips) uses only the gameplay RNG and simulation time.
 - Everything procedural. No asset downloads.
+- Timing tests need the machine to themselves: never build or run a second browser next to them.
 - After a restart or in a new chat read SPEC.md first.
 
 ## Commands
@@ -18,9 +19,12 @@ PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium --no-shell
 npm run dev          # dev server, never opens a browser
 npm run build        # type check + production build
 npm run preview      # serve dist
-npm run check        # headless: 60 s drive, FPS, flips, seed diff, audio (run build first)
+npm run check        # headless: 60 s drive, FPS, feel, input, saves, seed diff, audio (run build first)
 npm run shots        # headless: screenshots into ./test-shots
 npm run leak         # headless: 20-flip leak check
+node tests/jank.mjs  # headless: slow frames in transitions, with cause
+node tests/calm.mjs  # headless: flash meter for calm mode
+node tests/peek.mjs jelly iris --t=6   # headless: quick look at some flips
 ```
 
 Debug: F3 overlay; `?debug=1` exposes `window.__FEVER_DEBUG__`.

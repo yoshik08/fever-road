@@ -12,6 +12,8 @@ export interface FlipPlan {
   duration: number;
   seed: number;
   transition: TransitionId;
+  /** You dream that you woke up. */
+  falseWake: boolean;
 }
 
 /** Flips available at a given dream depth: 12 to start, 3 more per level. */
@@ -27,6 +29,9 @@ export class FlipDirector {
   private bag: Flip[] = [];
   private bossBag: Flip[] = [];
   private last = '';
+  private woke = false;
+  /** Set when the player asked for a dream by name. */
+  conjured = false;
   private forced = new Map<number, { flip: Flip; mods: Modifier[]; duration?: number }>();
 
   constructor(
@@ -55,7 +60,7 @@ export class FlipDirector {
     const seed = r.int(0, 0x7fffffff);
     const transition = r.pick(TRANSITIONS);
     const spread = r.next();
-    if (index === 0) return { index, flip: this.home, mods: [], duration: 14, seed, transition };
+    if (index === 0) return { index, flip: this.home, mods: [], duration: 14, seed, transition, falseWake: false };
 
     let flip: Flip;
     const secret = r.next();
@@ -68,7 +73,12 @@ export class FlipDirector {
     } else {
       flip = this.draw();
     }
+    // Tonight's dream on a Monday always contains Monday.
+    const night = /^NIGHT-OF-(\d+)-(\d+)-(\d+)$/.exec(this.code.words);
+    if (index === 4 && night && new Date(Number(night[1]), Number(night[2]) - 1, Number(night[3])).getDay() === 1) flip = secrets.find((f) => f.id === 'commute') ?? flip;
     this.last = flip.id;
+    const falseWake = !this.woke && index >= 6 && flip.kind === 'normal' && r.next() < 0.22;
+    this.woke ||= falseWake;
 
     // Dreams stack deeper the longer you sleep.
     const count = flip.kind !== 'normal' ? 0 : index < 3 ? 0 : r.next() < 0.3 + index * 0.02 ? (r.next() < 0.25 + index * 0.02 ? 2 : 1) : 0;
@@ -79,7 +89,7 @@ export class FlipDirector {
       if (!mods.some((o) => o.kind === m.kind)) mods.push(m);
     }
     const [lo, hi] = flip.duration;
-    return { index, flip, mods, duration: lo + (hi - lo) * spread, seed, transition };
+    return { index, flip, mods, duration: lo + (hi - lo) * spread, seed, transition, falseWake };
   }
 
   /** Shuffled bag: every flip is seen before any repeats. */

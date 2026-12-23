@@ -114,6 +114,7 @@ export function installDebug(game: Game, audio: (reset?: boolean) => unknown, ta
       game.autopilot = on;
     },
     immortal: (on: boolean) => {
+      game.testing = on;
       sim.immortal = on;
     },
     costume: (id: CarId | 'dream') => {
@@ -152,6 +153,54 @@ export function installDebug(game: Game, audio: (reset?: boolean) => unknown, ta
       return { log: g.log.map((l) => `${l.tick} ${l.what}`), stats: g.stats, score: g.score, flips: g.flip.plan.index, time: g.time };
     },
     jank: () => game.jank.splice(0),
+    flipDef: (id: string) => flipById(id),
+    /** A private simulation parked in one flip, for unit checks on driving feel. */
+    lab: (id: string) => {
+      const S = sim.constructor as new (...a: unknown[]) => typeof sim;
+      const g = new S(FLIPS, MODS, HOME);
+      g.immortal = true;
+      g.reset(makeCode('LAB', 99));
+      g.director.force(1, flipById(id) as (typeof FLIPS)[number], [], 60);
+      while (g.flip.plan.index === 0) g.step(sleepwalk(g));
+      g.entities.length = 0;
+      g.holes.length = 0;
+      g.car.x = g.car.vx = 0;
+      g.flip.nextRow = 1e9;
+      return g;
+    },
+    /** Drives one flip on several seeds without drawing it. Averages for the fairness table. */
+    fair: (id: string, runs: number) => {
+      const def = flipById(id);
+      if (!def) throw new Error(`no flip ${id}`);
+      const S = sim.constructor as new (...a: unknown[]) => typeof sim;
+      const sum = { crashes: 0, falls: 0, nears: 0, air: 0, time: 0, dist: 0, shards: 0, most: 0 };
+      let nan = false;
+      const t0 = performance.now();
+      for (let k = 0; k < runs; k++) {
+        const g = new S(FLIPS, MODS, HOME);
+        g.immortal = true;
+        g.reset(makeCode(`FAIR-${k}`, 99));
+        g.director.force(1, def, [], 30);
+        while (g.flip.plan.index === 0) g.step(sleepwalk(g));
+        const base = { ...g.stats };
+        g.events.length = 0;
+        while (g.flip.plan.index === 1) {
+          g.step(sleepwalk(g));
+          for (const e of g.events) if (e.type === 'fall') sum.falls++;
+          g.events.length = 0;
+          sum.most = Math.max(sum.most, g.entities.length);
+          sum.time += DT;
+          if (!Number.isFinite(g.car.x + g.car.y + g.car.s + g.car.speed + g.score)) nan = true;
+        }
+        sum.crashes += g.stats.crashes - base.crashes;
+        sum.nears += g.stats.nears - base.nears;
+        sum.air += g.stats.airTime - base.airTime;
+        sum.dist += g.stats.distance - base.distance;
+        sum.shards += g.stats.shards - base.shards;
+      }
+      const min = sum.time / 60;
+      return { id, crashes: (sum.crashes - sum.falls) / min, falls: sum.falls / min, nears: sum.nears / min, air: sum.air / sum.time, speed: sum.dist / sum.time, shards: sum.shards / min, most: sum.most, cost: (performance.now() - t0) / sum.time, nan };
+    },
     trace: (on: boolean) => {
       const t = game.trace;
       game.trace = on ? [] : null;

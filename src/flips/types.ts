@@ -87,6 +87,8 @@ export interface Look {
   poster: number;
   mono: number;
   scan: number;
+  /** Rear-view mirror that still shows the previous dream. */
+  rear: number;
 }
 
 export type InstrumentId = 'pad' | 'choir' | 'glass' | 'pluck' | 'keys' | 'bell' | 'saw' | 'square' | 'organ' | 'brass' | 'acid' | 'sub' | 'fm' | 'reed' | 'music-box';

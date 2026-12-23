@@ -13,6 +13,7 @@ import {
   type Uniforms,
 } from './materials';
 import { Path } from './path';
+import { invite, type Guest } from './visitors';
 import type { Quality } from './quality';
 
 export const v3 = (x = 0, y = 0, z = 0): THREE.IUniform<THREE.Vector3> => ({ value: new THREE.Vector3(x, y, z) });
@@ -158,6 +159,11 @@ export class World {
   private offsets: { u: THREE.IUniform<THREE.Vector3>; box: Vec3 }[] = [];
   private disposed = false;
   ready = false;
+  /** Shaders still being linked. Deleting one of those stalls the driver, so disposal waits. */
+  compiling = 0;
+  /** Per-frame work added by decorations. */
+  extras: ((dt: number) => void)[] = [];
+  guest: Guest | null = null;
   /** The running simulation, for flips whose look follows their own rules. */
   sim: Sim | null = null;
   readonly mat: MatOptions;
@@ -168,6 +174,8 @@ export class World {
     readonly quality: Quality,
     calm: boolean,
     costume: CarId | null,
+    haunted = false,
+    guest?: string,
   ) {
     this.rng = new Rng(plan.seed).fork('visual');
     this.path = new Path(def.road.shape, plan.seed);
@@ -197,6 +205,8 @@ export class World {
     this.job('sky', () => this.buildSky());
     this.job('road', () => this.buildRoad());
     def.build(this);
+    if (def.kind === 'normal') invite(this, guest);
+    if (haunted) this.job('ghost', () => this.buildGhost());
     this.job('car', () => this.buildCar());
     for (const kind of KINDS) this.job(`skin ${kind}`, () => this.buildBatch(kind));
     this.job('decals', () => this.buildDecals());
@@ -298,6 +308,7 @@ export class World {
     });
   }
   private flow = v3();
+  ghost: THREE.Mesh | null = null;
 
   /** Overrides how one kind of thing on the road looks. */
   skin(kind: Kind, spec: SkinSpec): void {
@@ -388,6 +399,15 @@ export class World {
       uParts: this.carUniforms.parts, uMorph: this.carUniforms.morph, uGhost: this.carUniforms.ghost,
     });
     this.car = this.addMesh(geo, mat, -5);
+  }
+
+  /** The other you: same car, made of outline. */
+  private buildGhost(): void {
+    const { geo, vert } = buildCar(this.carId);
+    const mat = objectMaterial({ ...this.mat, blend: 'add' }, true, vert ?? '', 'float nv=abs(dot(normalize(o.n),o.v));float l=.6+.4*step(.4,fract(o.w.y*5.-uTime*2.));o.alb=vec3(0.);o.metal=0.;o.rough=1.;o.irid=0.;o.emi=vec3(.45,.85,1.1)*(pow(1.-nv,2.)*1.1+.05)*l;', '', {
+      uParts: this.carUniforms.parts, uMorph: { value: 1 }, uGhost: { value: 0 },
+    });
+    this.ghost = this.addMesh(geo, mat, 30);
   }
 
   private buildBatch(kind: Kind): void {
@@ -511,6 +531,7 @@ export class World {
     this.path.frame(view.s, TMP_P, TMP_Q);
     this.flow.value.set(0, 0, view.speed).applyQuaternion(TMP_Q);
     this.def.update(this, dt);
+    for (const f of this.extras) f(dt);
   }
 
   setCamera(pos: THREE.Vector3): void {

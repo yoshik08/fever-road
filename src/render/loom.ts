@@ -30,11 +30,11 @@ export class Loom {
     this.target = new THREE.WebGLRenderTarget(48, 32, { type: THREE.HalfFloatType, samples: quality.msaa, depthBuffer: true });
   }
 
+  /** `pending` survives a change of plan: shaders already in flight still occupy the driver. */
   start(world: World): void {
     this.world = world;
     this.stage = 'jobs';
     this.index = 0;
-    this.pending = 0;
   }
 
   cancel(): void {
@@ -89,8 +89,10 @@ export class Loom {
         const old = r.getRenderTarget();
         r.setRenderTarget(this.target);
         this.pending++;
+        w.compiling++;
         const done = (): void => {
-          if (this.world === w) this.pending--;
+          this.pending--;
+          w.compiling--;
         };
         r.compileAsync(m, this.camera, w.scene).then(done, done);
         r.setRenderTarget(old);

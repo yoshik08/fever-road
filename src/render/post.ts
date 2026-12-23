@@ -10,7 +10,7 @@ import type { Quality } from './quality';
 
 export const NEUTRAL: Look = {
   exposure: 0.86, contrast: 1.14, saturation: 1.16, shadows: 0xffffff, highlights: 0xffffff, tint: 0, bloom: 0.62, aberration: 1, vignette: 0.42, grain: 0.5, rays: 0.5,
-  wave: 0, melt: 0, fisheye: 0, kaleido: 0, pixel: 0, mirror: 0, glitch: 0, ink: 0, halftone: 0, thermal: 0, negative: 0, poster: 0, mono: 0, scan: 0,
+  wave: 0, melt: 0, fisheye: 0, kaleido: 0, pixel: 0, mirror: 0, glitch: 0, ink: 0, halftone: 0, thermal: 0, negative: 0, poster: 0, mono: 0, scan: 0, rear: 0,
 };
 
 type U = THREE.IUniform;
@@ -67,6 +67,9 @@ uniform vec4 gradeC; // halftone, thermal, negative, poster
 uniform vec4 gradeD; // mono, scan, fever, calm
 uniform vec4 gradeE; // flash, white fade, eyelids, letterbox
 uniform vec4 gradeS; // sun u, v, visible, saturation punch
+uniform vec4 gradeX; // delirium, cracks, mirror, aspect
+uniform sampler2D gradeBack;uniform vec3 gradeNext;
+uniform sampler2D gradeNow;uniform sampler2D gradeSmooth;
 uniform vec3 gradeLo;uniform vec3 gradeHi;uniform vec3 gradeFlash;uniform vec3 gradeSun;
 float gh(vec2 q){vec3 p3=fract(vec3(q.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float gl(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
@@ -106,6 +109,21 @@ void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){
   if(gradeE.z>0.){float k=1.-gradeE.z;float bend=(vUv.x-.5)*(vUv.x-.5)*.55;float up=.5+k*.62-bend*k*1.6,dn=.5-k*.62+bend*k*1.6;
     float m=smoothstep(up,up-.05-.1*k,vUv.y)*smoothstep(dn,dn+.05+.1*k,vUv.y);float glow=(1.-m)*m*4.;c=c*m+vec3(.5,.06,.03)*glow*.35;}
   if(gradeE.w>0.){c*=step(gradeE.w*.11,vUv.y)*step(vUv.y,1.-gradeE.w*.11);}
+  // Calm mode: brightness may drift, never jump.
+  if(gradeD.w>.5)c*=exp2(clamp(texture2D(gradeSmooth,vUv).r-texture2D(gradeNow,vUv).r,-2.2,1.5));
+  if(gradeX.x>0.){ // delirium: every hue takes its turn
+    float an=gradeB.w*2.2+atan(vUv.y-.45,vUv.x-.5)*1.+r*3.;vec3 k=vec3(.57735);float cs=cos(an),sn=sin(an);vec3 h=c*cs+cross(k,c)*sn+k*dot(k,c)*(1.-cs);c=mix(c,max(h,vec3(0.))*1.12,gradeX.x*(.25+.6*smoothstep(.05,.5,r)));}
+  if(gradeX.y>0.){ // the next dream shows through the cracks
+    vec2 q=(vUv-.5)*vec2(gradeX.w,1.)*7.;vec2 i=floor(q),f=fract(q);float a1=9.,a2=9.;
+    for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y));vec2 o=vec2(gh(i+g+3.1),gh(i+g+8.7));vec2 e=g+o-f;float dd=dot(e,e);if(dd<a1){a2=a1;a1=dd;}else if(dd<a2)a2=dd;}
+    float ed=sqrt(a2)-sqrt(a1);float reach=smoothstep(.62-gradeX.y*.42,.95,length((vUv-.5)*vec2(1.25,1.))*1.35);float wd=.012+.05*gradeX.y*gradeX.y;
+    c+=gradeNext*(smoothstep(wd,wd*.2,ed)*3.2+smoothstep(wd*7.,0.,ed)*.35)*reach*gradeX.y;}
+  if(gradeX.z>0.){
+    vec2 m=(vUv-vec2(.5,.80+.004*sin(gradeB.w*31.)))*vec2(gradeX.w,1.);vec2 b=vec2(.27,.066)*gradeX.z;vec2 z=abs(m)-b+.03;float bx=length(max(z,0.))+min(max(z.x,z.y),0.)-.03;
+    if(bx<.012){vec2 u=vec2(-m.x/b.x,m.y/b.y)*vec2(.36,.30*b.y/b.x*gradeX.w)+.5;vec3 o=min(texture2D(gradeBack,u+vec2(.0,.06)).rgb,vec3(6.));
+      // Now and then somebody is in the back seat
+      float sit=smoothstep(.96,1.,sin(gradeB.w*.43));vec2 e=vec2(abs(m.x)-.045,m.y+.004);float ey=smoothstep(.013,.010,length(e*vec2(1.,1.5)));float pu=smoothstep(.006,.004,length(e));o=mix(o,vec3(.004),sit*smoothstep(.10,.07,length(m*vec2(.8,1.)+vec2(0.,.03))));o=mix(o,vec3(1.4)*(1.-pu),ey*sit);
+      c=mix(o*1.05,vec3(.03,.03,.035)+.25*smoothstep(.004,.0,abs(bx-.006)),smoothstep(-.001,.002,bx));}}
   outputColor=vec4(max(c,vec3(0.)),inputColor.a);
 }`;
 
@@ -130,8 +148,11 @@ class GradeEffect extends Effect {
       defines: new Map([['RAYS', String(rays)], ['DECAY', Math.pow(0.24, 1 / rays).toFixed(5)]]),
       uniforms: new Map<string, THREE.Uniform>([
         ['gradeLum', new THREE.Uniform(null)],
-        ...(['gradeA', 'gradeB', 'gradeC', 'gradeD', 'gradeE', 'gradeS'] as const).map((k): [string, THREE.Uniform] => [k, new THREE.Uniform(new THREE.Vector4())]),
-        ...(['gradeLo', 'gradeHi', 'gradeFlash', 'gradeSun'] as const).map((k): [string, THREE.Uniform] => [k, new THREE.Uniform(new THREE.Vector3(1, 1, 1))]),
+        ['gradeBack', new THREE.Uniform(null)],
+        ['gradeNow', new THREE.Uniform(null)],
+        ['gradeSmooth', new THREE.Uniform(null)],
+        ...(['gradeA', 'gradeB', 'gradeC', 'gradeD', 'gradeE', 'gradeS', 'gradeX'] as const).map((k): [string, THREE.Uniform] => [k, new THREE.Uniform(new THREE.Vector4())]),
+        ...(['gradeLo', 'gradeHi', 'gradeFlash', 'gradeSun', 'gradeNext'] as const).map((k): [string, THREE.Uniform] => [k, new THREE.Uniform(new THREE.Vector3(1, 1, 1))]),
       ]),
     });
   }
@@ -237,7 +258,7 @@ class TearPass extends Pass {
   readonly tear: THREE.ShaderMaterial;
   private echo: THREE.ShaderMaterial;
   private copy: THREE.ShaderMaterial;
-  private snap = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+  readonly snap = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
   private hist = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }));
   private w = 4;
   private h = 4;
@@ -313,6 +334,78 @@ class TearPass extends Pass {
   }
 }
 
+const GRID_W = 12;
+const GRID_H = 7;
+
+const METER = /* glsl */ `
+precision highp float;uniform sampler2D tNew;varying vec2 vUv;
+void main(){vec2 id=floor(gl_FragCoord.xy);float s=0.;
+ for(int j=0;j<10;j++)for(int i=0;i<10;i++){vec2 u=(id+(vec2(float(i),float(j))+.5)/10.)/vec2(${GRID_W}.,${GRID_H}.);vec3 c=min(texture2D(tNew,u).rgb,vec3(4.));s+=dot(c,vec3(.2126,.7152,.0722));}
+ gl_FragColor=vec4(log2(s/100.+.012),0.,0.,1.);}`;
+
+const SETTLE = 'precision highp float;uniform sampler2D tNew;uniform sampler2D tOld;uniform float uK;varying vec2 vUv;void main(){gl_FragColor=vec4(mix(texture2D(tOld,vUv).r,texture2D(tNew,vUv).r,uK),0.,0.,1.);}';
+
+/**
+ * Calm mode's safety net. Measures the brightness of a coarse grid and lets each cell change only slowly;
+ * the grade pass then divides the difference out. It works on whatever a flip draws, so no flip can strobe.
+ */
+class SteadyPass extends Pass {
+  private meter: THREE.ShaderMaterial;
+  private settle: THREE.ShaderMaterial;
+  readonly now: THREE.WebGLRenderTarget;
+  private hist: THREE.WebGLRenderTarget[];
+  dt = 0.016;
+  private fresh = true;
+
+  constructor() {
+    super('SteadyPass');
+    this.needsSwap = false;
+    const rt = (): THREE.WebGLRenderTarget =>
+      new THREE.WebGLRenderTarget(GRID_W, GRID_H, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    this.now = rt();
+    this.hist = [rt(), rt()];
+    const mk = (fragmentShader: string, uniforms: Record<string, U>): THREE.ShaderMaterial =>
+      new THREE.ShaderMaterial({ vertexShader: FULLSCREEN, fragmentShader, uniforms, depthTest: false, depthWrite: false });
+    this.meter = mk(METER, { tNew: { value: null } });
+    this.settle = mk(SETTLE, { tNew: { value: null }, tOld: { value: null }, uK: { value: 1 } });
+  }
+
+  get smooth(): THREE.Texture {
+    return (this.hist[0] as THREE.WebGLRenderTarget).texture;
+  }
+
+  restart(): void {
+    this.fresh = true;
+  }
+
+  override render(renderer: THREE.WebGLRenderer, input: THREE.WebGLRenderTarget): void {
+    this.meter.uniforms['tNew']!.value = input.texture;
+    this.fullscreenMaterial = this.meter;
+    renderer.setRenderTarget(this.now);
+    renderer.render(this.scene, this.camera);
+    const [a, b] = this.hist as [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget];
+    this.settle.uniforms['tNew']!.value = this.now.texture;
+    this.settle.uniforms['tOld']!.value = a.texture;
+    // About a second to accept a new level.
+    this.settle.uniforms['uK']!.value = this.fresh ? 1 : 1 - Math.exp(-this.dt * 1.5);
+    this.fresh = false;
+    this.fullscreenMaterial = this.settle;
+    renderer.setRenderTarget(b);
+    renderer.render(this.scene, this.camera);
+    this.hist.reverse();
+    this.onDone();
+  }
+  onDone: () => void = () => {};
+
+  override setSize(): void {}
+
+  override dispose(): void {
+    super.dispose();
+    for (const m of [this.meter, this.settle]) m.dispose();
+    for (const t of [this.now, ...this.hist]) t.dispose();
+  }
+}
+
 export class Post {
   readonly composer: EffectComposer;
   private renderPass: RenderPass;
@@ -320,6 +413,7 @@ export class Post {
   private bloom: BloomEffect;
   private grade: GradeEffect;
   private tear = new TearPass();
+  private steady = new SteadyPass();
   private dof: DepthOfFieldEffect | null = null;
   private pass: EffectPass;
   private look: Look = { ...NEUTRAL };
@@ -338,6 +432,9 @@ export class Post {
   bars = 0;
   fever = 0;
   speed = 0;
+  delirium = 0;
+  /** 0..1 during the last seconds before a flip. */
+  cracks = 0;
   readonly sunUv = new THREE.Vector3(0.5, 0.5, 0);
 
   constructor(
@@ -353,6 +450,9 @@ export class Post {
     this.bloom = new BloomEffect({ blendFunction: BlendFunction.ADD, mipmapBlur: true, luminanceThreshold: 0.92, luminanceSmoothing: 0.35, intensity: 0.6, radius: 0.7, levels: quality.bloomLevels });
     this.grade = new GradeEffect(quality.level === 0 ? 8 : quality.cinematic ? 28 : 18);
     this.grade.uniforms.get('gradeLum')!.value = this.bloom.luminancePass.texture;
+    this.grade.uniforms.get('gradeBack')!.value = this.tear.snap.texture;
+    this.grade.uniforms.get('gradeNow')!.value = this.steady.now.texture;
+    this.grade.uniforms.get('gradeSmooth')!.value = this.steady.smooth;
     const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
     const effects: Effect[] = [this.warp];
     if (quality.cinematic) {
@@ -364,6 +464,7 @@ export class Post {
     this.pass.dithering = true;
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.tear);
+    this.composer.addPass(this.steady);
     this.composer.addPass(this.pass);
   }
 
@@ -371,7 +472,10 @@ export class Post {
     this.renderPass.mainScene = scene;
   }
 
+  private aspect = 16 / 9;
+
   setSize(w: number, h: number): void {
+    this.aspect = w / h;
     this.composer.setSize(w, h);
   }
 
@@ -460,6 +564,7 @@ export class Post {
     v('gradeC').set(zero(k.halftone), zero(k.thermal), zero(k.negative), zero(k.poster));
     v('gradeD').set(zero(k.mono), zero(k.scan), this.fever, calm);
     v('gradeE').set(this.flash * (1 - calm), this.white, zero(this.lids), zero(this.bars));
+    v('gradeX').set(zero(this.delirium) * (1 - calm * 0.6), zero(this.cracks) * (1 - calm * 0.7), zero(k.rear), this.aspect);
     v('gradeS').set(this.sunUv.x, this.sunUv.y, this.sunUv.z, 0);
     (u.get('gradeLo')!.value as THREE.Vector3).copy(this.lo);
     (u.get('gradeHi')!.value as THREE.Vector3).copy(this.hi);
@@ -472,11 +577,22 @@ export class Post {
     t.tear.uniforms['uP']!.value = t.progress;
     t.tear.uniforms['uClock']!.value = time;
     t.enabled = t.progress < 1 || t.echoAmount > 0;
+    if (this.calm && !this.steady.enabled) this.steady.restart();
+    this.steady.enabled = this.calm;
+    this.steady.dt = dt;
+    // The pass alternates between two targets; after its turn the fresh one is always first.
+    this.steady.onDone = () => {
+      u.get('gradeSmooth')!.value = this.steady.smooth;
+    };
     this.composer.render(dt);
   }
 
   set flashColor(c: THREE.Vector3) {
     (this.grade.uniforms.get('gradeFlash')!.value as THREE.Vector3).copy(c);
+  }
+
+  set nextColor(c: THREE.Vector3) {
+    (this.grade.uniforms.get('gradeNext')!.value as THREE.Vector3).copy(c);
   }
 
   set sunColor(c: THREE.Vector3) {

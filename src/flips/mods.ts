@@ -29,6 +29,7 @@ export const MODS: readonly Modifier[] = [
   { id: 'comic', name: 'Inked', line: 'someone is drawing you', kind: 'effects', look: { ink: 1, halftone: 0.45, bloom: 0.3, contrast: 1.2 } },
   { id: 'tape', name: 'Late Night Tape', line: 'recorded over a wedding', kind: 'effects', look: { scan: 0.8, glitch: 0.8, aberration: 3 } },
   { id: 'mirror', name: 'Mirrored Edges', line: 'the sides agree with each other', kind: 'effects', look: { mirror: 0.75, fisheye: 0.16 } },
+  { id: 'rear', name: 'Rear View', line: 'objects in mirror are from an earlier dream', kind: 'effects', look: { rear: 1 } },
   { id: 'tiny', name: 'Shrunk', line: 'you feel smaller than usual', kind: 'effects', carScale: 0.55, look: { fisheye: 0.2 } },
   { id: 'vast', name: 'Overgrown', line: 'you had a big dinner', kind: 'effects', carScale: 1.45 },
 ];

@@ -662,6 +662,24 @@ export const CARS = {
     },
     frag: 'if(vM.z>.9&&vM.z<1.7){float n=h21(floor(o.l.xy*24.)+floor(uTime*mix(24.,4.,uCalm)));o.emi*=.5+n*.9;}',
   },
+  goose: {
+    name: 'Goose', line: 'Not a vehicle. Do not tell it that.', voice: 'squeak',
+    geo: (k) => {
+      const w = 0xf8f4ec;
+      k.loft([{ z: 1.9, w: 0.12, y0: 1.1, y1: 1.35 }, { z: 1.2, w: 0.6, y0: 0.65, y1: 1.4 }, { z: 0.2, w: 0.92, y0: 0.42, y1: 1.5 }, { z: -0.8, w: 0.72, y0: 0.55, y1: 1.4 }, { z: -1.2, w: 0.34, y0: 0.85, y1: 1.35 }], { c: w, m: M.matte }, 24, 6);
+      k.tube([[0, 1.15, -0.9], [0, 1.6, -1.35], [0, 2.3, -1.3], [0, 2.75, -1.45]], 0.2, { c: w, m: M.matte, spin: [0, 1.1, -0.9, SPIN.sway] }, 18, 12);
+      k.ball(0.32, { p: [0, 2.85, -1.5], c: w, m: M.matte, spin: [0, 1.1, -0.9, SPIN.sway] }, 16, 12);
+      k.cone(0.17, 0.6, { p: [0, 2.8, -1.98], r: [-H, 0, 0], c: 0xff8a1f, m: M.gloss, spin: [0, 1.1, -0.9, SPIN.sway] }, 10);
+      for (const s of [-1, 1]) {
+        k.ball(0.06, { p: [s * 0.24, 2.94, -1.62], c: 0x0a0a0a, m: M.gloss, spin: [0, 1.1, -0.9, SPIN.sway] }, 8, 6);
+        k.ext([[0, 0.5], [1.0, 0.7], [1.7, 0.1], [1.2, -0.5], [0, -0.6]], 0.08, 0.02, { p: [s * 0.8, 1.2, 0.2], r: [-H, 0, 0], s: [s, 1, 1], c: 0xe4dfd4, m: M.matte, spin: [s * 0.8, 1.2, 0.2, SPIN.flap] });
+        const leg: [number, number, number, number] = [s * 0.32, 0.6, 0.1, SPIN.legs];
+        k.cyl(0.06, 0.06, 0.62, { p: [s * 0.32, 0.34, 0.1], c: 0xff8a1f, m: M.gloss, spin: leg }, 8);
+        k.ext([[0, 0], [0.24, 0.42], [0, 0.34], [-0.24, 0.42]], 0.05, 0.01, { p: [s * 0.32, 0.05, 0.2], r: [-H, 0, 0], c: 0xff8a1f, m: M.gloss, spin: leg });
+      }
+      k.box(0.5, 0.06, 0.05, { p: [0, 1.22, 1.72], c: 0xff1830, m: M.glow(5) });
+    },
+  },
 } satisfies Record<string, CarForm>;
 
 export type CarId = keyof typeof CARS;

@@ -19,11 +19,15 @@ const sample = async (game: Game, ms: number): Promise<number[]> => {
 export async function pickQuality(game: Game, rebuild: (q: QualityId) => Promise<void>): Promise<QualityId> {
   if (document.hidden) return 'high';
   await rebuild('high');
+  // Somebody who is already driving does not want their road rebuilt.
+  const busy = (): boolean => !game.attract;
   const high = await sample(game, 1100);
+  if (busy()) return 'high';
   if (high.length < 12 || avgTail(high, 0.75) > 19.5) return 'low';
   if (avgTail(high, 0.9) > 12.5) return 'high';
   // Only a display faster than 60 Hz can show that there is headroom left.
   await rebuild('ultra');
+  if (busy()) return 'ultra';
   const ultra = await sample(game, 1100);
   return ultra.length > 12 && avgTail(ultra, 0.9) < 12.5 ? 'ultra' : 'high';
 }

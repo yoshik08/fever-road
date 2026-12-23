@@ -98,6 +98,85 @@ const { errors, warnings } = await session(
       expect(banked.shards === 4 && banked.best.code === 'BANK:0' && banked.runs === 1, 'a finished run is banked in localStorage');
     }
 
+    if (want('feel')) {
+      const feel = await page.evaluate(() => {
+        const d = window.__FEVER_DEBUG__;
+        const none = { steer: 0, boost: false, jump: false, jumpEdge: false };
+        const press = { ...none, jump: true, jumpEdge: true };
+        const DT = 1 / 120;
+        /** Jump pressed `late` seconds after driving off an edge. */
+        const coyote = (late) => {
+          const g = d.lab('origami');
+          g.hole(g.car.s + 40, g.car.s + 140, 0, 0);
+          while (g.car.grounded) g.step(none);
+          for (let i = 0; i < Math.round(late / DT); i++) g.step(none);
+          g.step(press);
+          return g.car.vy > 5;
+        };
+        /** Jump pressed `early` seconds before touchdown. */
+        const buffer = (early) => {
+          const probe = d.lab('office');
+          probe.step(press);
+          let n = 0;
+          while (!probe.car.grounded) probe.step(none), n++;
+          const g = d.lab('office');
+          g.step(press);
+          for (let i = 0; i < n - Math.round(early / DT) - 1; i++) g.step(none);
+          g.step(press);
+          for (let i = 0; i < Math.round(early / DT) + 2; i++) g.step(none);
+          return g.car.vy > 5;
+        };
+        const near = (gap) => {
+          const g = d.lab('office');
+          g.car.invuln = 0;
+          const e = g.spawn('block', g.car.s + 30, 0);
+          e.x = e.x0 = g.car.x + e.w + 0.72 + gap;
+          const [n, c] = [g.stats.nears, g.stats.crashes];
+          for (let i = 0; i < 120; i++) g.step(none);
+          return `${g.stats.nears - n} near, ${g.stats.crashes - c} crash`;
+        };
+        return { c1: coyote(0.08), c2: coyote(0.15), b1: buffer(0.1), b2: buffer(0.2), hit: near(-0.6), graze: near(0.5), wide: near(3) };
+      });
+      expect(feel.c1 && !feel.c2, `coyote time: jump works 80 ms after the edge (${feel.c1}), not after 150 ms (${!feel.c2})`);
+      expect(feel.b1 && !feel.b2, `jump buffer: press 100 ms early counts (${feel.b1}), 200 ms early does not (${!feel.b2})`);
+      expect(feel.hit === '0 near, 1 crash' && feel.graze === '1 near, 0 crash' && feel.wide === '0 near, 0 crash', `hitboxes: hit ${feel.hit}; graze ${feel.graze}; wide ${feel.wide}`);
+
+      await page.evaluate(() => {
+        const d = window.__FEVER_DEBUG__;
+        d.immortal(true);
+        d.start('PAD:3');
+        window.__pad = { connected: true, axes: [0.1, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+        navigator.getGamepads = () => [window.__pad];
+      });
+      await sleep(350);
+      const drift = await page.evaluate(() => window.__FEVER_DEBUG__.sim.car.x);
+      await page.evaluate(() => (window.__pad.axes[0] = 0.9));
+      await sleep(350);
+      const pad = await page.evaluate(() => window.__FEVER_DEBUG__.sim.car.x);
+      expect(Math.abs(drift) < 0.01 && pad > 1, `gamepad: 0.1 on the stick is ignored (${drift.toFixed(2)} m), 0.9 steers (${pad.toFixed(2)} m)`);
+      const touch = await page.evaluate(async () => {
+        window.__pad.axes[0] = 0;
+        const d = window.__FEVER_DEBUG__;
+        const ui = document.querySelector('#ui');
+        const send = (type, id, x, y) => ui.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true }));
+        d.start('TOUCH:3');
+        await new Promise((r) => setTimeout(r, 250));
+        send('pointerdown', 1, 60, 500);
+        await new Promise((r) => setTimeout(r, 300));
+        const x = d.sim.car.x;
+        send('pointerdown', 2, innerWidth - 60, 500);
+        await new Promise((r) => setTimeout(r, 200));
+        const boost = d.sim.car.boosting;
+        send('pointermove', 2, innerWidth - 60, 380);
+        await new Promise((r) => setTimeout(r, 90));
+        const y = d.sim.car.y;
+        send('pointerup', 1, 60, 500);
+        send('pointerup', 2, innerWidth - 60, 380);
+        return { x, boost, y, action: getComputedStyle(ui).touchAction };
+      });
+      expect(touch.x < -1 && touch.boost && touch.y > 0.3 && touch.action === 'none', `touch: left thumb steers (${touch.x.toFixed(2)} m), both boost (${touch.boost}), swipe up jumps (${touch.y.toFixed(2)} m), touch-action ${touch.action}`);
+    }
+
     if (want('audio')) {
       const quiet = await page.evaluate(() => window.__FEVER_DEBUG__.audio());
       expect(quiet.state === 'none', 'no sound before the first key');
@@ -149,6 +228,21 @@ const { errors, warnings } = await session(
       const same = a.log.length === b.log.length && a.log.every((l, i) => l === b.log[i]);
       expect(same, `same seed, same log (${a.log.length} lines, ${a.flips} flips, 240 s simulated)`);
       expect(a.log.join() !== c.log.join(), 'another seed differs');
+      // The same dream on screen, on another preset, must match the one without a screen.
+      const live = await page.evaluate(async () => {
+        const d = window.__FEVER_DEBUG__;
+        d.immortal(true);
+        d.logging(true);
+        await d.setQuality('low');
+        d.start('SAME-DREAM:9');
+        d.autopilot(true);
+        await d.until(() => d.sim.time > 21, 40000);
+        return d.log();
+      });
+      const upto = Number(live[live.length - 1].split(' ')[0]);
+      const sim = a.log.filter((l) => Number(l.split(' ')[0]) <= upto && !/ seed /.test(l));
+      const diff = live.filter((l) => !/ seed /.test(l)).findIndex((l, i) => l !== sim[i]);
+      expect(diff === -1 && live.length > 40, `drawn in real time on Low, the log still matches (${live.length} lines${diff >= 0 ? `, first difference: ${live[diff]} | ${sim[diff]}` : ''})`);
     }
   },
   { limit: 100 },

@@ -1,9 +1,12 @@
 import * as THREE from 'three';
-import { Input, type Command } from './core/input';
+import { Input, type Command, type Controls } from './core/input';
 import { clamp, damp, lerp, mod } from './core/math';
 import { makeCode, randomCode, type DreamCode } from './core/rng';
 import { storeSave, type Save } from './core/save';
 import { FLIPS, HOME } from './flips';
+import { Haunting } from './ghost';
+import type { Spell } from './secrets';
+import type { Flip } from './flips/types';
 import { MODS } from './flips/mods';
 import type { Modifier } from './flips/types';
 import { CameraRig, SHOTS } from './render/camera';
@@ -33,6 +36,13 @@ export class Game {
   readonly sim = new Sim(FLIPS, MODS, HOME);
   readonly rig = new CameraRig();
   readonly car = new CarRig();
+  readonly haunting = new Haunting();
+  /** Words spoken on the title screen, for this run only. */
+  spells = new Set<Spell>();
+  conjure: Flip | null = null;
+  /** Seconds left of a false awakening. */
+  falseWake = 0;
+  onFalseWake: (on: boolean) => void = () => {};
   post!: Post;
   loom!: Loom;
   world!: World;
@@ -71,6 +81,9 @@ export class Game {
   private wakeT = 0;
   private size = new THREE.Vector2();
   private losing = false;
+  /** A start asked for while the renderer was being rebuilt. */
+  private queued: [DreamCode, boolean] | null = null;
+  private building = false;
   fixedSize: [number, number] | null = null;
 
   constructor(
@@ -107,6 +120,11 @@ export class Game {
     canvas.addEventListener('webglcontextrestored', () => location.reload());
   }
 
+  /** Worlds waiting to be disposed. */
+  get burying(): number {
+    return this.graveyard.length;
+  }
+
   get calm(): boolean {
     return this.save.settings.calm;
   }
@@ -121,6 +139,10 @@ export class Game {
 
   /** Builds everything for one quality level. Without a code the current run carries on. */
   async setup(id: QualityId, code: DreamCode | null): Promise<void> {
+    // Frames must not run on a half-built world.
+    const was = this.phase;
+    this.building = true;
+    this.phase = 'boot';
     this.quality = QUALITIES[id];
     this.loom?.dispose();
     this.post?.dispose();
@@ -146,11 +168,20 @@ export class Game {
     this.present(1 / 60);
     this.post.prime();
     this.prepareNext();
+    this.last = 0;
+    this.phase = was;
+    this.building = false;
+    const q = this.queued;
+    this.queued = null;
+    if (q) this.start(q[0], q[1]);
   }
 
   private weave(plan: FlipPlan): World {
     const costume = this.save.settings.costume;
-    return new World(plan.flip, plan, this.quality, this.calm, costume === 'dream' ? null : costume);
+    return new World(
+      plan.flip, plan, this.quality, this.calm, costume === 'dream' ? null : costume,
+      plan.flip === HOME || (this.haunting.current !== null && !this.attract), this.spells.has('goose') ? 'goose' : undefined,
+    );
   }
 
   /** Starts building the flip after the current one. */
@@ -183,6 +214,10 @@ export class Game {
   /** One key, no loading: the home world never leaves memory. */
   start(code: DreamCode, attract = false): void {
     this.attract = attract;
+    if (this.building) {
+      this.queued = [code, attract];
+      return;
+    }
     const from = this.world;
     const ink = colorOf(this.world.def.palette.accent, 1.5);
     this.post.begin(attract ? 'bleed' : 'blink', attract ? 1 : 0.45, ink, code.seed);
@@ -190,6 +225,17 @@ export class Game {
     if (this.next) this.bury(this.next);
     this.next = null;
     this.sim.reset(code);
+    if (attract) {
+      this.spells.clear();
+      this.conjure = null;
+    }
+    this.sim.immortal = this.spells.has('lucid') || this.testing;
+    if (this.spells.has('feverish')) this.sim.fever = 41.5;
+    if (this.conjure) this.sim.director.force(1, this.conjure, []);
+    if (this.spells.has('insomnia')) this.sim.flip.plan = { ...this.sim.flip.plan, duration: 3 };
+    this.canvas.style.transform = this.spells.has('mirror') ? 'scaleX(-1)' : '';
+    this.haunting.begin(this.counts ? code.text : '');
+    this.falseWake = 0;
     this.home.rewind(this.sim.flip.plan.seed);
     this.world = this.home;
     if (from !== this.home) this.bury(from);
@@ -208,6 +254,13 @@ export class Game {
     this.prepareNext();
     this.onFlip(this.sim.flip.plan);
     this.setPhase(attract ? 'title' : 'drive');
+  }
+
+  testing = false;
+
+  /** Runs bent by a spell are fun, not records. */
+  get counts(): boolean {
+    return this.spells.size === 0 && this.conjure === null;
   }
 
   startFresh(depth: number): void {
@@ -240,7 +293,7 @@ export class Game {
     this.post.setEcho(Math.max(0, ...mods.map((m) => m.echo ?? 0)));
     this.post.sunColor = colorOf(def.palette.sun, 0.8);
     this.rig.tweaks = mods.flatMap((m) => (m.camera ? [m.camera] : []));
-    this.car.scale = mods.reduce((k, m) => k * (m.carScale ?? 1), 1);
+    this.car.scale = mods.reduce((k, m) => k * (m.carScale ?? 1), this.spells.has('tiny') ? 0.5 : this.spells.has('giant') ? 1.6 : 1);
   }
 
   /** The old world is torn away over the one that was built during it. */
@@ -260,6 +313,10 @@ export class Game {
     const r = this.world.rng;
     this.rig.play(r.pick(SHOTS), 2.1, r.sign());
     if (!this.calm) this.slowMo(0.32, 0.75);
+    if (plan.falseWake && !this.attract) {
+      this.falseWake = 2.1;
+      this.onFalseWake(true);
+    }
     this.prepareNext();
     this.onFlip(plan);
   }
@@ -318,7 +375,7 @@ export class Game {
     if (this.trace) this.doing = `${this.sim.flip.def.id} t=${this.sim.flip.t.toFixed(2)} loom ${was} -> ${this.loom.label}`;
     const t = performance.now();
     const dead = this.graveyard[0];
-    if (dead && t > dead.at && !this.post.tearing) {
+    if (dead && t > dead.at && dead.world.compiling === 0 && !this.post.tearing) {
       this.graveyard.shift();
       dead.world.dispose();
     }
@@ -331,6 +388,17 @@ export class Game {
     this.slowHold -= dt;
     if (this.slowHold <= 0) this.slow = damp(this.slow, 1, 3.4, dt);
     let scale = this.slow * g.flip.timeScale;
+    if (this.falseWake > 0) {
+      // The new dream waits behind the bedroom.
+      this.falseWake -= dt;
+      scale = 0;
+      if (this.falseWake <= 0) {
+        this.onFalseWake(false);
+        this.rig.play('orbit', 1.9, 1);
+        this.rig.shake(0.8);
+        this.post.punch = 1;
+      }
+    }
     if (this.hitstop > 0) {
       this.hitstop -= dt;
       scale = 0.02;
@@ -348,11 +416,17 @@ export class Game {
       this.acc -= DT;
       n++;
       const bot = this.attract || this.autopilot;
-      g.step(bot ? sleepwalk(g) : this.input.take());
+      g.step(bot ? sleepwalk(g) : this.steered());
+      if (!this.attract) this.haunting.record(g);
       if (g.events.length > 0) this.drain();
       if (g.awake) break;
     }
     if (n === 16) this.acc = 0;
+  }
+
+  private steered(): Controls {
+    const c = this.input.take();
+    return this.spells.has('mirror') ? { ...c, steer: -c.steer } : c;
   }
 
   private drain(): void {
@@ -532,6 +606,12 @@ export class Game {
       w.fx.burst(3, x, y + 0.6, s, { color: [0xff3b6b, 0xffd23b, 0x3bffd2, 0x7a3bff][(this.time * 14) & 3] as number, speed: 6, life: 0.7, size: 0.24, along: c.speed * 0.5, power: 4 });
     }
     w.fx.update(x, y, s, c.boosting ? 1 : 0.55);
+    if (w.ghost) {
+      const o = this.haunting.at(g, k);
+      // Overlapping cars would only hide each other.
+      w.ghost.visible = o !== null && Math.abs(o.s - s) < 260 && Math.abs(o.s - s) + Math.abs(o.x - x) > 1.2;
+      if (o) w.pin(w.ghost, o.x, o.y, o.s);
+    }
     this.rig.update(w, { x, y, s, vx: c.vx, speed: c.speed, boost: c.boosting ? 1 : 0, grounded: c.grounded, ground }, Math.max(dt, 1e-4), this.time);
 
     this.projectSun(w);
@@ -541,8 +621,16 @@ export class Game {
     p.punch = damp(p.punch, 0, 6, dt);
     p.fever = this.fever;
     p.speed = damp(p.speed, clamp((c.speed - 60) / 75, 0, 1) * 0.65 + (c.boosting ? 0.35 : 0), 5, Math.max(dt, 0.001));
+    p.delirium = damp(p.delirium, g.delirium > 0 && !this.attract ? 1 : 0, 5, Math.max(dt, 0.001));
+    // Reality gives notice: cracks in the colour of whatever is coming.
+    const left = f.plan.duration - f.t;
+    const due = left < 2.6 && this.next && this.phase === 'drive' && !this.post.tearing ? 1 - left / 2.6 : 0;
+    if (due > 0 && this.next) p.nextColor = colorOf(this.next.def.palette.accent, 1);
+    p.cracks = damp(p.cracks, due, due > 0 ? 9 : 14, Math.max(dt, 0.001));
     p.bars = damp(p.bars, this.rig.inShot && !this.attract ? 1 : 0, 6, Math.max(dt, 0.001));
-    if (this.phase !== 'over' && !g.awake) p.lids = damp(p.lids, 0, 5, dt);
+    // One eye left: the lids start to hang.
+    const heavy = g.lucidity === 1 && this.phase === 'drive' && !this.attract ? 0.13 + 0.05 * Math.sin(this.time * 2.2) : 0;
+    if (this.phase !== 'over' && !g.awake) p.lids = damp(p.lids, heavy, 5, dt);
 
     w.probe(this.renderer);
     p.render(Math.max(dt, 1e-4), this.time);
@@ -557,7 +645,10 @@ export class Game {
     const p = this.post;
     p.lids = t < 0.7 ? clamp(t / 0.6, 0, 1) : clamp(1 - (t - 0.8) / 0.9, 0, 1);
     p.white = this.calm ? clamp((t - 0.7) * 0.5, 0, 0.35) : t > 0.7 ? 0.35 + 0.65 * Math.exp(-(t - 0.7) * 2) : 0;
-    if (t > 0.72 && this.phase === 'drive') this.setPhase('over');
+    if (t > 0.72 && this.phase === 'drive') {
+      if (this.counts) this.haunting.finish(this.sim.code.text, this.sim.score, this.sim.code.words.startsWith('NIGHT-OF-'));
+      this.setPhase('over');
+    }
   }
 
   private projectSun(w: World): void {

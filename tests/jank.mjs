@@ -8,11 +8,16 @@ const { errors } = await session(
       const d = window.__FEVER_DEBUG__;
       d.immortal(true);
       d.autopilot(true);
+      d.trace(true);
       d.start('JANK');
       return d.flips().filter((f) => f.kind !== 'home').map((f) => f.id);
     });
     await sleep(2500);
-    await page.evaluate(() => window.__FEVER_DEBUG__.trace(true));
+    // Restarts throw away a half-woven world.
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press('r');
+      await sleep(700 + i * 500);
+    }
     for (const id of want.length ? want : ids) {
       await page.evaluate((id) => window.__FEVER_DEBUG__.flip(id, [], { settle: false }), id);
       await sleep(900);

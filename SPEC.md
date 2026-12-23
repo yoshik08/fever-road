@@ -73,10 +73,10 @@ feeds the accumulator; they never change a step.
 - [x] Codex with "???" and daily seed.
 
 ### Phase 6: polish
-- [ ] Low / High / Ultra with first-launch test. Leak check within 2. README.
+- [x] Low / High / Ultra with first-launch test. Leak check within 2. README.
 
 ### Phase 7: free round
-- [ ] Bosses, secrets, hidden modes, whatever is wildest.
+- [x] Bosses, secrets, hidden modes, whatever is wildest.
 
 ## The flips
 

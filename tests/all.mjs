@@ -15,5 +15,5 @@ const run = (...parts) =>
   });
 
 const first = await run('drive');
-const rest = await Promise.all([run('save', 'seed'), run('audio')]);
+const rest = await Promise.all([run('save', 'seed'), run('feel', 'audio')]);
 process.exitCode = [first, ...rest].some((c) => c !== 0) ? 1 : 0;

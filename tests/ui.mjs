@@ -70,5 +70,18 @@ const { errors } = await session(
   },
   { width: 1600, height: 900, save: { noticed: false, ...seen } },
 );
+// First launch, nothing saved, and somebody hammering Enter while the speed test rebuilds the renderer.
+const first = await session(
+  async (page) => {
+    await sleep(700);
+    await page.keyboard.press('Enter');
+    await sleep(250);
+    await page.keyboard.press('Enter');
+    await page.evaluate(() => window.__FEVER_DEBUG__.until(() => window.__FEVER_DEBUG__.sim.tick > 200 && !window.__FEVER_DEBUG__.game.attract, 9000));
+    console.log('hammered first launch:', await page.evaluate(() => { const g = window.__FEVER_DEBUG__.game; return `phase ${g.phase}, tick ${g.sim.tick > 200 ? 'running' : 'stuck'}, picked ${g.save.autoQuality}, on ${g.quality.id}`; }));
+  },
+  { width: 1280, height: 720, limit: 25, save: { noticed: false, autoQuality: null, settings: { quality: 'auto' } } },
+);
+errors.push(...first.errors);
 await sheet('ui-sheet', 2, names, 900);
 console.log(errors.length ? `ERRORS\n${errors.slice(0, 5).join('\n---\n').slice(0, 3000)}` : 'no errors');

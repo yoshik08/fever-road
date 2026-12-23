@@ -291,6 +291,11 @@ export class Sound {
     }
   }
 
+  /** One of the named cues, from outside the simulation. */
+  say(name: string): void {
+    if (this.ctx?.state === 'running') this.cue(name, this.ctx.currentTime, 0);
+  }
+
   /** Sounds that belong to one flip's rule. */
   private cue(name: string, t: number, x: number): void {
     const c = this.ctx as AudioContext;
@@ -361,6 +366,21 @@ export class Sound {
         break;
       case 'secret':
         [0, 1, 2, 3, 4, 5, 7, 9].forEach((i, k) => VOICES['music-box'](c, { f: this.tuned(i), t: t + k * 0.075, dur: 0.2, v: 0.9, out }));
+        break;
+      case 'honk':
+        for (const [k, f] of [[0, 1], [0.32, 1.12], [0.5, 0.94]] as const) this.baa(t + k, 1.75 * f, out);
+        break;
+      case 'phone':
+        for (let r = 0; r < 2; r++) for (let i = 0; i < 14; i++) tone(c, t + r * 1.6 + i * 0.05, { type: 'triangle', f: i % 2 ? 1320 : 1660, v: 0.05, d: 0.03, out });
+        break;
+      case 'bell':
+        for (const [i, m] of [72, 76, 79].entries()) VOICES.bell(c, { f: hz(m), t: t + i * 0.2, dur: 0.5, v: 0.8, out });
+        break;
+      case 'bubble':
+        for (let i = 0; i < 8; i++) tone(c, t + i * 0.13, { f: 260 + ((i * 97) % 240), to: 700 + i * 40, v: 0.08, d: 0.03, time: 0.09, out });
+        break;
+      case 'ufo':
+        for (let i = 0; i < 9; i++) tone(c, t + i * 0.2, { f: i % 2 ? 620 : 880, to: i % 2 ? 880 : 620, v: 0.07, a: 0.05, d: 0.05, time: 0.2, out });
         break;
       default:
         break;

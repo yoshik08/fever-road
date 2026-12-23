@@ -8,11 +8,13 @@ import { CARS, CAR_IDS, type CarId } from '../render/cars';
 import type { QualityId } from '../render/quality';
 import type { FlipPlan } from '../sim/director';
 import type { SimEvent } from '../sim/types';
+import { hear, SPELLS, type Spell } from '../secrets';
 import { h } from './dom';
 import { Hud } from './hud';
+import { journal } from './journal';
 import { roadSign, strokeWord } from './type';
 
-type Screen = 'none' | 'notice' | 'title' | 'pause' | 'over' | 'codex' | 'settings' | 'code';
+type Screen = 'none' | 'photo' | 'notice' | 'title' | 'pause' | 'over' | 'codex' | 'settings' | 'code';
 
 export interface Sounds {
   ui(kind: 'move' | 'ok' | 'back'): void;
@@ -32,16 +34,25 @@ export class Ui {
   private snapAt = Infinity;
   private snapId = '';
   private overSince = 0;
+  private typed = '';
+  private whisper = h('div', { class: 'whisper', role: 'status' });
+  private idleAt = performance.now() + 25000;
+  private fake = h('div', { class: 'layer over fake', 'aria-hidden': 'true' });
+  onSecret: () => void = () => {};
   sounds: Sounds = { ui: () => {}, volumes: () => {} };
   onQuality: (q: QualityId | 'auto') => void = () => {};
   onNoticeDone: () => void = () => {};
+  onGuest: (sound: string) => void = () => {};
 
   constructor(
     private root: HTMLElement,
     private game: Game,
   ) {
     this.hud = new Hud(game);
-    root.append(this.hud.el, this.layer, this.touchHints());
+    this.fake.hidden = true;
+    root.append(this.hud.el, this.layer, this.fake, this.whisper, this.touchHint);
+    game.input.onType = (ch) => this.type(ch);
+    game.onFalseWake = (on) => this.falseAwakening(on);
     this.mood();
     // Paint every kind of lettering once, all but invisible. The browser compiles its own text shaders on
     // first use, and that hitch belongs in the boot, not on the first flip.
@@ -64,8 +75,62 @@ export class Ui {
     game.onFlip = (plan) => this.flipped(plan);
   }
 
-  private touchHints(): HTMLElement {
-    return h('div', { class: 'touch' }, h('span', {}, 'hold a side to steer'), h('span', {}, 'both to boost, swipe up to jump'));
+  private touchHint = h('div', { class: 'touch' }, h('span', {}, 'hold a side to steer'), h('span', {}, 'both to boost, swipe up to jump'));
+
+  /** The door listens. Say the right word to it. */
+  private type(ch: string): void {
+    if (this.screen !== 'title') return;
+    this.typed = (this.typed + ch).slice(-16);
+    const heard = hear(this.typed);
+    if (!heard) return;
+    this.typed = '';
+    const s = this.game.save;
+    const word = 'spell' in heard ? heard.spell : heard.flip.id;
+    if ('spell' in heard) {
+      if (this.game.spells.has(heard.spell)) this.game.spells.delete(heard.spell);
+      else this.game.spells.add(heard.spell);
+      this.murmur(this.game.spells.has(heard.spell) ? SPELLS[heard.spell as Spell] : 'Never mind.');
+    } else {
+      this.game.conjure = heard.flip;
+      this.murmur(`${heard.flip.name} heard its name.`);
+    }
+    // Spelling a word also walked the menu, because W A S D steer it.
+    setTimeout(() => this.items()[0]?.focus({ preventScroll: true }));
+    if (!s.secrets.includes(word)) s.secrets.push(word);
+    this.game.persist();
+    this.onSecret();
+  }
+
+  private murmur(text: string): void {
+    this.whisper.textContent = text;
+    this.whisper.classList.remove('on');
+    void this.whisper.offsetWidth;
+    this.whisper.classList.add('on');
+  }
+
+  /** The bedroom again, almost right. */
+  private falseAwakening(on: boolean): void {
+    if (on) {
+      const row = (k: string, v: string): HTMLElement => h('div', {}, h('dt', {}, k), h('dd', {}, v));
+      this.fake.replaceChildren(
+        h('div', { class: 'card over-card' }, strokeWord('You woke up', 1.7, 'head'), h('div', { class: 'big' }, 'about six', h('em', {}, 'longest teeth yet')),
+          h('dl', {}, row('Distance', 'yes'), row('Flips survived', 'some of them'), row('Peak fever', 'blue'), row('Near misses', 'your mother'), row('Longest air', 'still going'), row('Shards', 'in the kitchen')),
+          h('nav', { class: 'menu' }, h('button', { type: 'button', tabindex: -1 }, 'Fall back asleep'), h('button', { type: 'button', tabindex: -1 }, 'Same bed again'), h('button', { type: 'button', tabindex: -1 }, 'Look behind you'))),
+      );
+      this.fake.classList.remove('break');
+      this.fake.hidden = false;
+      setTimeout(() => this.fake.classList.add('break'), 1650);
+    } else {
+      this.fake.hidden = true;
+      this.fake.replaceChildren();
+      this.hud.say('No you did not.');
+    }
+  }
+
+  /** Any input wakes the menus after the title has been left alone. */
+  stir(): void {
+    this.idleAt = performance.now() + 25000;
+    this.host.classList.remove('idle');
   }
 
   /** Accent colour everywhere, plus the grade of the home world. */
@@ -96,6 +161,15 @@ export class Ui {
   /** Called right after the frame is drawn, while the canvas still holds it. */
   afterFrame(): void {
     const g = this.game;
+    if (this.develop) {
+      this.develop = false;
+      g.canvas.toBlob((b) => {
+        if (!b) return;
+        const a = h('a', { href: URL.createObjectURL(b), download: `fever-road-${g.sim.flip.def.id}-${g.sim.tick}.png` });
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      }, 'image/png');
+    }
     if (g.attract || g.sim.time < this.snapAt || g.sim.flip.def.id !== this.snapId) return;
     this.snapAt = Infinity;
     void snap(g.canvas, this.snapId, this.album);
@@ -103,12 +177,28 @@ export class Ui {
 
   update(now: number): void {
     if (!this.game.attract) this.hud.update(now);
+    else if (this.screen === 'title' && now > this.idleAt) this.host.classList.add('idle');
+    const guest = this.game.world.guest;
+    if (guest && !guest.announced && !this.game.attract && this.game.world.view.flipTime > guest.at + 1.4) {
+      guest.announced = true;
+      this.hud.say(guest.line);
+      this.onGuest(guest.sound);
+    }
   }
 
   // ---------------------------------------------------------------- navigation
 
   command(c: Command): void {
     const g = this.game;
+    this.stir();
+    if (c === 'photo') {
+      this.photo(g.rig.photo === null);
+      return;
+    }
+    if (this.screen === 'photo') {
+      this.frameUp(c);
+      return;
+    }
     if (this.screen === 'notice') {
       if (c === 'confirm') this.press();
       else if (c === 'left' || c === 'up') this.move(-1);
@@ -136,6 +226,50 @@ export class Ui {
     else if (c === 'left' || c === 'right') this.nudge(c === 'left' ? -1 : 1);
     else if (c === 'confirm') this.press();
     else if (c === 'back') this.back();
+  }
+
+  // ---------------------------------------------------------------- photographs
+
+  private photo(on: boolean): void {
+    const g = this.game;
+    if (on) {
+      if (g.phase === 'drive') g.pause(true);
+      if (g.phase !== 'pause') return;
+      g.rig.photo = { yaw: 0.6, pitch: 1.6, dist: 6 };
+      this.show('photo');
+      this.hud.show(false);
+    } else {
+      g.rig.photo = null;
+      this.hud.show(true);
+      this.show('pause');
+    }
+  }
+
+  private frameUp(c: Command): void {
+    const p = this.game.rig.photo;
+    if (!p) return;
+    if (c === 'left') p.yaw -= 0.14;
+    else if (c === 'right') p.yaw += 0.14;
+    else if (c === 'up') p.pitch = Math.min(9, p.pitch + 0.35);
+    else if (c === 'down') p.pitch = Math.max(0.3, p.pitch - 0.35);
+    else if (c === 'confirm') this.develop = true;
+    else if (c === 'pause' || c === 'back' || c === 'photo') this.photo(false);
+  }
+  private develop = false;
+
+  private photoScreen(): Node[] {
+    const g = this.game;
+    const zoom = (d: number): void => {
+      if (g.rig.photo) g.rig.photo.dist = Math.min(26, Math.max(2.4, g.rig.photo.dist * d));
+    };
+    const pad = h('div', { class: 'lens' });
+    pad.addEventListener('pointermove', (e) => {
+      if (e.buttons === 0 || !g.rig.photo) return;
+      g.rig.photo.yaw -= e.movementX * 0.006;
+      g.rig.photo.pitch = Math.min(12, Math.max(0.25, g.rig.photo.pitch + e.movementY * 0.02));
+    });
+    pad.addEventListener('wheel', (e) => zoom(e.deltaY > 0 ? 1.1 : 0.91), { passive: true });
+    return [pad, h('div', { class: 'shutter' }, h('span', {}, 'arrows or drag to move, wheel to zoom'), this.btn('Closer', () => zoom(0.8)), this.btn('Further', () => zoom(1.25)), this.btn('Keep it', () => { this.develop = true; }, { first: true, key: 'Enter' }), this.btn('Back', () => this.photo(false), { key: 'Esc' }))];
   }
 
   private items(): HTMLElement[] {
@@ -196,6 +330,7 @@ export class Ui {
       case 'codex': return this.codexScreen();
       case 'settings': return this.settingsScreen();
       case 'code': return this.codeScreen();
+      case 'photo': return this.photoScreen();
       case 'none': return [];
     }
   }
@@ -208,6 +343,10 @@ export class Ui {
 
   begin(code: string): void {
     this.result = null;
+    if (this.game.input.usingTouch) {
+      this.touchHint.classList.add('on');
+      setTimeout(() => this.touchHint.classList.remove('on'), 5000);
+    }
     this.game.start(parseCode(code, depthOf(this.game.save.shards)));
     this.open('none');
   }
@@ -218,7 +357,7 @@ export class Ui {
   }
 
   private over(): void {
-    this.result = bank(this.game.save, this.game.sim);
+    this.result = this.game.counts ? bank(this.game.save, this.game.sim) : null;
     this.game.persist();
     this.overSince = performance.now();
     this.open('over');
@@ -280,6 +419,7 @@ export class Ui {
         h('nav', { class: 'menu' },
           this.btn('Exhale', () => this.game.pause(false), { first: true, key: 'Esc' }),
           this.btn('New dream', () => this.drive(), { key: 'R' }),
+          this.btn('Take a photograph', () => this.photo(true), { key: 'F9' }),
           this.btn('Settings', () => this.open('settings', true)),
           this.btn('Wake up', () => this.toTitle()))),
     ];
@@ -289,7 +429,7 @@ export class Ui {
     const g = this.game.sim;
     const r = this.result;
     const s = g.stats;
-    if (!r) return [];
+    const story = h('p', { class: 'journal' }, journal(s, this.game.world.carId, Math.max(37, s.peakFever), g.code.seed));
     const row = (k: string, v: string): HTMLElement => h('div', {}, h('dt', {}, k), h('dd', {}, v));
     const next = nextUnlock(this.game.save.shards);
     const code = h('button', { type: 'button', class: 'copy', onclick: () => {
@@ -298,11 +438,12 @@ export class Ui {
     return [
       h('div', { class: 'card over-card' },
         strokeWord('You woke up', 1.7, 'head'),
-        h('div', { class: 'big' }, num(r.score), r.dailyRecord ? h('em', {}, 'best of the night') : r.record ? h('em', {}, 'longest dream yet') : h('em', { class: 'dim' }, `best ${num(r.best.score)}`)),
+        h('div', { class: 'big' }, num(g.score), !r ? h('em', { class: 'dim' }, 'off the record, you cheated beautifully') : r.dailyRecord ? h('em', {}, 'best of the night') : r.record ? h('em', {}, 'longest dream yet') : h('em', { class: 'dim' }, `best ${num(r.best.score)}`)),
         h('dl', {},
           row('Distance', km(s.distance)), row('Flips survived', String(s.flips)), row('Peak fever', `${s.peakFever.toFixed(1)}°`), row('Near misses', String(s.nears)),
           row('Longest air', `${s.bestAir.toFixed(1)} s`), row('Shards', `+${s.shards}`)),
-        r.unlocked.length ? h('ul', { class: 'unlocks' }, ...r.unlocked.map((u) => h('li', {}, describe(u)))) : next ? h('p', { class: 'dim' }, `${next.at - this.game.save.shards} shards until something new`) : null,
+        story,
+        r?.unlocked.length ? h('ul', { class: 'unlocks' }, ...r.unlocked.map((u) => h('li', {}, describe(u)))) : next ? h('p', { class: 'dim' }, `${next.at - this.game.save.shards} shards until something new`) : null,
         h('nav', { class: 'menu' },
           this.btn('Fall back asleep', () => this.drive(), { first: true, key: 'R' }),
           this.btn('Same dream again', () => this.begin(g.code.text), { key: 'T' }),
@@ -360,6 +501,7 @@ export class Ui {
       return b;
     });
     const seen = FLIPS.filter((f) => s.seen[f.id]).length;
+    const words = s.secrets.length;
     const mods = MODS.map((m) => h('span', { class: s.mods[m.id] ? '' : 'locked' }, s.mods[m.id] ? m.name : '???'));
     tell(null);
     return [
@@ -367,7 +509,7 @@ export class Ui {
         h('header', {}, strokeWord('Codex', 1.7, 'head'), h('span', { class: 'dim' }, `${seen} of ${FLIPS.length} dreams`), this.btn('Back', () => this.back(), { key: 'Esc' })),
         h('div', { class: 'grid' }, ...cards),
         info,
-        h('div', { class: 'mods' }, h('b', {}, 'Side effects'), ...mods)),
+        h('div', { class: 'mods' }, h('b', {}, 'Side effects'), ...mods, h('b', {}, words ? `Words the door knows you know: ${words}` : 'The title screen can hear you typing.'))),
     ];
   }
 
