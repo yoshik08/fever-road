@@ -1260,11 +1260,14 @@ export class Game {
       { x, y, s, vx: c.vx, vy: c.vy, speed: c.speed, steer: c.wheel, climb: c.ride && !c.ride.flying && c.y > ground + 0.01 ? 0.25 : 0, boost: c.boosting ? 1 : 0, grounded: c.grounded, invuln: c.invuln, delirium: g.delirium },
       dt, this.calm,
     );
-    if (dt > 0 && c.boosting && !g.awake) {
-      w.fx.burst(2, x, y + 0.5, s - 2, { color: w.def.palette.accent, speed: 2.4, life: 0.4, size: 0.15, along: c.speed * 0.4, power: 1.4 });
+    // As many a second on every screen. At 240 pictures a second they were four times as bright and pushed the shock rings out of their places.
+    const boost = c.boosting && !g.awake ? this.drip(0, 120 * dt) : 0;
+    if (boost > 0) {
+      w.fx.burst(boost, x, y + 0.5, s - 2, { color: w.def.palette.accent, speed: 2.4, life: 0.4, size: 0.15, along: c.speed * 0.4, power: 1.4 });
     }
-    if (dt > 0 && g.delirium > 0) {
-      w.fx.burst(3, x, y + 0.6, s, { color: [0xff3b6b, 0xffd23b, 0x3bffd2, 0x7a3bff][(this.time * 14) & 3] as number, speed: 6, life: 0.7, size: 0.24, along: c.speed * 0.5, power: 4 });
+    const mad = g.delirium > 0 ? this.drip(1, 180 * dt) : 0;
+    if (mad > 0) {
+      w.fx.burst(mad, x, y + 0.6, s, { color: [0xff3b6b, 0xffd23b, 0x3bffd2, 0x7a3bff][(this.time * 14) & 3] as number, speed: 6, life: 0.7, size: 0.24, along: c.speed * 0.5, power: 4 });
     }
     w.fx.update(x, y, s, c.boosting ? 1 : 0.55);
     if (w.ghost) {
@@ -1311,6 +1314,14 @@ export class Game {
     p.render(Math.max(dt, 1e-4), this.time);
     this.beat = [0, 0, 0, 0];
   }
+
+  /** Whole sparks out of fractions of one. */
+  private drip(i: 0 | 1, more: number): number {
+    const v = this.sparks[i] + more;
+    this.sparks[i] = v % 1;
+    return Math.floor(v);
+  }
+  private sparks: [number, number] = [0, 0];
 
   /** Waking up: the eyes open onto a bright bedroom. */
   private wake(dt: number): void {
