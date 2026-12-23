@@ -47,14 +47,14 @@ const { errors } = await session(async (page) => {
   await sleep(8500);
   await shot(page, 'shelf-title', 92);
   names.push({ file: 'shelf-title', label: 'the title' });
-  await run(() => document.body.append(Object.assign(document.createElement('style'), { textContent: '#ui{visibility:hidden}' })));
+  await run(() => document.body.append(Object.assign(document.createElement('style'), { id: 'bare', textContent: '#ui{visibility:hidden}' })));
   await run(() => window.__FEVER_DEBUG__.game.rest('rest', 'wide'));
   await sleep(2600);
   await shot(page, 'shelf-room', 94);
   names.push({ file: 'shelf-room', label: 'the room' });
   await page.screenshot({ path: 'test-shots/shelf-close.jpg', type: 'jpeg', quality: 94, clip: { x: 880, y: 60, width: 720, height: 405 } });
   names.push({ file: 'shelf-close', label: 'close' });
-  await run(() => { document.querySelector('style:last-of-type').remove(); window.__FEVER_DEBUG__.game.rest('title'); });
+  await run(() => { document.querySelector('#bare').remove(); window.__FEVER_DEBUG__.game.rest('title'); });
   await sleep(300);
   await run(() => [...document.querySelectorAll('.menu button')].find((b) => /Doors and dreams/.test(b.textContent)).click());
   await run(() => [...document.querySelectorAll('button')].find((b) => /The shelf/.test(b.textContent)).click());

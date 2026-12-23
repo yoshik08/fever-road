@@ -1,3 +1,5 @@
+import { Loom } from './loom';
+import { compiled } from './ready';
 import * as THREE from 'three';
 import { clamp, damp, lerp } from '../core/math';
 import { Kit, type Mat } from './kit';
@@ -566,6 +568,19 @@ export class Toys {
   }
 
   /** Compiles everything during the boot. */
+  /** All shaders at once, in the background. */
+  async warm(r: THREE.WebGLRenderer): Promise<void> {
+    const t0 = performance.now();
+    const old = r.getRenderTarget();
+    r.setRenderTarget(this.target);
+    const toys = compiled(r, this.scene, this.cam, this.scene);
+    r.setRenderTarget(null);
+    const lay = compiled(r, this.layScene, this.cam, this.layScene);
+    r.setRenderTarget(old);
+    await Promise.all([toys, lay]);
+    Loom.times?.push(['toys', 0, 'all', Math.round(performance.now() - t0)]);
+  }
+
   prime(r: THREE.WebGLRenderer): void {
     const s = this.state;
     const keep = { ...s };

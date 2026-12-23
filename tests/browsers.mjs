@@ -62,6 +62,8 @@ try {
       await snap('menu-early');
       await wait(() => window.__FEVER_DEBUG__?.game.phase !== 'boot', 60000);
       say(true, `${name}: the bedroom after ${s()} s, drawn by ${await page.evaluate(() => window.__FEVER_DEBUG__.renderer())}`);
+      const slow = await page.evaluate(() => window.__FEVER_DEBUG__.shaders.filter((x) => /first/.test(x[0])).sort((a, b) => b[3] - a[3]));
+      console.log(`     ${name}: first draws ${(slow.reduce((a, x) => a + x[3], 0) / 1000).toFixed(1)} s: ${slow.slice(0, 16).map((x) => `${x[2] || x[0] + x[1]} ${x[3]}`).join(', ')}`);
       await sleep(1200);
       await snap('menu');
       await click('.layer.title .menu button');

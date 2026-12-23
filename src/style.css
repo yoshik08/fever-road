@@ -83,6 +83,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .to-eyes .dots, .to-fever .dots { justify-content: start; }
 .touch { position: absolute; inset: auto 0 16% 0; display: none; justify-content: space-around; font-size: 18px; text-shadow: 0 0 6px #000; pointer-events: none; }
 .touch.on { display: flex; }
+.touch span { padding: 0 3vw; }
+/* Phones only: two bars to stop the car with, out of reach of the thumbs that drive. */
+.stop { all: unset; position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; width: 56px; height: 52px; margin: 44px 0 0 -28px; display: none; place-content: center; grid-auto-flow: column; gap: 7px; }
+.stop.on { display: grid; }
+.stop i { width: 7px; height: 22px; border-radius: 3px; background: #f6efe4c0; box-shadow: 0 0 0 2px #05040a80; }
 .whisper { position: absolute; left: 50%; bottom: 9%; translate: -50% 0; font-size: 24px; padding: 6px 16px 8px; background: #000c; opacity: 0; pointer-events: none; white-space: nowrap; }
 .whisper.on { animation: whisper 3.6s ease-out; }
 @keyframes whisper { 0% { opacity: 0; } 8% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
@@ -102,7 +107,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .layer[hidden] { display: none; }
 .layer.none { display: none; }
 .layer.title { align-content: center; justify-items: start; gap: 26px; padding: 4vh max(5vw, 30px); background: linear-gradient(90deg, #05040af2 0, #05040ac0 26%, #05040a00 56%); }
-.layer.pause, .layer.settings, .layer.controls, .layer.code, .layer.endless, .layer.notice { place-items: center; background: #05040ac7; }
+.layer.pause, .layer.settings, .layer.controls, .layer.code, .layer.endless, .layer.notice, .layer.about, .layer.shelf { place-items: center; background: #05040ac7; }
 .layer.over, .layer.night, .layer.ending { place-items: center; background: #05040ab8; }
 .layer.nights { background: #05040ae6; }
 .layer.codex { background: #05040a; }
@@ -207,7 +212,14 @@ button.rung:focus { background: var(--hot); color: #120608; }
 @keyframes slam { 0% { opacity: 0; transform: scale(2.6); } 7% { opacity: 1; transform: scale(.97); } 11% { transform: scale(1.015); } 15% { transform: scale(1); } 84% { opacity: 1; transform: scale(1.03); } 100% { opacity: 0; transform: scale(1.06); } }
 .card.controls-card { width: min(880px, 96vw); }
 .said { min-height: 2.9em; }
+.layer.hold { place-items: center; background: var(--ink); }
+.hold-card { width: min(620px, 92vw); }
+.phone { width: 132px; height: 68px; justify-self: center; border: 4px solid var(--bone); border-radius: 13px; display: grid; place-items: center; animation: lean 2.8s ease-in-out infinite; }
+.phone i { width: 34px; height: 34px; border-radius: 50%; border: 5px solid var(--hot); }
+@keyframes lean { 0%, 100% { transform: rotate(-17deg); } 50% { transform: rotate(17deg); } }
 .card.about { width: min(680px, 94vw); }
+.layer.settings .card { width: min(1040px, 95vw); }
+@media (min-width: 880px) { .steps.two { grid-auto-flow: column; grid-template-rows: repeat(8, auto); grid-template-columns: 1fr 1fr; column-gap: 26px; } }
 .card.shelf-card { width: min(980px, 95vw); }
 .keepsakes { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 8px 22px; }
 .keepsakes li { display: grid; align-content: start; gap: 1px; padding: 7px 0 7px 13px; border-left: 3px solid #f6efe42e; }
@@ -314,6 +326,16 @@ dd { margin: 0; font-size: 25px; }
   .menu button { font-size: 22px; }
   dl { grid-template-columns: repeat(2, 1fr); }
   .choice { grid-template-columns: 1fr; }
+}
+@media (max-height: 760px) {
+  .controls-card { gap: 9px; }
+  .controls-card .slot { min-height: 0; padding: 5px 10px 6px; }
+}
+/* A phone on its side: the name on the left, the menu on the right. */
+@media (max-height: 460px) {
+  .layer.title { grid-template-columns: auto auto; justify-content: start; align-items: center; column-gap: 5vw; padding: 2vh max(3vw, env(safe-area-inset-left)); }
+  .layer.title .sign { width: 32vw; }
+  .layer.title .menu button { font-size: 17px; padding: 4px 11px 5px; }
 }
 @media (max-height: 640px) {
   .house .pane { width: 14px; height: 17px; }

@@ -264,15 +264,16 @@ export const CAUGHT: readonly string[] = ['I have got you.', 'Up you come.', 'No
 export const CALLS = { left: ['Left. Left a bit.', 'Over here. Your left.'], right: ['Right. The other right.', 'This side. Your right.'], ahead: ['There. Straight ahead. That is it.'] } as const;
 
 /** What the first drive says, with the player's own keys in it. */
-export function lesson(step: StepId, b: Bindings, how: 'keys' | 'pad' | 'touch'): { do: string; why: string } {
+export function lesson(step: StepId, b: Bindings, how: 'keys' | 'pad' | 'touch' | 'tilt'): { do: string; why: string } {
   const pad = how === 'pad';
-  const t = how === 'touch';
+  const lean = how === 'tilt';
+  const t = how === 'touch' || lean;
   switch (step) {
-    case 'steer': return { do: t ? 'Hold the left or right side of the screen to steer' : `Steer with ${spoken(b, 'left', pad)} and ${spoken(b, 'right', pad)}`, why: 'Fetch the lights on both sides. Every light is a little push.' };
-    case 'jump': return { do: t ? 'Swipe up to jump' : `Jump with ${spoken(b, 'jump', pad)}`, why: 'Hold it for a high jump, tap it for a hop. Clear the bar.' };
-    case 'boost': return { do: t ? 'Hold both sides to boost' : `Hold ${spoken(b, 'boost', pad)} to boost, or hammer it`, why: 'There is always more. Every quick press is a kick of its own, and they add up. The little rocket, bottom right, shows how fast you are.' };
+    case 'steer': return { do: lean ? 'Lean it to the side, like a steering wheel' : t ? 'Hold the left or right side of the screen to steer' : `Steer with ${spoken(b, 'left', pad)} and ${spoken(b, 'right', pad)}`, why: 'Fetch the lights on both sides. Every light is a little push.' };
+    case 'jump': return { do: lean ? 'Tap the left side to jump' : t ? 'Swipe up to jump' : `Jump with ${spoken(b, 'jump', pad)}`, why: 'Hold it for a high jump, tap it for a hop. Clear the bar.' };
+    case 'boost': return { do: lean ? 'Hold the right side to boost, or hammer it' : t ? 'Hold both sides to boost' : `Hold ${spoken(b, 'boost', pad)} to boost, or hammer it`, why: 'There is always more. Every quick press is a kick of its own, and they add up. The little rocket, bottom right, shows how fast you are.' };
     case 'near': return { do: 'Now pass one of these as close as you dare', why: 'Near misses start a chain. Keep it going and it pays more and more. Crash, and it is gone.' };
-    case 'ramp': return { do: 'Take the ramp, then let go of the wheel', why: 'It carries you through the rings by itself. Catch all three and you come out flying.' };
+    case 'ramp': return { do: lean ? 'Take the ramp, then hold it level' : 'Take the ramp, then let go of the wheel', why: 'It carries you through the rings by itself. Catch all three and you come out flying.' };
     case 'eyes': return { do: 'Top right: your three eyes', why: 'Every crash shuts one. With all three shut you are pulled under, back to the start of the dream. A new dream opens one again, and so does clean driving.' };
     case 'fever': return { do: 'Bottom left: your fever', why: 'It multiplies your score. At 42 degrees you go straight through everything for eight seconds.' };
     case 'window': return { do: 'That door is what you are here for. Straight through it', why: 'Every dream has one, and behind it is something you have locked away. After the night you see what it was. Whoever waits at the end gets weaker with every door.' };

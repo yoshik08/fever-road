@@ -25,12 +25,14 @@ import { grouped, Hud, pane } from './hud';
 import { journal } from './journal';
 import { COMPANY } from '../company';
 import { forgetAll } from '../core/save';
+import { handheld } from '../core/tilt';
+import { canAsk } from '../render/ready';
 import { gather, KEEPSAKES, type Keepsake } from '../keepsakes';
 import { shelf } from '../scenes/room';
 import { clock, countUp, rankLine, sleeper, strip, wakeBar, type NightReport } from './result';
 import { roadSign, strokeWord } from './type';
 
-type Screen = 'none' | 'film' | 'photo' | 'controls' | 'ending' | 'notice' | 'title' | 'pause' | 'over' | 'night' | 'nights' | 'endless' | 'codex' | 'settings' | 'code' | 'about' | 'shelf';
+type Screen = 'none' | 'film' | 'photo' | 'controls' | 'ending' | 'notice' | 'title' | 'pause' | 'over' | 'night' | 'nights' | 'endless' | 'codex' | 'settings' | 'code' | 'about' | 'shelf' | 'hold';
 /** Screens that lie on top of another one and close with Escape. */
 const SHEETS: readonly Screen[] = ['controls', 'codex', 'settings', 'code', 'nights', 'endless', 'about', 'shelf'];
 
@@ -41,6 +43,18 @@ export interface Sounds {
 
 const km = (m: number): string => (m >= 1000 ? `${(m / 1000).toFixed(m >= 10000 ? 0 : 1)} km` : `${Math.floor(m)} m`);
 const num = (n: number): string => Math.floor(n).toLocaleString('en-US');
+
+/** Android: the whole screen, and the picture stays lying down however far it is leaned. Apple has neither, and does not need it. */
+async function sideways(): Promise<void> {
+  const o = screen.orientation as ScreenOrientation & { lock?: (to: string) => Promise<void> };
+  if (!o?.lock || !/Android/.test(navigator.userAgent)) return;
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    await o.lock('landscape');
+  } catch {
+    // Some browsers and some frames forbid it. It plays without.
+  }
+}
 
 /** Only works as the direct answer to a key or a click, which is what a menu is. Esc stays with the game where the browser allows it. */
 async function fullScreen(): Promise<void> {
@@ -87,7 +101,7 @@ export class Ui {
     private game: Game,
   ) {
     this.hud = new Hud(game);
-    root.append(this.hud.el, this.layer, this.subs, this.logo, this.whisper, this.touchHint);
+    root.append(this.hud.el, this.layer, this.subs, this.logo, this.whisper, this.touchHint, this.stop);
     game.onFilm = (f) => this.curtain(f);
     root.addEventListener('pointerdown', () => this.screen === 'film' && this.skip());
     game.input.onType = (ch) => this.type(ch);
@@ -117,6 +131,7 @@ export class Ui {
     game.onPhase = (p) => {
       this.hud.show((p === 'drive' || p === 'pause') && game.falseWake <= 0);
       this.host.classList.toggle('driving', p === 'drive');
+      this.stop.classList.toggle('on', p === 'drive' && !game.attract && game.input.usingTouch);
       if (p === 'film') this.open('film');
       else if (p === 'drive') this.open('none');
       else if (p === 'pause') this.open('pause');
@@ -206,7 +221,9 @@ export class Ui {
     setTimeout(() => this.logo.classList.remove('on'), 2900);
   }
 
-  private touchHint = h('div', { class: 'touch' }, h('span', {}, 'hold a side to steer'), h('span', {}, 'both to boost, swipe up to jump, flick to slip'));
+  private touchHint = h('div', { class: 'touch' });
+  /** Phones have no key for it. */
+  private stop = h('button', { type: 'button', class: 'stop', 'aria-label': 'Pause', tabindex: -1, onpointerdown: (e: Event) => { e.stopPropagation(); this.game.pause(true); } }, h('i'), h('i'));
 
   /** The door listens. Say the right word to it. */
   private type(ch: string): void {
@@ -562,6 +579,8 @@ export class Ui {
     if (this.screen === 'controls') this.game.input.capture = null;
     this.screen = s;
     document.body.dataset['screen'] = s;
+    // Whoever has just come here is not idle, however long the film before it was.
+    this.idleAt = performance.now() + 25000;
     this.game.input.typing = false;
     this.layer.className = `layer ${s}`;
     this.layer.replaceChildren(...this.render(s));
@@ -596,14 +615,67 @@ export class Ui {
       case 'controls': return this.controlsScreen();
       case 'about': return this.aboutScreen();
       case 'shelf': return this.shelfScreen();
+      case 'hold': return this.holdScreen();
       case 'none': return [];
     }
   }
 
   // ---------------------------------------------------------------- actions
 
+  /** What was about to begin when the phone had to be explained first. */
+  private onward: (() => void) | null = null;
+
+  /**
+   * A phone in the hand: before the very first drive, how to hold it. Afterwards only the sensor is switched on, which has to
+   * happen in a tap. True if `run` has to wait for the answer.
+   */
+  private hands(run: () => void): boolean {
+    if (!handheld()) return false;
+    const s = this.game.save.settings;
+    void sideways();
+    if (s.held) {
+      if (s.tilt) void this.game.input.tilt.allow();
+      return false;
+    }
+    this.onward = run;
+    this.open('hold');
+    return true;
+  }
+
+  private holdScreen(): Node[] {
+    const g = this.game;
+    const s = g.save.settings;
+    const go = (tilt: boolean) => (): void => {
+      s.tilt = tilt;
+      s.held = true;
+      const begin = (): void => {
+        g.applyControls();
+        g.persist();
+        const run = this.onward;
+        this.onward = null;
+        run?.();
+      };
+      if (!tilt) return begin();
+      // The question of an iPhone or iPad comes now. No is an answer too: then the thumbs steer.
+      void g.input.tilt.allow().then((yes) => {
+        s.tilt = yes;
+        begin();
+      });
+    };
+    return [
+      h('div', { class: 'card hold-card' },
+        h('div', { class: 'phone', 'aria-hidden': 'true' }, h('i')),
+        h('h2', {}, 'Hold it like a steering wheel'),
+        h('p', {}, 'Lean it to steer. The right thumb boosts: hold it, or hammer it. The left thumb jumps. However you lie when it begins is straight ahead.'),
+        h('div', { class: 'choice' },
+          this.btn('I am holding it', go(true), { first: true, hint: 'it may ask to use motion' }),
+          this.btn('Thumbs only', go(false), { hint: 'hold a side to steer' }))),
+    ];
+  }
+
   /** On with the story, wherever it stopped. The very first time it begins with how he got here. */
   private fallAsleep(): void {
+    if (this.hands(() => this.fallAsleep())) return;
     const g = this.game;
     const s = g.save;
     // Somebody who said a word to the door wants to see what it does, not a chapter.
@@ -704,6 +776,7 @@ export class Ui {
 
   /** The first drive, one thing at a time. */
   private learn(): void {
+    if (this.hands(() => this.learn())) return;
     this.game.start(parseCode('FIRST-NIGHT', depthOf(this.game.save)), false, 'lesson');
     this.open('none');
   }
@@ -797,12 +870,16 @@ export class Ui {
   }
 
   private hintTouch(): void {
-    if (!this.game.input.usingTouch) return;
+    const i = this.game.input;
+    if (!i.usingTouch) return;
+    const slip = this.game.save.nights > 0 ? ', flick to slip' : '';
+    this.touchHint.replaceChildren(...(i.tilt.on ? ['tap to jump', `lean to steer${slip}`, 'hold or hammer to boost'] : ['hold a side to steer', `both to boost, swipe up to jump${slip}`]).map((t) => h('span', {}, t)));
     this.touchHint.classList.add('on');
     setTimeout(() => this.touchHint.classList.remove('on'), 5000);
   }
 
   begin(code: string): void {
+    if (this.hands(() => this.begin(code))) return;
     this.result = null;
     this.hintTouch();
     this.game.start(parseCode(code, depthOf(this.game.save)));
@@ -849,6 +926,7 @@ export class Ui {
         h('p', {}, 'This dream contains flashing lights, strobing patterns, fast motion and a camera that misbehaves. A small number of people may have seizures from images like these, even without any history of them.'),
         h('p', {}, 'If you feel dizzy or unwell, stop at once. Calm mode removes flashing, strobing and heavy camera shake. You can switch it in Settings at any time.'),
         h('p', {}, 'The story behind the doors is a dark one: worn-out people who ask to be taken away, and one who changes their mind. It can be read as a story about suicide. Every scene of it can be skipped.'),
+        canAsk(this.game.renderer.getContext() as WebGL2RenderingContext) ? null : h('p', { class: 'dim' }, 'This browser builds every new dream while you drive, and you will feel it. Chrome and Edge drive more smoothly.'),
         h('div', { class: 'choice' },
           this.btn('Calm mode', choose(true), { hint: 'soft wipes, no flashes, steady camera', first: gentle }),
           this.btn('Full fever', choose(false), { hint: 'everything, all at once', first: !gentle }))),
@@ -934,7 +1012,7 @@ export class Ui {
       const open = n.n <= s.nights + 1;
       const best = s.results[n.n];
       const here = n.n === s.nights + 1;
-      const text = h('span', { class: 'what' }, h('b', {}, open ? n.title : 'Too deep to see'), h('small', {}, !open ? '' : here && at.stop > 0 ? `dream ${at.stop + 1} of ${LENGTH}` : best ? `${grouped(best.score)}, ${clock(best.seconds)}, under ${best.unders} times` : n.line));
+      const text = h('span', { class: 'what' }, h('b', {}, open ? n.title : 'Too deep to see'), h('small', {}, !open ? '' : here && at.stop > 0 ? `dream ${at.stop + 1} of ${LENGTH}` : best ? `${grouped(best.score)}, ${clock(best.seconds)}, ${['never', 'once', 'twice'][best.unders] ?? `${best.unders} times`} under` : n.line));
       const body = [h('span', { class: 'no' }, String(n.n)), text, strip(n, this.album, s.memories, (id) => open && seen(id)), h('b', { class: `rank small ${best?.rank ?? ''}` }, best?.rank ?? '')];
       if (!open) return h('div', { class: 'rung locked' }, ...body);
       const b = h('button', { type: 'button', class: `rung ${here ? 'here' : ''}`, 'data-first': here || (s.nights >= LAST && n.n === 1), onclick: () => {
@@ -1061,6 +1139,7 @@ export class Ui {
   private lastCar: CarId = 'dreamer';
 
   private keyFor(a: Action): string {
+    if (this.game.input.usingTouch) return a === 'slip' ? 'A flick to the side' : '';
     return labelOf(this.game.input.map[a].find(Boolean) ?? '');
   }
 
@@ -1163,13 +1242,14 @@ export class Ui {
     return [
       h('div', { class: 'card' },
         strokeWord('Settings', 1.7, 'head'),
-        h('nav', { class: 'menu steps' },
+        h('nav', { class: 'menu steps two' },
           step('Calm mode', () => (s.calm ? 'on' : 'off'), () => { s.calm = !s.calm; this.game.setCalm(s.calm); }),
           step('Picture', () => names[s.quality] ?? 'High', (d) => { s.quality = cycle(['auto', 'low', 'high', 'ultra'] as const, s.quality, d); this.onQuality(s.quality); }),
           document.fullscreenEnabled ? step('Full screen', () => (document.fullscreenElement ? 'on' : 'off'), () => void fullScreen(), 'full') : null,
           step('Frame rate', () => (s.fps ? `${s.fps} at most` : 'as the screen'), (d) => { s.fps = cycle([0, 30, 60, 90, 120, 144], s.fps, d); }),
           this.btn('Controls', () => this.open('controls', true), { hint: 'every key, and a spare for each' }),
           step('Steering', () => ({ soft: 'soft', normal: 'normal', sharp: 'sharp' })[s.steering], (d) => { s.steering = cycle(['soft', 'normal', 'sharp'] as const, s.steering, d); this.game.applyControls(); }),
+          handheld() ? step('Phone', () => (s.tilt ? 'lean to steer' : 'thumbs only'), () => { s.tilt = !s.tilt; s.held = true; this.game.applyControls(); if (s.tilt) void this.game.input.tilt.allow(); }) : null,
           step('Rumble', () => (s.rumble ? 'on' : 'off'), () => { s.rumble = !s.rumble; this.game.applyControls(); this.game.input.buzz(0.6, 0.6, 160); }),
           step('Music', () => pct(s.music), (d) => { s.music = vol(s.music, d); this.sounds.volumes(); }),
           step('Effects', () => pct(s.sfx), (d) => { s.sfx = vol(s.sfx, d); this.sounds.volumes(); }),

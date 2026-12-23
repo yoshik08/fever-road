@@ -1,5 +1,6 @@
 import { cleanBindings, codeOf, type Action, type Bindings } from './bindings';
 import { clamp } from './math';
+import { Tilt } from './tilt';
 
 /** Exactly what one simulation step sees. */
 export interface Controls {
@@ -29,6 +30,9 @@ export class Input {
   private jumpQueued = false;
   private slipQueued = false;
   private boostQueued = false;
+  readonly tilt = new Tilt();
+  /** A flick says which way to slip, whatever the wheel is doing. */
+  private slipSide = 0;
   private touchSteer = 0;
   private touchBoost = false;
   private touchJump = false;
@@ -127,16 +131,22 @@ export class Input {
       this.onAnyKey(e);
       if (e.pointerType !== 'touch') return;
       this.usingTouch = true;
+      this.usingPad = false;
       this.touchedAt = performance.now();
       const side = e.clientX < innerWidth / 2 ? -1 : 1;
       this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), side, boost: false, from: e.clientX, slid: false });
+      if (this.tilt.on && this.driving()) {
+        // The phone is the wheel, so the thumbs are free: left jumps, right boosts, and every tap there is a kick.
+        if (side < 0) this.jumpQueued = this.touchJump = true;
+        else this.boostQueued = true;
+      }
       this.readTouches();
     });
     surface.addEventListener('pointermove', (e) => {
       const t = this.touches.get(e.pointerId);
       if (!t) return;
       const dy = e.clientY - t.y;
-      if (dy < -46) {
+      if (dy < -46 && !this.tilt.on) {
         // Swipe up jumps, swipe down (and hold) boosts.
         this.jumpQueued = true;
         this.touchJump = true;
@@ -151,6 +161,7 @@ export class Input {
         t.slid = true;
         t.side = Math.sign(far);
         this.slipQueued = true;
+        this.slipSide = Math.sign(far);
       }
       t.x = e.clientX;
       this.readTouches();
@@ -219,6 +230,12 @@ export class Input {
       else right = true;
       steer += t.side;
       boost ||= t.boost;
+    }
+    if (this.tilt.on) {
+      this.touchBoost = right;
+      this.touchJump = left;
+      this.touchSteer = 0;
+      return;
     }
     this.touchBoost = boost || (left && right);
     this.touchSteer = left && right ? 0 : clamp(steer, -1, 1);
@@ -300,11 +317,13 @@ export class Input {
   /** Consumes the jump edge, so call once per simulation step. */
   take(): Controls {
     if (this.override) return this.override;
-    const steer = clamp((this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0) + this.stick + this.touchSteer, -1, 1);
+    let steer = clamp((this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0) + this.stick + this.touchSteer + (this.usingPad ? 0 : this.tilt.steer()), -1, 1);
     const jumpEdge = this.jumpQueued;
     this.jumpQueued = false;
     const slipEdge = this.slipQueued;
     this.slipQueued = false;
+    if (slipEdge && this.slipSide !== 0) steer = this.slipSide;
+    this.slipSide = 0;
     const boostEdge = this.boostQueued;
     this.boostQueued = false;
     return { steer, boost: this.held('boost') || this.touchBoost, boostEdge, jump: this.held('jump') || this.touchJump, jumpEdge, slipEdge, feel: this.feel };

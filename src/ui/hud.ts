@@ -364,7 +364,7 @@ export class Hud {
       return;
     }
     const i = this.game.input;
-    const { do: what, why } = lesson(step, i.map, i.usingTouch ? 'touch' : i.usingPad ? 'pad' : 'keys');
+    const { do: what, why } = lesson(step, i.map, i.usingTouch ? (i.tilt.on ? 'tilt' : 'touch') : i.usingPad ? 'pad' : 'keys');
     const at = LESSON_STEPS.indexOf(step);
     this.teaching = step;
     this.teach.replaceChildren(h('b', {}, what), h('p', {}, why), h('div', { class: 'dots' }, ...LESSON_STEPS.map((_, k) => h('i', { class: k < at ? 'past' : k === at ? 'now' : '' }))), h('small', {}, i.usingTouch ? '' : 'Enter skips this'));

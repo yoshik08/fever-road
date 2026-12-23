@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Quality } from './quality';
+import { compiled } from './ready';
 import type { World } from './world';
 
 /**
@@ -153,7 +154,7 @@ export class Loom {
           this.pending--;
           w.compiling--;
         };
-        r.compileAsync(m, this.camera, w.scene).then(done, done);
+        compiled(r, m, this.camera, w.scene).then(done, done);
         r.setRenderTarget(old);
         return;
       }
@@ -178,7 +179,9 @@ export class Loom {
           this.advance();
           return;
         }
+        const t0 = performance.now();
         this.drawOne(w, m);
+        if (Loom.times && performance.now() - t0 > 20) Loom.times.push([`${w.def.id} first draw`, this.index - 1, m.name, Math.round(performance.now() - t0)]);
         return;
       }
       case 'done':

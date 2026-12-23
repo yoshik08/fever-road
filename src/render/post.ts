@@ -7,8 +7,10 @@ import { damp, lerp } from '../core/math';
 import type { Look } from '../flips/types';
 import { TRANSITIONS, type TransitionId } from '../sim/director';
 import { NOISE } from './glsl';
+import { Loom } from './loom';
 import { Phantom } from './phantom';
 import type { Quality } from './quality';
+import { compiled } from './ready';
 
 export const NEUTRAL: Look = {
   exposure: 0.86, contrast: 1.14, saturation: 1.16, shadows: 0xffffff, highlights: 0xffffff, tint: 0, bloom: 0.62, aberration: 1, vignette: 0.42, grain: 0.5, rays: 0.5,
@@ -599,6 +601,36 @@ export class Post {
 
   finishTear(): void {
     this.tear.progress = 1;
+  }
+
+  /**
+   * Hands every shader of the picture to the driver at once and in the background. They are the largest in the game: left to
+   * their first frame, the page stands still for more than five seconds on Windows.
+   */
+  async warm(): Promise<void> {
+    const found = new Set<THREE.Material>();
+    const look = (o: unknown, deep: number): void => {
+      if (o instanceof THREE.Material) found.add(o);
+      else if (Array.isArray(o)) for (const v of o) look(v, deep);
+      else if (deep > 0 && (o instanceof Pass || o instanceof Effect)) {
+        if (o instanceof Pass && o !== this.renderPass) look(o.fullscreenMaterial, 0);
+        for (const v of Object.values(o)) look(v, deep - 1);
+      }
+    };
+    look(this.composer.passes, 3);
+    const [r, last] = [this.renderer, this.pass.fullscreenMaterial];
+    const triangle = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+    const cam = new THREE.Camera();
+    const old = r.getRenderTarget();
+    const all = [...found].map((m) => {
+      const t0 = performance.now();
+      // Only the last pass draws to the screen, and three.js tells the two apart.
+      r.setRenderTarget(m === last ? null : this.tear.snap);
+      return compiled(r, new THREE.Mesh(triangle, m), cam, new THREE.Scene()).then(() => void Loom.times?.push(['picture', 0, m.name || m.type, Math.round(performance.now() - t0)]));
+    });
+    r.setRenderTarget(old);
+    await Promise.all(all);
+    triangle.dispose();
   }
 
   /** Runs every pass once so no shader is compiled mid-game. */

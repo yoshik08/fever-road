@@ -177,6 +177,8 @@ export class Game {
     this.input.rebind(this.save.settings.controls);
     this.input.rumble = this.save.settings.rumble;
     this.input.feel = { soft: 0.62, normal: 1, sharp: 1.6 }[this.save.settings.steering] ?? 1;
+    this.input.tilt.wanted = this.save.settings.tilt;
+    this.input.tilt.feel = { soft: 0.75, normal: 1, sharp: 1.45 }[this.save.settings.steering] ?? 1;
   }
 
   get calm(): boolean {
@@ -240,6 +242,9 @@ export class Game {
     this.room = this.stage(ROOM, 0);
     // The menus need the bedroom and nothing else. The road is woven while somebody reads them.
     this.loom.start(this.lounge ? this.room : this.home, this.lounge ? [] : [this.room]);
+    this.post = new Post(this.renderer, this.room.scene, this.rig.camera, this.quality);
+    this.post.calm = this.calm;
+    const picture = Promise.all([this.post.warm(), this.toys.warm(this.renderer)]);
     await this.loom.finish();
     if (this.lounge) this.world = this.room;
     else if (this.sim.flip.plan.index > 0) {
@@ -248,8 +253,7 @@ export class Game {
       await this.loom.finish();
       this.world.def.enter(this.world);
     }
-    this.post = new Post(this.renderer, this.world.scene, this.rig.camera, this.quality);
-    this.post.calm = this.calm;
+    await picture;
     this.phantom = this.post.phantom = new Phantom(this.quality);
     this.loom.start(this.lounge ? this.home : this.phantom.world, this.lounge ? [this.phantom.world] : []);
     if (!this.lounge) await this.loom.finish();
@@ -257,8 +261,11 @@ export class Game {
     if (this.lounge) this.costume(this.room);
     else this.dress(true);
     if (!this.lounge) this.present(1 / 60);
+    const t0 = performance.now();
     this.post.prime();
+    const t1 = performance.now();
     this.toys.prime(this.renderer);
+    Loom.times?.push(['first frames', 0, 'picture', Math.round(t1 - t0)], ['first frames', 0, 'toys', Math.round(performance.now() - t1)]);
     if (!this.lounge) this.prepareNext();
     if (reel) this.preload(reel);
     this.last = 0;
@@ -659,6 +666,8 @@ export class Game {
   setPhase(p: Phase): void {
     if (this.phase === p) return;
     this.phase = p;
+    // At every start and after every pause: people shift about in bed.
+    if (p === 'drive') this.input.tilt.centre();
     this.onPhase(p);
   }
 

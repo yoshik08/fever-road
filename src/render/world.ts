@@ -393,6 +393,7 @@ export class World {
       );
       const m = this.addMesh(k.build(), mat, spec.order ?? ((spec.blend ?? 'opaque') === 'opaque' ? 0 : 20));
       this.refs[name] = m;
+      m.name = name;
       const [x, y, z, yaw] = spec.at ?? [0, 0, 0, 0];
       this.place(name, x, y, z, yaw ?? 0);
     });
@@ -406,6 +407,7 @@ export class World {
       spec.geo(k);
       const mat = stageMaterial({ ...this.mat, double: spec.double ?? false }, true, spec.vert ?? '', spec.frag ?? '', spec.lib ?? '', { uBones: p.uniform, ...spec.uniforms });
       p.mesh = this.addMesh(k.build(), mat, spec.order ?? 0);
+      p.mesh.name = name;
     });
     return p;
   }
