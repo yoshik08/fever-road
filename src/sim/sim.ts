@@ -4,8 +4,10 @@ import { Rng, type DreamCode } from '../core/rng';
 import type { Flip, Modifier } from '../flips/types';
 import { CHALLENGES, type Challenge } from './challenges';
 import { FlipDirector, type FlipPlan } from './director';
+import { Course } from './course';
+import { Lesson } from './lesson';
 import { spawnAhead } from './spawner';
-import { BASE_PHYSICS, DT, isHazard, type Entity, type Hole, type Kind, type LogEntry, type Physics, type SimEvent } from './types';
+import { BASE_PHYSICS, DT, flight, isHazard, RAMP_HALF, RAMP_TOP, type Entity, type Hole, type Kind, type LogEntry, type Physics, type SimEvent } from './types';
 
 const COYOTE = 0.1;
 const BUFFER = 0.12;
@@ -31,9 +33,11 @@ const SIZE: Record<Kind, [w: number, h: number, d: number]> = {
   shard: [1.5, 1.7, 1.6],
   ring: [2.6, 3, 1],
   pad: [2, 0.6, 3.2],
-  ramp: [2.9, 0.9, 3],
+  // Tall, because a car that comes down from a jump should still find it.
+  ramp: [2.9, 5, 3],
   bounce: [2.2, 0.9, 2.2],
   door: [2, 4.6, 0.8],
+  memory: [2, 3.4, 1.8],
 };
 
 export interface CarState {
@@ -55,6 +59,28 @@ export interface CarState {
   ground: number;
   invuln: number;
   fell: boolean;
+  /** The current jump came from the player, so letting go early shortens it. */
+  hop: boolean;
+  /** Where the wheels point, -1 to 1. The car follows it with a delay. */
+  wheel: number;
+  /** 0..1. Grows while driving cleanly and makes the car faster. A crash spends it. */
+  flow: number;
+  /** Flight started by a ramp or a trampoline. */
+  ride: Ride | null;
+}
+
+/** A flight is a fixed line over the road, not a throw, so it meets its rings at any speed. */
+export interface Ride {
+  /** Distance at which the car leaves the lip. */
+  s0: number;
+  len: number;
+  rise: number;
+  from: number;
+  aim: number;
+  kind: 'ramp' | 'bounce';
+  flying: boolean;
+  rings: number;
+  ringsOf: number;
 }
 
 export interface ActiveFlip {
@@ -77,6 +103,12 @@ export interface ActiveFlip {
   force: number;
   /** Speed multiplier set by the flip this step. */
   push: number;
+  course: Course;
+  /** Distance at which this dream's lit window stands, and its second chance. */
+  windows: number[];
+  /** Stretch without obstacles around a window, so it can be reached and read. */
+  quiet: { from: number; to: number; e: Entity } | null;
+  remembered: boolean;
 }
 
 export interface RunStats {
@@ -94,9 +126,15 @@ export interface RunStats {
   crashes: number;
   bosses: number;
   sheep: number;
+  rings: number;
+  /** Flips whose window was reached this run. */
+  memories: string[];
   seen: string[];
   mods: string[];
 }
+
+/** An ordinary night, the first drive, or the way home. */
+export type RunMode = 'dream' | 'lesson' | 'homeward';
 
 export class Sim {
   /** The two root streams. Gameplay code may only touch `play`. */
@@ -124,6 +162,10 @@ export class Sim {
   logging = false;
   /** Set by hidden modes. */
   immortal = false;
+  /** The first drive explains itself. Null in every other run. */
+  lesson: Lesson | null = null;
+  /** The last road: nothing to hit, nothing to lose. */
+  homeward = false;
   /** Boss health, or 0 when no boss is around. */
   bossHp = 0;
   bossMax = 0;
@@ -142,8 +184,10 @@ export class Sim {
   ) {}
 
   /** Starts a run. Everything the simulation owns is rebuilt here, so a restart cannot leak state. */
-  reset(code: DreamCode): void {
+  reset(code: DreamCode, mode: RunMode = 'dream'): void {
     this.code = code;
+    this.lesson = null;
+    this.homeward = mode === 'homeward';
     const root = new Rng(code.seed);
     this.play = root.fork('gameplay');
     this.visual = root.fork('visual');
@@ -164,13 +208,14 @@ export class Sim {
     this.lastInput = { steer: 0, boost: false, jump: false, jumpEdge: false };
     this.stats = {
       distance: 0, nears: 0, airTime: 0, bestAir: 0, flips: 0, smashes: 0, motes: 0, shards: 0, peakFever: FEVER_LOW, topSpeed: 0,
-      challenges: 0, crashes: 0, bosses: 0, sheep: 0, seen: [], mods: [],
+      challenges: 0, crashes: 0, bosses: 0, sheep: 0, rings: 0, memories: [], seen: [], mods: [],
     };
     this.car = {
       s: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 34, grounded: true, coyote: 0, buffer: 0, jumpsLeft: 0, boost: 0.6, boosting: false,
-      boostLock: false, airTime: 0, ground: 1, invuln: 2, fell: false,
+      boostLock: false, airTime: 0, ground: 1, invuln: 2, fell: false, hop: false, wheel: 0, flow: 0, ride: null,
     };
     this.prev = { s: 0, x: 0, y: 0 };
+    if (mode === 'lesson') this.lesson = new Lesson();
     this.enterFlip(0);
   }
 
@@ -204,15 +249,18 @@ export class Sim {
     this.flip = {
       plan, def, mods: plan.mods, phys, rng: this.play.fork(plan.seed), t: 0, nominal, difficulty: sat((index - 1) / 14),
       nextRow: index === 0 ? 190 : nominal * 3.4, lastPattern: '', mem: {}, timeScale: 1, force: 0, push: 1,
+      course: new Course(def.road.shape, plan.seed), windows: [], quiet: null, remembered: false,
     };
     c.s = 0;
     c.y = Math.max(c.y, 0) + this.heightAt(c.x, 0);
     c.vx *= 0.3;
     c.fell = false;
+    c.ride = null;
     c.invuln = Math.max(c.invuln, 2.4);
     this.prev = { s: c.s, x: c.x, y: c.y };
     this.bossHp = this.bossMax = 0;
     const r = this.flip.rng;
+    if (def.kind === 'normal') this.flip.windows = [0.4, 0.74].map((k) => nominal * plan.duration * (k + r.range(-0.05, 0.05)));
     this.challengeAt = def.kind === 'normal' && index > 1 && r.chance(0.62) ? r.range(5, 8) : Infinity;
     this.doorAt = def.kind === 'normal' && index > 1 && r.chance(0.14) ? r.range(11, 16) : Infinity;
     if (this.challenge) this.endChallenge(false);
@@ -226,7 +274,8 @@ export class Sim {
     def.start?.(this);
     this.events.push({ type: 'flip', index });
     this.note(`flip ${index} ${def.id} [${plan.mods.map((m) => m.id).join('+')}] ${plan.duration.toFixed(3)}s ${plan.transition}`);
-    spawnAhead(this);
+    if (this.lesson && index === 0) this.flip.plan = { ...plan, duration: 1e9 };
+    else spawnAhead(this);
   }
 
   heightAt(x: number, s: number): number {
@@ -253,15 +302,30 @@ export class Sim {
     // A cheap hash keeps shape variation from consuming gameplay rolls.
     e.seed = ((this.ids * 0.61803398875) % 1 + (s * 0.0137) % 1) % 1;
     e.tag = 0;
+    e.len = 0;
+    e.rise = 0;
+    e.aim = x;
     e.born = this.time;
     e.hit = -1;
     e.passed = false;
+    // Around a lit window the road stays empty.
+    const q = this.flip.quiet;
+    if (q && kind !== 'memory' && s > q.from && s < q.to && isHazard(kind)) {
+      e.hit = -2;
+      return e;
+    }
     this.entities.push(e);
     this.note(`spawn ${kind} #${e.id} s=${s.toFixed(3)} x=${x.toFixed(3)} y=${y.toFixed(3)}`);
     return e;
   }
 
   hole(s0: number, s1: number, x: number, w: number): void {
+    const q = this.flip.quiet;
+    // A window over a gap moves onto the bridge, or up into the jump.
+    if (q && s0 < q.e.s && s1 > q.e.s) {
+      if (w > 0) q.e.x = q.e.x0 = x;
+      else q.e.y = q.e.y0 = 2.2;
+    }
     this.holes.push({ s0, s1, x, w });
     this.note(`hole s=${s0.toFixed(3)}..${s1.toFixed(3)} x=${x.toFixed(3)} w=${w.toFixed(3)}`);
   }
@@ -300,7 +364,8 @@ export class Sim {
     this.moveEntities();
     this.collide();
     this.scoring();
-    spawnAhead(this);
+    if (this.lesson && f.plan.index === 0) this.lesson.tick(this, DT);
+    else spawnAhead(this);
     this.runChallenge();
     if (this.awake) return;
     if (f.t >= this.doorAt) {
@@ -316,9 +381,21 @@ export class Sim {
     const c = this.car;
     const road = f.def.road;
 
-    // Steering
-    const grip = p.grip * (c.grounded ? 1 : p.air);
-    c.vx = damp(c.vx, clamp(input.steer, -1, 1) * p.steer, grip, DT);
+    // Steering in two stages: the hands turn the wheel, the car follows. Both are quick, neither is instant,
+    // and that delay is what makes the car feel as if it weighed something.
+    const hands = clamp(input.steer, -1, 1);
+    const feel = clamp(input.feel ?? 1, 0.5, 2);
+    c.wheel = damp(c.wheel, hands, (hands === 0 ? 26 : hands * c.wheel < 0 ? 26 : 14) * feel, DT);
+    const top = p.steer * (0.94 + 0.16 * clamp(c.speed / 90, 0, 1.3));
+    // A quick tap barely turns the wheel, so it is a small correction; holding on swings the car across.
+    const aim = Math.sign(c.wheel) * Math.pow(Math.abs(c.wheel), 1.4) * top;
+    const hold = c.grounded ? 1 : c.ride ? Math.max(p.air, 0.8) : p.air;
+    // Steering against a slide bites harder than starting one; letting go runs out over a car's width or so.
+    const bite = aim * c.vx < 0 ? 1.6 : hands === 0 ? 1.3 : 1.1;
+    c.vx = damp(c.vx, aim, p.grip * hold * bite * (0.6 + 0.4 * feel), DT);
+    const land = f.course.feel(c.s);
+    // Corners pull the car outwards, more so the faster it goes.
+    if (c.grounded && road.edge !== 'wrap') c.vx += clamp((land.turn * c.speed * c.speed * 0.15) / (1 + (road.shape.bank ?? 0) * 0.4), -10, 10) * DT;
     c.vx += f.force * DT;
     c.x += c.vx * DT;
 
@@ -327,6 +404,7 @@ export class Sim {
     const want = input.boost && !c.boostLock && c.boost > 0;
     if (want !== c.boosting) {
       c.boosting = want;
+      if (want) c.speed += 5;
       this.events.push({ type: 'boost', on: want });
     }
     if (c.boosting) {
@@ -337,9 +415,12 @@ export class Sim {
       }
     } else c.boost = Math.min(1, c.boost + DT * 0.055);
 
-    const cruise = f.nominal * (1 + Math.min(f.t, 30) * 0.004) * f.push * (this.delirium > 0 ? 1.2 : 1);
-    const target = cruise * (c.boosting ? p.boost : 1);
-    c.speed = damp(c.speed, target, target > c.speed ? (c.boosting ? 3.2 : 1.5) : 1.1, DT);
+    // Speed has inertia: it is pulled up steadily, kept when boost ends, gained downhill and lost uphill.
+    c.flow = Math.min(1, c.flow + DT * 0.03);
+    const cruise = f.nominal * (0.95 + 0.2 * c.flow) * f.push * (this.delirium > 0 ? 1.2 : 1);
+    const gap = cruise * (c.boosting ? p.boost : 1) - c.speed;
+    c.speed += (gap > 0 ? Math.min(gap * 3, c.boosting ? 40 : 19) : Math.max(gap * 0.8, -26)) * DT;
+    if (c.grounded) c.speed = Math.max(12 * Math.min(1, f.push), c.speed - land.climb * 24 * DT);
     c.s += c.speed * DT;
     this.stats.topSpeed = Math.max(this.stats.topSpeed, c.speed);
 
@@ -348,7 +429,10 @@ export class Sim {
     if (road.edge === 'rail' && Math.abs(c.x) > lim) {
       const side = Math.sign(c.x);
       c.x = side * lim;
-      if (c.vx * side > 6) this.events.push({ type: 'rail', side });
+      if (c.vx * side > 6) {
+        this.events.push({ type: 'rail', side });
+        c.flow = Math.max(0, c.flow - 0.04);
+      }
       c.vx = -c.vx * 0.35;
     } else if (road.edge === 'soft' && Math.abs(c.x) > lim + 0.6) {
       const over = Math.abs(c.x) - lim - 0.6;
@@ -362,6 +446,7 @@ export class Sim {
     c.buffer = input.jumpEdge ? BUFFER : Math.max(0, c.buffer - DT);
     const onRoad = (road.edge !== 'void' || Math.abs(c.x) < road.halfWidth + 0.35) && this.solidAt(c.x, c.s);
     const ground = this.heightAt(c.x, c.s);
+    if (c.ride && this.fly(input, ground, hands, onRoad)) return;
     if (c.grounded) {
       c.ground += DT;
       const vg = (ground - c.y) / DT;
@@ -392,6 +477,7 @@ export class Sim {
       c.grounded = false;
       c.airTime = 0;
       c.vy = p.jump + clamp(this.groundV, 0, 8) * 0.5;
+      c.hop = true;
       this.groundV = 0;
       c.jumpsLeft = p.airJumps;
       this.events.push({ type: 'jump', air: false });
@@ -405,7 +491,7 @@ export class Sim {
     if (!c.grounded) {
       const float = input.jump && c.vy < 0 ? p.glide : 1;
       // Letting go early makes a short hop.
-      const cut = !input.jump && c.vy > 4 && c.airTime < 0.3 && c.jumpsLeft === p.airJumps ? 1.55 : 1;
+      const cut = c.hop && !input.jump && c.vy > 4 && c.airTime < 0.3 && c.jumpsLeft === p.airJumps ? 1.55 : 1;
       c.vy -= p.gravity * float * cut * DT;
       if (float < 1) c.vy = Math.max(c.vy, -26 * Math.max(float, 0.15));
       c.y += c.vy * DT;
@@ -414,6 +500,114 @@ export class Sim {
       if (c.y <= ground && c.vy <= 0 && onRoad && c.y > ground - 2.2) this.touchdown(ground);
       else if (c.y < ground - 16) this.fall();
     }
+  }
+
+  /** One step of a ramp or trampoline flight. Returns false once the car is on its own again. */
+  private fly(input: Controls, ground: number, hands: number, onRoad: boolean): boolean {
+    const c = this.car;
+    const p = this.flip.phys;
+    const r = c.ride as Ride;
+    const d = c.s - r.s0;
+    if (!r.flying) {
+      // Still climbing. Sliding off the side simply ends it.
+      if (Math.abs(this.dx(r.aim)) > 4.2) {
+        c.ride = null;
+        return false;
+      }
+      const up = clamp((d + 2 * RAMP_HALF) / (2 * RAMP_HALF), 0, 1);
+      const slope = ground + RAMP_TOP * up;
+      // Coming down onto a ramp from a jump: keep falling until the slope is there.
+      if (c.y > slope + 0.05 && !c.grounded) c.vy = Math.max(c.vy - p.gravity * DT, -30);
+      else c.vy = 0;
+      c.y = Math.max(slope, c.y + c.vy * DT);
+      if (c.vy === 0) c.grounded = true;
+      if (d < 0) return true;
+      r.from = Math.max(RAMP_TOP, c.y - ground);
+      this.takeOff(r);
+    }
+    // A second jump or an opened umbrella leaves the line.
+    const jumps = input.jumpEdge && c.jumpsLeft > 0 && d > 2;
+    if (jumps || (input.jump && p.glide < 0.5 && d > r.len * 0.6)) {
+      c.ride = null;
+      return false;
+    }
+    const y = ground + flight(d, r.len, r.rise, r.from);
+    c.vy = clamp((y - c.y) / DT, -40, 40);
+    c.y = y;
+    c.airTime += DT;
+    this.stats.airTime += DT;
+    // Hands off, the car settles towards the rings. Any steering wins.
+    const pull = clamp(this.dx(r.aim) * 18 - c.vx * 3, -60, 60) - this.flip.force;
+    c.vx += pull * (1 - Math.abs(hands)) * DT;
+    // Up here nobody sees the edge coming, so it holds.
+    const side = this.flip.def.road.halfWidth - 0.8;
+    if (this.flip.def.road.edge === 'void' && Math.abs(c.x) > side) {
+      c.x = clamp(c.x, -side, side);
+      c.vx = 0;
+    }
+    if (d < r.len) return true;
+    c.ride = null;
+    if (r.kind === 'ramp' && r.ringsOf > 0) {
+      this.events.push({ type: 'rings', count: r.rings, of: r.ringsOf });
+      if (r.rings === r.ringsOf) {
+        this.score += 600 * this.multiplier;
+        c.boost = Math.min(1, c.boost + 0.3);
+        c.flow = Math.min(1, c.flow + 0.15);
+        this.heat(0.3);
+      }
+    }
+    if (onRoad) this.touchdown(ground);
+    return true;
+  }
+
+  private takeOff(r: Ride): void {
+    const c = this.car;
+    r.flying = true;
+    c.grounded = false;
+    c.coyote = 0;
+    c.airTime = 0;
+    c.hop = false;
+    c.jumpsLeft = this.flip.phys.airJumps;
+    this.groundV = 0;
+    this.events.push({ type: 'pickup', kind: r.kind, s: c.s, x: c.x, y: c.y, tag: 0 });
+  }
+
+  /** Length and height of a ramp flight in this gravity. Weak gravity means a long, high one. */
+  private leap(): { len: number; rise: number } {
+    const k = Math.sqrt(BASE_PHYSICS.gravity / this.flip.phys.gravity);
+    return { len: this.flip.nominal * clamp(1.15 * k, 1, 1.8), rise: 4.7 * clamp(k, 0.9, 1.45) };
+  }
+
+  /** A ramp with rings exactly on the line it throws the car along. */
+  ramp(s: number, x: number, rings = 3): Entity[] {
+    const e = this.spawn('ramp', s, x);
+    const { len, rise } = this.leap();
+    e.len = len;
+    e.rise = rise;
+    e.tag = rings;
+    const out = [e];
+    for (let i = 0; i < rings; i++) {
+      const d = (len * (i + 1)) / (rings + 1);
+      out.push(this.spawn('ring', s + RAMP_HALF + d, x, flight(d, len, rise, RAMP_TOP) - 0.6));
+    }
+    return out;
+  }
+
+  /** The lit window: one memory per dream, on a stretch where nothing else asks for attention. */
+  lightWindow(at: number): void {
+    const f = this.flip;
+    const hw = f.def.road.halfWidth;
+    const s = f.def.windowAt?.(at) ?? at;
+    const x = f.rng.range(-0.5, 0.5) * hw;
+    const e = this.spawn('memory', s, x, 0);
+    f.quiet = { from: s - 24, to: s + f.nominal * 1.7, e };
+    const q = f.quiet;
+    this.entities = this.entities.filter((o) => {
+      const go = isHazard(o.kind) && o.s > q.from && o.s < q.to;
+      if (go) this.pool.push(o);
+      return !go;
+    });
+    for (const h of this.holes) if (h.s0 < s && h.s1 > s) h.w > 0 ? (e.x = e.x0 = h.x) : (e.y = e.y0 = 2.2);
   }
 
   private touchdown(ground: number): void {
@@ -444,6 +638,8 @@ export class Sim {
   /** Throws the car upwards: ramps, trampolines and flip-specific launchers. */
   launch(vy: number): void {
     const c = this.car;
+    c.ride = null;
+    c.hop = false;
     c.vy = Math.max(vy, c.vy);
     c.grounded = false;
     c.coyote = 0;
@@ -454,6 +650,7 @@ export class Sim {
 
   private fall(): void {
     const c = this.car;
+    c.ride = null;
     this.hurt();
     this.events.push({ type: 'fall', fatal: this.awake });
     // Set the car back down where the road still exists.
@@ -471,6 +668,8 @@ export class Sim {
 
   private hurt(): void {
     this.stats.crashes++;
+    this.car.flow *= 0.25;
+    if (this.homeward || (this.lesson && this.flip.plan.index === 0)) return;
     this.fever = Math.max(FEVER_LOW, this.fever - 1.6);
     if (this.immortal) return;
     this.lucidity--;
@@ -549,7 +748,7 @@ export class Sim {
       const ds = e.s - c.s;
       if (ds > 12) continue;
       const adx = Math.abs(this.dx(e.x));
-      const base = e.y + (isHazard(e.kind) || e.y < 1.4 ? this.heightAt(e.x, e.s) : 0);
+      const base = e.y + this.heightAt(e.x, e.s);
       const reach = Math.abs(ds) < e.d + CAR_D;
 
       if (!isHazard(e.kind)) {
@@ -588,6 +787,7 @@ export class Sim {
         if ((beside || above || under) && c.invuln <= 0) {
           this.stats.nears++;
           c.boost = Math.min(1, c.boost + 0.13);
+          c.flow = Math.min(1, c.flow + 0.05);
           this.score += 100 * this.multiplier;
           this.heat(0.34);
           this.note(`near ${e.kind} #${e.id}`);
@@ -624,12 +824,23 @@ export class Sim {
   private collect(e: Entity): void {
     const c = this.car;
     if (e.kind === 'ramp') {
-      if (!c.grounded) return;
+      if (c.ride || (!c.grounded && c.vy > 4)) return;
       e.passed = true;
-      this.launch(19 * Math.sqrt(this.flip.phys.gravity / BASE_PHYSICS.gravity) * (this.flip.phys.gravity > 60 ? 1.1 : 1));
-    } else if (e.kind === 'bounce') {
-      if (c.vy > 1) return;
+      const { len, rise } = e.len > 0 ? e : this.leap();
+      c.ride = { s0: e.s + RAMP_HALF, len, rise, from: RAMP_TOP, aim: e.x, kind: 'ramp', flying: false, rings: 0, ringsOf: e.tag };
+      return;
+    }
+    if (e.kind === 'bounce') {
+      if (c.vy > 1 && !c.ride) return;
+      if (c.ride && c.ride.flying && c.s - c.ride.s0 < c.ride.len * 0.7) return;
       e.hit = this.time;
+      if (e.len > 0) {
+        // Straight to the next one, wherever this one was touched.
+        c.ride = { s0: c.s, len: Math.max(20, e.s + e.len - c.s - 2), rise: e.rise, from: Math.max(0, c.y - this.heightAt(c.x, c.s)), aim: e.aim, kind: 'bounce', flying: true, rings: 0, ringsOf: 0 };
+        this.takeOff(c.ride);
+        this.flip.def.pickup?.(e, this);
+        return;
+      }
       this.launch(24 * Math.sqrt(this.flip.phys.gravity / BASE_PHYSICS.gravity));
     } else {
       e.hit = this.time;
@@ -643,9 +854,18 @@ export class Sim {
         this.score += 500 * this.multiplier;
         this.heat(0.3);
       } else if (e.kind === 'ring') {
+        this.stats.rings++;
+        if (c.ride) c.ride.rings++;
         this.score += 150 * this.multiplier;
         c.boost = Math.min(1, c.boost + 0.1);
         this.heat(0.16);
+      } else if (e.kind === 'memory') {
+        this.flip.remembered = true;
+        if (!this.stats.memories.includes(this.flip.def.id)) this.stats.memories.push(this.flip.def.id);
+        this.score += 1000 * this.multiplier;
+        if (this.lucidity < MAX_LUCIDITY) this.lucidity++;
+        c.invuln = Math.max(c.invuln, 1.2);
+        this.note(`memory ${this.flip.def.id}`);
       } else if (e.kind === 'pad') {
         c.speed = Math.min(c.speed + 26, this.flip.nominal * 1.9);
         c.boost = Math.min(1, c.boost + 0.06);

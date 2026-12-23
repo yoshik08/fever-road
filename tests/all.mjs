@@ -4,7 +4,7 @@ import { root } from './harness.mjs';
 
 const run = (...parts) =>
   new Promise((done) => {
-    const p = spawn(process.execPath, ['tests/check.mjs', ...parts], { cwd: root, env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: '0' }, windowsHide: true });
+    const p = spawn(process.execPath, parts[0].endsWith('.mjs') ? [`tests/${parts[0]}`, ...parts.slice(1)] : ['tests/check.mjs', ...parts], { cwd: root, env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: '0' }, windowsHide: true });
     let out = '';
     p.stdout.on('data', (d) => (out += d));
     p.stderr.on('data', (d) => (out += d));
@@ -16,4 +16,5 @@ const run = (...parts) =>
 
 const first = await run('drive');
 const rest = await Promise.all([run('save', 'seed'), run('feel', 'audio')]);
+rest.push(...(await Promise.all([run('ride.mjs'), run('story.mjs', 'controls'), run('story.mjs', 'home')])), await run('story.mjs', 'lesson'));
 process.exitCode = [first, ...rest].some((c) => c !== 0) ? 1 : 0;

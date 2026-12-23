@@ -3,7 +3,7 @@ import { Input, type Command, type Controls } from './core/input';
 import { clamp, damp, lerp, mod } from './core/math';
 import { makeCode, randomCode, type DreamCode } from './core/rng';
 import { storeSave, type Save } from './core/save';
-import { FLIPS, HOME } from './flips';
+import { flipById, FLIPS, HOME } from './flips';
 import { Haunting } from './ghost';
 import type { Spell } from './secrets';
 import type { Flip } from './flips/types';
@@ -17,10 +17,10 @@ import { QUALITIES, type Quality, type QualityId } from './render/quality';
 import { colorOf, World } from './render/world';
 import { sleepwalk } from './sim/bot';
 import type { FlipPlan } from './sim/director';
-import { Sim } from './sim/sim';
+import { Sim, type RunMode } from './sim/sim';
 import { DT, type SimEvent } from './sim/types';
 
-export type Phase = 'boot' | 'title' | 'drive' | 'pause' | 'over';
+export type Phase = 'boot' | 'title' | 'drive' | 'pause' | 'over' | 'ending';
 
 export interface FrameStats {
   fps: number;
@@ -87,7 +87,10 @@ export class Game {
   private weaveSoon = false;
   private losing = false;
   /** A start asked for while the renderer was being rebuilt. */
-  private queued: [DreamCode, boolean] | null = null;
+  private queued: [DreamCode, boolean, RunMode] | null = null;
+  mode: RunMode = 'dream';
+  /** Seconds since the car stopped at the house, or -1. */
+  private parked = -1;
   private building = false;
   fixedSize: [number, number] | null = null;
 
@@ -108,6 +111,8 @@ export class Game {
     };
     this.input = new Input(surface);
     this.input.onCommand = (c) => this.onCommand(c);
+    this.input.driving = () => this.phase === 'drive' && !this.attract;
+    this.applyControls();
     const halt = (): void => {
       if (this.phase === 'drive' && !this.attract) this.pause(true);
       this.input.clear();
@@ -128,6 +133,12 @@ export class Game {
   /** Worlds waiting to be disposed. */
   get burying(): number {
     return this.graveyard.length;
+  }
+
+  /** Takes over the key map and steering feel from the settings. */
+  applyControls(): void {
+    this.input.rebind(this.save.settings.controls);
+    this.input.feel = { soft: 0.62, normal: 1, sharp: 1.6 }[this.save.settings.steering] ?? 1;
   }
 
   get calm(): boolean {
@@ -196,7 +207,7 @@ export class Game {
     this.building = false;
     const q = this.queued;
     this.queued = null;
-    if (q) this.start(q[0], q[1]);
+    if (q) this.start(...q);
   }
 
   private weave(plan: FlipPlan): World {
@@ -236,10 +247,10 @@ export class Game {
   // ---------------------------------------------------------------- run control
 
   /** One key, no loading: the home world never leaves memory. */
-  start(code: DreamCode, attract = false): void {
+  start(code: DreamCode, attract = false, mode: RunMode = 'dream'): void {
     this.attract = attract;
     if (this.building) {
-      this.queued = [code, attract];
+      this.queued = [code, attract, mode];
       return;
     }
     const from = this.world;
@@ -248,7 +259,20 @@ export class Game {
     this.loom.cancel();
     if (this.next) this.bury(this.next);
     this.next = null;
-    this.sim.reset(code);
+    this.mode = mode;
+    this.parked = -1;
+    this.sim.reset(code, mode);
+    if (mode !== 'dream') {
+      this.spells.clear();
+      this.conjure = null;
+    }
+    if (mode === 'homeward') {
+      // A few seconds of night, then first light.
+      const first = this.sim.director.at(1);
+      first.transition = 'bleed';
+      this.sim.director.force(1, flipById('morning') as Flip, [], 400);
+      this.sim.flip.plan = { ...this.sim.flip.plan, duration: 7 };
+    }
     if (attract) {
       this.spells.clear();
       this.conjure = null;
@@ -285,7 +309,7 @@ export class Game {
 
   /** Runs bent by a spell are fun, not records. */
   get counts(): boolean {
-    return this.spells.size === 0 && this.conjure === null;
+    return this.spells.size === 0 && this.conjure === null && this.mode === 'dream';
   }
 
   startFresh(depth: number): void {
@@ -579,6 +603,15 @@ export class Game {
         this.hitstop = 0.08;
         if (e.phase === 'dead') this.slowMo(0.22, 1.1);
         break;
+      case 'rings':
+        if (e.count === e.of) {
+          for (const color of [p.accent, 0xffffff]) fx.burst(26, c.x, c.y + 0.8, c.s, { color, speed: 11, life: 0.7, size: 0.13, along: c.speed * 0.9, up: 3, power: 4 });
+          this.rig.surge(60);
+        }
+        break;
+      case 'arrived':
+        this.parked = 0;
+        break;
       case 'wake':
         this.hitstop = 0.16;
         this.wakeT = 0;
@@ -594,7 +627,14 @@ export class Game {
     const p = this.world.def.palette;
     const fx = this.world.fx;
     if (kind === 'mote') fx.burst(5, x, y + 0.6, s, { color: p.accent, speed: 4, life: 0.35, size: 0.09, along: c.speed * 0.9 });
-    else if (kind === 'shard') {
+    else if (kind === 'memory') {
+      // Everything gets quiet for a moment.
+      this.slowMo(0.5, 1.3);
+      this.post.flashColor = new THREE.Vector3(1, 0.62, 0.26);
+      this.post.flash = 0.35;
+      fx.ring(x, 0.1, s, 16, 0xffc46a, 1.1, 2.5);
+      fx.burst(46, x, y + 1.6, s, { color: 0xffc46a, speed: 9, life: 1.3, size: 0.14, along: c.speed * 0.85, up: 3, power: 3 });
+    } else if (kind === 'shard') {
       for (const color of [0xff4fd8, 0x4fd8ff, 0xfff04f]) fx.burst(18, x, y + 1, s, { color, speed: 10, life: 0.9, size: 0.14, along: c.speed * 0.85, up: 4, power: 4 });
       this.slowMo(0.55, 0.12);
       this.post.punch = 0.6;
@@ -602,7 +642,7 @@ export class Game {
       fx.burst(24, x, y + 1.2, s, { color: p.accent, speed: 8, life: 0.5, size: 0.12, along: c.speed * 0.9 });
       this.rig.surge(35);
     } else if (kind === 'ramp' || kind === 'bounce') {
-      const air = 0.55 + this.world.rng.next() * 0.3;
+      const air = 0.7 + this.world.rng.next() * 0.25;
       const steer = g.lastInput.steer;
       if (Math.abs(steer) > 0.3) this.car.spin('z', -Math.sign(steer), air);
       else this.car.spin(this.world.rng.pick(['x', 'x', 'y', 'z'] as const), this.world.rng.sign(), air);
@@ -638,7 +678,7 @@ export class Game {
     );
     this.car.update(
       w,
-      { x, y, s, vx: c.vx, vy: c.vy, speed: c.speed, steer: g.lastInput.steer, boost: c.boosting ? 1 : 0, grounded: c.grounded, invuln: c.invuln, delirium: g.delirium },
+      { x, y, s, vx: c.vx, vy: c.vy, speed: c.speed, steer: c.wheel, climb: c.ride && !c.ride.flying && c.y > ground + 0.01 ? 0.25 : 0, boost: c.boosting ? 1 : 0, grounded: c.grounded, invuln: c.invuln, delirium: g.delirium },
       dt, this.calm,
     );
     if (dt > 0 && c.boosting && !g.awake) {
@@ -658,6 +698,11 @@ export class Game {
 
     this.projectSun(w);
     this.wake(dt);
+    if (this.parked >= 0 && this.phase === 'drive') {
+      this.parked += dt;
+      this.post.white = clamp((this.parked - 1.4) / 1.6, 0, 1);
+      if (this.parked > 3.1) this.setPhase('ending');
+    }
     const p = this.post;
     p.flash = Math.max(0, p.flash - dt * 3.2);
     p.punch = damp(p.punch, 0, 6, dt);

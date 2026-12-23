@@ -10,6 +10,8 @@ export interface CarMotion {
   vy: number;
   speed: number;
   steer: number;
+  /** Climb of the ramp under the car, in radians. */
+  climb: number;
   boost: number;
   grounded: boolean;
   invuln: number;
@@ -30,6 +32,8 @@ export class CarRig {
   private squash = new Spring(0, 300, 14);
   private wheel = 0;
   private boost = 0;
+  private lastVx = 0;
+  private lean = 0;
   private trick: { axis: 'x' | 'y' | 'z'; dir: number; t: number; len: number } | null = null;
   private morph = 1;
   scale = 1;
@@ -75,10 +79,14 @@ export class CarRig {
 
   update(w: World, m: CarMotion, dt: number, calm: boolean): void {
     this.boost = damp(this.boost, m.boost, 7, dt);
-    const bank = m.grounded ? 0.0105 : -0.019;
-    const roll = this.roll.step(m.vx * bank, dt);
-    const pitch = this.pitch.step((m.grounded ? 0 : clamp(m.vy * 0.016, -0.32, 0.36)) + this.boost * 0.055, dt);
-    const yaw = this.yaw.step(-Math.atan2(m.vx, Math.max(m.speed, 25)) * 1.05, dt);
+    // The body leans on the change of direction first and on the direction itself after.
+    const push = (m.vx - this.lastVx) / Math.max(dt, 1e-3);
+    this.lastVx = m.vx;
+    this.lean = damp(this.lean, clamp(push * 0.0011, -0.2, 0.2), 9, dt);
+    const roll = this.roll.step(m.grounded ? m.vx * 0.0062 + this.lean : m.vx * -0.019, dt);
+    const pitch = this.pitch.step((m.grounded ? m.climb : clamp(m.vy * 0.016, -0.32, 0.36)) + this.boost * 0.055, dt);
+    // The nose points where the wheels are going, a little before the car does.
+    const yaw = this.yaw.step(-Math.atan2(m.vx, Math.max(m.speed, 25)) * 0.85 - m.steer * 0.13 * (m.grounded ? 1 : 0.3), dt);
     const sink = clamp(this.sink.step(0, dt), -0.32, 0.4);
     const sq = clamp(this.squash.step(0, dt), -0.42, 0.42);
     this.wheel += m.speed * dt * 2.4;

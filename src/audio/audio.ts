@@ -166,7 +166,7 @@ export class Sound {
     }
     const spec = s.flip.def.music;
     const open = (spec.tone ?? 13000) * (0.75 + heat * 0.35 + (c.boosting ? 0.25 : 0)) * (g.slow < 0.9 ? 0.45 : 1);
-    const cut = g.phase === 'pause' ? 480 : g.phase === 'over' ? 900 : g.attract ? 3800 : open;
+    const cut = g.phase === 'pause' ? 480 : g.phase === 'over' ? 900 : g.phase === 'ending' ? 2400 : g.attract ? 3800 : open;
     this.tone.frequency.setTargetAtTime(clamp(cut, 200, 16000), now, 0.09);
   }
 
@@ -255,6 +255,18 @@ export class Sound {
       case 'wake':
         this.alarm(t + 0.5);
         break;
+      case 'rings':
+        if (e.count === e.of) [0, 2, 4, 7, 9].forEach((k, i) => VOICES.bell(c, { f: this.tuned(k) * 2, t: t + 0.12 + i * 0.07, dur: 0.35, v: 0.7, out }));
+        break;
+      case 'lesson':
+        if (e.phase === 'done') [2, 4, 7].forEach((k, i) => VOICES['music-box'](c, { f: this.tuned(k), t: t + i * 0.09, dur: 0.25, v: 1, out }));
+        else VOICES['music-box'](c, { f: this.tuned(0), t, dur: 0.2, v: 0.6, out });
+        break;
+      case 'arrived':
+        // The handbrake, then the engine ticking as it cools.
+        for (let i = 0; i < 5; i++) hiss(c, n, t + i * 0.045, { v: 0.16, type: 'bandpass', f: 1500, q: 2, d: 0.012, out });
+        for (let i = 0; i < 7; i++) tone(c, t + 1.1 + i * i * 0.13, { type: 'triangle', f: 2300 - i * 90, v: 0.045, d: 0.012, time: 0.03, out });
+        break;
       case 'cue':
         this.cue(e.name, t, e.x ?? car.x);
         break;
@@ -281,6 +293,13 @@ export class Sound {
       this.combo = t - this.comboAt < 0.9 ? Math.min(this.combo + 1, 11) : 0;
       this.comboAt = t;
       VOICES['music-box'](c, { f: this.tuned(this.combo), t, dur: 0.1, v: 0.55, out });
+    } else if (kind === 'memory') {
+      // A lamp switch, then a warm chord that takes its time.
+      hiss(c, this.noise, t, { v: 0.2, type: 'bandpass', f: 2600, q: 3, d: 0.008, out });
+      [0, 2, 4, 7].forEach((k, i) => {
+        VOICES.keys(c, { f: this.tuned(k), t: t + 0.05 + i * 0.1, dur: 1.6, v: 0.8, out });
+        VOICES['music-box'](c, { f: this.tuned(k) * 2, t: t + 0.5 + i * 0.16, dur: 0.6, v: 0.55, out });
+      });
     } else if (kind === 'shard') for (let i = 0; i < 7; i++) VOICES.glass(c, { f: this.tuned(i + 2) * 2, t: t + i * 0.055, dur: 0.3, v: 0.85, out });
     else if (kind === 'ring') {
       VOICES.bell(c, { f: this.tuned(3), t, dur: 0.2, v: 0.9, out });

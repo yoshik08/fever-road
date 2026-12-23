@@ -1,8 +1,9 @@
-import { dailyCode } from './core/rng';
+import { dailyCode, randomCode, type DreamCode } from './core/rng';
 import type { Best, Save } from './core/save';
-import { FLIPS } from './flips';
+import { DREAMS, FLIPS, HOME } from './flips';
+import { MODS } from './flips/mods';
 import { CARS, CAR_IDS, type CarId } from './render/cars';
-import { poolSize } from './sim/director';
+import { FlipDirector, poolSize } from './sim/director';
 import type { Sim } from './sim/sim';
 
 export interface Mood {
@@ -26,7 +27,7 @@ export const MOODS: Record<string, Mood> = {
 
 export type Unlock = { kind: 'depth'; depth: number; at: number } | { kind: 'car'; id: CarId; at: number } | { kind: 'mood'; id: string; at: number };
 
-const normals = FLIPS.filter((f) => f.kind === 'normal').length;
+const normals = DREAMS.filter((f) => f.kind === 'normal').length;
 export const MAX_DEPTH = Math.max(0, Math.ceil((normals - poolSize(0)) / 3));
 
 /** One ladder for everything. Shards never have to be spent; the dream simply gets larger. */
@@ -45,12 +46,34 @@ export const UNLOCKS: readonly Unlock[] = (() => {
   return out;
 })();
 
-export const depthOf = (shards: number): number => UNLOCKS.reduce((d, u) => (u.kind === 'depth' && u.at <= shards ? Math.max(d, u.depth) : d), 0);
+type Progress = Pick<Save, 'shards' | 'memories'>;
+/** There are always at least eight dreams left with a dark window, so the way home is never waiting for shards. */
+const byWindows = (s: Progress): number => Math.min(MAX_DEPTH, Math.max(0, Math.ceil((s.memories.length + 8 - poolSize(0)) / 3)));
+export const depthOf = (s: Progress): number => UNLOCKS.reduce((d, u) => (u.kind === 'depth' && u.at <= s.shards ? Math.max(d, u.depth) : d), byWindows(s));
+
+/** A new dream, and out of a handful the one that soonest leads past windows that are still dark. */
+export function freshCode(s: Save): DreamCode {
+  const depth = depthOf(s);
+  let best = randomCode(depth);
+  let most = -1;
+  for (let i = 0; i < 14; i++) {
+    const code = i === 0 ? best : randomCode(depth);
+    const d = new FlipDirector(code, FLIPS, MODS, HOME);
+    let worth = 0;
+    for (let k = 1; k < 7; k++) {
+      const f = d.at(k).flip;
+      if (f.kind === 'normal' && !s.memories.includes(f.id)) worth += 1 / k + 0.4;
+    }
+    if (worth > most) [best, most] = [code, worth];
+  }
+  return best;
+}
 /** The goose is never handed out. Ask for it by name, or dream every dream there is. */
 export const hasCar = (s: Save, id: CarId): boolean =>
-  id === 'dreamer' || (id === 'goose' && (s.secrets.includes('goose') || FLIPS.every((f) => (s.seen[f.id] ?? 0) > 0))) || UNLOCKS.some((u) => u.kind === 'car' && u.id === id && u.at <= s.shards);
+  id === 'dreamer' || (id === 'goose' && (s.secrets.includes('goose') || DREAMS.every((f) => (s.seen[f.id] ?? 0) > 0))) || UNLOCKS.some((u) => u.kind === 'car' && u.id === id && u.at <= s.shards);
 export const hasMood = (s: Save, id: string): boolean => id === 'fever' || UNLOCKS.some((u) => u.kind === 'mood' && u.id === id && u.at <= s.shards);
-export const nextUnlock = (shards: number): Unlock | undefined => UNLOCKS.find((u) => u.at > shards);
+const news = (s: Progress, u: Unlock): boolean => u.kind !== 'depth' || u.depth > byWindows(s);
+export const nextUnlock = (s: Progress): Unlock | undefined => UNLOCKS.find((u) => u.at > s.shards && news(s, u));
 
 export function describe(u: Unlock): string {
   if (u.kind === 'depth') return `Dream depth ${u.depth}: three new flips`;
@@ -68,10 +91,9 @@ export interface Result {
 }
 
 /** Folds a finished run into the save. */
-export function bank(save: Save, g: Sim): Result {
+export function bank(save: Save, g: Sim, before = save.shards): Result {
   const st = g.stats;
   const run: Best = { score: Math.floor(g.score), distance: Math.floor(st.distance), flips: st.flips, code: g.code.text };
-  const before = save.shards;
   save.shards += st.shards;
   save.runs++;
   save.totals.distance += run.distance;
@@ -89,7 +111,7 @@ export function bank(save: Save, g: Sim): Result {
     dailyRecord = !old || run.score > old.score;
     if (dailyRecord) save.daily[today.words] = run;
   }
-  return { score: run.score, record, daily, dailyRecord, unlocked: UNLOCKS.filter((u) => u.at > before && u.at <= save.shards), best: save.best as Best };
+  return { score: run.score, record, daily, dailyRecord, unlocked: UNLOCKS.filter((u) => u.at > before && u.at <= save.shards && news(save, u)), best: save.best as Best };
 }
 
 // ------------------------------------------------------------------ polaroids

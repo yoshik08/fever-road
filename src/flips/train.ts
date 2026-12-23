@@ -57,6 +57,7 @@ export default defineFlip({
     },
   },
   bans: ['moon'],
+  windowAt: (s) => Math.floor(s / CAR) * CAR + 27,
   captions: ['Where was I.', 'The dining carriage is serving yesterday.', 'Tickets, please. No, the other kind.'],
   tick(g) {
     g.flip.force = Math.sin(g.flip.t * 1.7) * 7;

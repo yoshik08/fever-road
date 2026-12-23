@@ -687,6 +687,25 @@ const DEFAULT_SKINS: Record<Kind, SkinSpec> = {
     },
     frag: 'if(vM.z>.5){float d=length(o.l.xz);o.alb=uAcc;o.emi=uAcc*(1.+1.8*step(.5,fract(d*1.1-uTime*1.6)));}',
   },
+  // The one thing every dream has in common: a window with the light on.
+  memory: {
+    geo: (k) => {
+      const f = 0x5a3416;
+      for (const s of [-1, 1]) k.rbox(0.2, 3.1, 0.3, 0.06, { p: [s * 1.2, 1.75, 0], c: f, m: M.gloss });
+      for (const y of [0.25, 3.25]) k.rbox(2.6, 0.2, 0.34, 0.06, { p: [0, y, 0], c: f, m: M.gloss });
+      k.rbox(2.9, 0.14, 0.7, 0.05, { p: [0, 0.14, 0.12], c: f, m: M.gloss });
+      k.box(0.1, 2.9, 0.16, { p: [0, 1.75, 0], c: f, m: M.gloss });
+      k.box(2.3, 0.1, 0.16, { p: [0, 1.75, 0], c: f, m: M.gloss });
+      k.plane(2.3, 2.9, { p: [0, 1.75, 0], m: M.glow(1) });
+      k.cyl(0.16, 1.5, 60, { p: [0, 31, 0], m: M.glow(0.5) }, 14, 1, true);
+    },
+    double: true,
+    vert: 'if(position.y<4.){p*=1.35;p.xz=rot(sin(uTime*.9)*.22)*p.xz;}else p.xz*=1.7;p.y+=.12*sin(uTime*2.+b.y*6.);',
+    frag: `o.fog=.12;if(vM.z>.7){vec2 q=o.l.xy-vec2(0.,1.75);float cu=smoothstep(.55,1.1,abs(q.x)+.07*sin(q.y*9.));vec3 warm=mix(vec3(2.4,1.35,.42),vec3(1.5,.42,.16),cu);
+      // Somebody is sitting inside, reading aloud
+      float hd=smoothstep(.02,.0,length((q-vec2(.42,-.28))*vec2(1.,.9))-.27);float bd=smoothstep(.03,.0,length((q-vec2(.5,-1.25))*vec2(1.,.75))-.55);warm=mix(warm,vec3(.16,.05,.03),max(hd,bd)*.85);o.alb=vec3(0.);o.emi=warm*(1.05+.12*sin(uTime*7.)*(1.-uCalm));}
+      else if(vM.z>.3){float h=sat((o.l.y-4.)/52.);if(fract(gl_FragCoord.x*.5+gl_FragCoord.y*.25)>(1.-h)*.62)discard;o.alb=vec3(0.);o.emi=vec3(1.9,1.0,.28)*(1.-h);}`,
+  },
   door: {
     geo: (k) => {
       k.box(0.35, 4.8, 0.4, { p: [-1.75, 2.4, 0], c: 0xf4efe4, m: M.satin });

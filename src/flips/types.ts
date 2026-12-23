@@ -126,7 +126,7 @@ export interface SpawnSpec {
   custom?: (g: Sim, s: number) => number;
 }
 
-export type FlipKind = 'home' | 'normal' | 'boss' | 'secret';
+export type FlipKind = 'home' | 'normal' | 'boss' | 'secret' | 'finale';
 
 /** One dream. `build` queues GPU work, `enter/update/exit` animate it, `start/tick/hazard` are gameplay. */
 export interface Flip {
@@ -167,6 +167,8 @@ export interface Flip {
   pickup?(e: Entity, g: Sim): void;
   /** Something was bounced off, in flips with `bumpers`. */
   bumped?(e: Entity, g: Sim): void;
+  /** Moves the lit window to a place that exists, on roads with gaps of their own. */
+  windowAt?(s: number): number;
 }
 
 type FlipInput = Omit<Flip, 'kind' | 'duration' | 'physics' | 'spawn' | 'look' | 'enter' | 'update' | 'exit'> &

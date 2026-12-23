@@ -38,7 +38,7 @@ export function sleepwalk(g: Sim): Controls {
         const clear = d - e.w - 1.1;
         if (clear < 0) cost += (60 + 20 * -clear) / (0.25 + eta);
         else if (clear < 1) cost += (1 - clear) * 2;
-      } else if (d < e.w) cost -= e.kind === 'shard' ? 3 : e.kind === 'mote' ? 0.35 : e.kind === 'door' ? 6 : 1;
+      } else if (d < e.w) cost -= e.kind === 'shard' ? 3 : e.kind === 'mote' ? 0.35 : e.kind === 'memory' ? 9 : e.kind === 'door' ? 6 : 1;
     }
     for (const h of g.holes) {
       if (h.w > 0 && h.s1 > c.s && h.s0 < c.s + speed * 1.2) cost += Math.max(0, Math.abs(x - h.x) - h.w * 0.5) * 9;
@@ -62,7 +62,7 @@ export function sleepwalk(g: Sim): Controls {
     if (ds > 0 && ds < speed * 0.09 && Math.abs(c.x - h.x) >= h.w) jump = true;
   }
 
-  const steer = clamp((best - c.x) * 0.55 - c.vx * 0.05, -1, 1);
+  const steer = clamp((best - c.x) * 0.5 - c.vx * 0.055, -1, 1);
   const edge = jump && c.grounded;
   return { steer, boost: c.boost > 0.55 || (c.boosting && c.boost > 0.12), jump: jump || c.vy > 0 || f.phys.glide < 1, jumpEdge: edge };
 }

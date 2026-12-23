@@ -1,11 +1,11 @@
 export const DT = 1 / 120;
 
 export type HazardKind = 'block' | 'bar' | 'tower' | 'wall' | 'mover' | 'roller' | 'slam';
-export type PickupKind = 'mote' | 'shard' | 'ring' | 'pad' | 'ramp' | 'bounce' | 'door';
+export type PickupKind = 'mote' | 'shard' | 'ring' | 'pad' | 'ramp' | 'bounce' | 'door' | 'memory';
 export type Kind = HazardKind | PickupKind;
 
 export const HAZARDS: readonly HazardKind[] = ['block', 'bar', 'tower', 'wall', 'mover', 'roller', 'slam'];
-export const PICKUPS: readonly PickupKind[] = ['mote', 'shard', 'ring', 'pad', 'ramp', 'bounce', 'door'];
+export const PICKUPS: readonly PickupKind[] = ['mote', 'shard', 'ring', 'pad', 'ramp', 'bounce', 'door', 'memory'];
 export const KINDS: readonly Kind[] = [...HAZARDS, ...PICKUPS];
 const HAZARD_SET = new Set<Kind>(HAZARDS);
 export const isHazard = (k: Kind): k is HazardKind => HAZARD_SET.has(k);
@@ -30,6 +30,10 @@ export interface Entity {
   vs: number;
   /** 0..1 constant for shape variation. */
   seed: number;
+  /** Flight a ramp or trampoline sends the car on: length along the road, height of the arc, and where across it aims. */
+  len: number;
+  rise: number;
+  aim: number;
   /** Lane, note or other per-flip tag. */
   tag: number;
   born: number;
@@ -78,6 +82,18 @@ export const BASE_PHYSICS: Physics = {
   airJumps: 0,
 };
 
+/** Ramps are six metres long and this high at the lip. */
+export const RAMP_HALF = 3;
+export const RAMP_TOP = 1.5;
+
+/** Height above the road, `d` metres after the lip of a ramp or the middle of a trampoline. */
+export function flight(d: number, len: number, rise: number, from: number): number {
+  const u = Math.min(1, Math.max(0, d / len));
+  // Anything above the lip, from landing on the ramp out of a jump, is lost early so the rings still line up.
+  const over = Math.max(0, from - RAMP_TOP);
+  return (from - over) * (1 - u) + over * (1 - u) ** 5 + 4 * rise * u * (1 - u);
+}
+
 export type ModKind = 'physics' | 'palette' | 'camera' | 'effects';
 
 export type SimEvent =
@@ -97,6 +113,9 @@ export type SimEvent =
   | { type: 'boost'; on: boolean }
   | { type: 'boss'; phase: 'hurt' | 'dead'; hp: number }
   | { type: 'cue'; name: string; x?: number; s?: number; y?: number }
+  | { type: 'rings'; count: number; of: number }
+  | { type: 'lesson'; step: string; phase: 'start' | 'done' }
+  | { type: 'arrived' }
   | { type: 'wake' };
 
 export interface LogEntry {

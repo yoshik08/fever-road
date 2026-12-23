@@ -6,7 +6,9 @@ import type { Modifier } from './flips/types';
 import type { QualityId } from './render/quality';
 import { CARS, CAR_IDS, type CarId } from './render/cars';
 import { sleepwalk } from './sim/bot';
+import { freshCode } from './meta';
 import { TRANSITIONS, type TransitionId } from './sim/director';
+import type { RunMode } from './sim/sim';
 import { DT } from './sim/types';
 
 /** F3 overlay. */
@@ -113,7 +115,7 @@ export function installDebug(game: Game, audio: (reset?: boolean) => unknown, ta
     audio,
     tail,
     setQuality: (id: QualityId) => game.setup(id, null),
-    start: (seed: string, depth = 99) => game.start(seed.includes(':') ? parseCode(seed, depth) : makeCode(seed, depth)),
+    start: (seed: string, depth = 99, mode: RunMode = 'dream') => game.start(seed.includes(':') ? parseCode(seed, depth) : makeCode(seed, depth), false, mode),
     autopilot: (on: boolean) => {
       game.autopilot = on;
     },
@@ -173,6 +175,8 @@ export function installDebug(game: Game, audio: (reset?: boolean) => unknown, ta
       g.flip.nextRow = 1e9;
       return g;
     },
+    /** What "Fall asleep" would pick for this save. */
+    fresh: (save: typeof game.save) => freshCode(save),
     /** Drives one flip on several seeds without drawing it. Averages for the fairness table. */
     fair: (id: string, runs: number) => {
       const def = flipById(id);

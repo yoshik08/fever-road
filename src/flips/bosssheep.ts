@@ -53,8 +53,8 @@ export default defineFlip({
     custom: (g: Sim, s: number) => {
       const r = g.flip.rng;
       if (r.chance(0.16)) {
-        g.spawn('ramp', s, r.range(-5, 5));
-        return metres(g, 1);
+        const [ramp] = g.ramp(s, r.range(-5, 5));
+        return (ramp?.len ?? 40) + metres(g, 0.3);
       }
       const n = r.int(1, 3);
       for (let i = 0; i < n; i++) {

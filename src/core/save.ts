@@ -1,8 +1,9 @@
+import { defaultBindings, type Bindings } from './bindings';
 import type { QualityId } from '../render/quality';
 import type { CarId } from '../render/cars';
 
 const KEY = 'fever-road';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export interface Settings {
   quality: QualityId | 'auto';
@@ -12,6 +13,8 @@ export interface Settings {
   captions: boolean;
   costume: CarId | 'dream';
   mood: string;
+  steering: 'soft' | 'normal' | 'sharp';
+  controls: Bindings;
 }
 
 export interface Best {
@@ -34,6 +37,14 @@ export interface Save {
   seen: Record<string, number>;
   mods: Record<string, number>;
   secrets: string[];
+  /** Flips whose lit window has been reached. The point of it all. */
+  memories: string[];
+  /** Things said at the bedside that have been heard, by number of memories. */
+  heard: number[];
+  /** The first drive has been taken or skipped. */
+  taught: boolean;
+  /** Times the car has been parked. */
+  home: number;
   totals: { distance: number; nears: number; smashes: number; bosses: number; sheep: number };
 }
 
@@ -42,7 +53,7 @@ export function freshSave(): Save {
     version: SAVE_VERSION,
     noticed: false,
     autoQuality: null,
-    settings: { quality: 'auto', calm: false, music: 0.8, sfx: 0.9, captions: true, costume: 'dream', mood: 'fever' },
+    settings: { quality: 'auto', calm: false, music: 0.8, sfx: 0.9, captions: true, costume: 'dream', mood: 'fever', steering: 'normal', controls: defaultBindings() },
     shards: 0,
     runs: 0,
     best: null,
@@ -50,6 +61,10 @@ export function freshSave(): Save {
     seen: {},
     mods: {},
     secrets: [],
+    memories: [],
+    heard: [],
+    taught: false,
+    home: 0,
     totals: { distance: 0, nears: 0, smashes: 0, bosses: 0, sheep: 0 },
   };
 }
@@ -60,6 +75,7 @@ const isObject = (v: unknown): v is Loose => typeof v === 'object' && v !== null
 /** Step-by-step upgrades. Entry n turns version n into n + 1. */
 const MIGRATIONS: Record<number, (s: Loose) => Loose> = {
   1: (s) => ({ ...s, mods: {}, secrets: [], version: 2 }),
+  2: (s) => ({ ...s, memories: [], heard: [], taught: false, home: 0, version: 3 }),
 };
 
 /** Keeps the shape of `base`, taking over only values of the right type. */

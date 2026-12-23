@@ -1,3 +1,4 @@
+import { cleanBindings, codeOf, type Action, type Bindings } from './bindings';
 import { clamp } from './math';
 
 /** Exactly what one simulation step sees. */
@@ -8,50 +9,110 @@ export interface Controls {
   jump: boolean;
   /** Jump went down since the last step. */
   jumpEdge: boolean;
+  /** How quickly the wheel answers. 1 is normal. */
+  feel?: number;
 }
 
 export type Command = 'restart' | 'pause' | 'confirm' | 'back' | 'debug' | 'up' | 'down' | 'left' | 'right' | 'retry' | 'photo';
 
 const DEADZONE = 0.18;
 
-/** Collects keyboard, gamepad and touch into three verbs. */
+/** Collects keyboard, mouse, gamepad and touch into three verbs. */
 export class Input {
-  readonly keys = new Set<string>();
+  /** Every key, mouse button and pad button that is down, by code. */
+  readonly down = new Set<string>();
+  private bindings: Bindings = cleanBindings(null);
   private jumpQueued = false;
-  private padJump = false;
-  private padButtons: boolean[] = [];
   private touchSteer = 0;
   private touchBoost = false;
   private touchJump = false;
   private touches = new Map<number, { x: number; y: number; t: number; side: number; boost: boolean }>();
+  private touchedAt = -1e9;
+  private stick = 0;
   /** Set by tests and by the title screen. */
   override: Controls | null = null;
   usingTouch = false;
+  /** The last thing used was a gamepad, so hints should name its buttons. */
+  usingPad = false;
+  feel = 1;
+  /** Mouse buttons only drive the car while the car is being driven. */
+  driving: () => boolean = () => false;
   onCommand: (c: Command) => void = () => {};
   onAnyKey: (e: Event) => void = () => {};
   onType: (ch: string) => void = () => {};
   /** While a text field has focus the game must not eat keys. */
   typing = false;
+  /** The controls screen waits for the next button. Returns true once it took it. */
+  capture: ((code: string) => void) | null = null;
 
   constructor(surface: HTMLElement) {
     addEventListener('keydown', (e) => {
       this.onAnyKey(e);
       if (this.typing) return;
+      const code = codeOf(e);
+      if (this.capture) {
+        e.preventDefault();
+        if (!e.repeat) this.capture(code);
+        return;
+      }
       // Enter and Space must not also press the focused button by themselves.
-      if (/^(Arrow|Space|Enter|NumpadEnter|F3)/.test(e.code)) e.preventDefault();
+      if (/^(Arrow|Space|Enter|NumpadEnter|F3|Alt|Backspace)/.test(code) || (this.driving() && this.bound(code))) e.preventDefault();
       if (e.repeat) return;
-      this.keys.add(e.code);
-      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') this.jumpQueued = true;
+      this.usingPad = false;
+      this.press(code);
       if (e.key.length === 1) this.onType(e.key.toLowerCase());
-      const cmd = KEY_COMMANDS[e.code];
-      if (cmd) this.onCommand(cmd);
+      const fixed = MENU_KEYS[code];
+      // Space is a jump on the road and a yes in a menu, never both.
+      if (fixed && !(this.driving() && this.bound(code))) this.onCommand(fixed);
+      else this.command(code);
     });
-    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('keyup', (e) => this.down.delete(codeOf(e)));
     addEventListener('blur', () => this.clear());
+
+    surface.addEventListener('mousedown', (e) => {
+      // Phones send a fake click after every touch.
+      if (performance.now() - this.touchedAt < 900) return;
+      const code = `Mouse${e.button}`;
+      if (this.capture) {
+        e.preventDefault();
+        // The click that belongs to this press would open the slot again.
+        const eat = (c: Event): void => {
+          c.stopPropagation();
+          c.preventDefault();
+        };
+        if (e.button === 0) {
+          addEventListener('click', eat, { capture: true, once: true });
+          addEventListener('mouseup', () => setTimeout(() => removeEventListener('click', eat, { capture: true })), { once: true });
+        }
+        this.capture(code);
+        return;
+      }
+      if (!this.driving()) return;
+      e.preventDefault();
+      this.press(code);
+      this.command(code);
+    });
+    addEventListener('mouseup', (e) => {
+      if (e.button > 2) e.preventDefault();
+      this.down.delete(`Mouse${e.button}`);
+    });
+    surface.addEventListener('wheel', (e) => {
+      if (this.capture) this.capture(e.deltaY < 0 ? 'WheelUp' : 'WheelDown');
+      else if (this.driving()) {
+        const code = e.deltaY < 0 ? 'WheelUp' : 'WheelDown';
+        this.press(code);
+        this.command(code);
+        // A wheel has no "up"; let a notch count as a short press.
+        setTimeout(() => this.down.delete(code), 130);
+      }
+    }, { passive: true });
+    surface.addEventListener('contextmenu', (e) => e.preventDefault());
+
     surface.addEventListener('pointerdown', (e) => {
       this.onAnyKey(e);
       if (e.pointerType !== 'touch') return;
       this.usingTouch = true;
+      this.touchedAt = performance.now();
       const side = e.clientX < innerWidth / 2 ? -1 : 1;
       this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), side, boost: false });
       this.readTouches();
@@ -73,13 +134,43 @@ export class Input {
       this.readTouches();
     });
     const end = (e: PointerEvent): void => {
+      if (e.pointerType === 'touch') this.touchedAt = performance.now();
       this.touches.delete(e.pointerId);
       this.touchJump = false;
       this.readTouches();
     };
     surface.addEventListener('pointerup', end);
     surface.addEventListener('pointercancel', end);
-    surface.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  rebind(raw: unknown): void {
+    this.bindings = cleanBindings(raw);
+    this.clear();
+  }
+
+  get map(): Bindings {
+    return this.bindings;
+  }
+
+  private bound(code: string): boolean {
+    return Object.values(this.bindings).some((l) => l.includes(code));
+  }
+
+  private is(a: Action, code: string): boolean {
+    return this.bindings[a].includes(code);
+  }
+
+  private held(a: Action): boolean {
+    return this.bindings[a].some((c) => c !== '' && this.down.has(c));
+  }
+
+  private press(code: string): void {
+    this.down.add(code);
+    if (this.is('jump', code)) this.jumpQueued = true;
+  }
+
+  private command(code: string): void {
+    for (const a of ['restart', 'pause', 'photo'] as const) if (this.is(a, code)) this.onCommand(a);
   }
 
   private readTouches(): void {
@@ -98,7 +189,7 @@ export class Input {
   }
 
   clear(): void {
-    this.keys.clear();
+    this.down.clear();
     this.touches.clear();
     this.touchSteer = 0;
     this.touchBoost = false;
@@ -108,75 +199,52 @@ export class Input {
 
   /** Once per rendered frame: gamepad has no events. */
   poll(): void {
-    this.padSteer = 0;
-    this.padBoost = false;
-    this.padHeld = false;
+    this.stick = 0;
     const pads = navigator.getGamepads?.() ?? [];
     for (const pad of pads) {
       if (!pad?.connected) continue;
       const raw = pad.axes[0] ?? 0;
       const mag = Math.abs(raw);
-      if (mag > DEADZONE) this.padSteer = Math.sign(raw) * Math.pow((mag - DEADZONE) / (1 - DEADZONE), 1.35);
-      const down = (i: number): boolean => pad.buttons[i]?.pressed ?? false;
-      if (down(14)) this.padSteer = -1;
-      if (down(15)) this.padSteer = 1;
-      this.padBoost = down(7) || down(2) || down(5) || (pad.buttons[7]?.value ?? 0) > 0.25;
-      const jump = down(0) || down(1);
-      if (jump && !this.padJump) this.jumpQueued = true;
-      this.padJump = jump;
-      this.padHeld = jump;
-      const edge = (i: number, c: Command): void => {
-        if (down(i) && !this.padButtons[i]) this.onCommand(c);
-      };
-      edge(0, 'confirm');
-      edge(9, 'pause');
-      edge(8, 'restart');
-      edge(3, 'restart');
-      edge(12, 'up');
-      edge(13, 'down');
-      edge(14, 'left');
-      edge(15, 'right');
-      this.padButtons = pad.buttons.map((b) => b.pressed);
+      if (mag > DEADZONE) {
+        this.stick = Math.sign(raw) * Math.min(1, (mag - DEADZONE) / (0.95 - DEADZONE));
+        this.usingPad = true;
+      }
+      pad.buttons.forEach((b, i) => {
+        const code = `Pad${i}`;
+        const on = b.pressed || b.value > 0.25;
+        if (!on) {
+          this.down.delete(code);
+          return;
+        }
+        if (this.down.has(code)) return;
+        this.usingPad = true;
+        if (this.capture) {
+          this.down.add(code);
+          this.capture(code);
+          return;
+        }
+        this.press(code);
+        const menu = PAD_MENU[i];
+        if (menu && !this.driving()) this.onCommand(menu);
+        else this.command(code);
+      });
       break;
     }
   }
-  private padSteer = 0;
-  private padBoost = false;
-  private padHeld = false;
 
   /** Consumes the jump edge, so call once per simulation step. */
   take(): Controls {
     if (this.override) return this.override;
-    const k = this.keys;
-    const l = k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0;
-    const r = k.has('ArrowRight') || k.has('KeyD') ? 1 : 0;
-    const steer = clamp(r - l + this.padSteer + this.touchSteer, -1, 1);
-    const jump = k.has('Space') || k.has('ArrowUp') || k.has('KeyW') || this.padHeld || this.touchJump;
-    const boost =
-      k.has('ShiftLeft') || k.has('ShiftRight') || k.has('ArrowDown') || k.has('KeyS') || k.has('KeyX') || this.padBoost || this.touchBoost;
+    const steer = clamp((this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0) + this.stick + this.touchSteer, -1, 1);
     const jumpEdge = this.jumpQueued;
     this.jumpQueued = false;
-    return { steer, boost, jump, jumpEdge };
+    return { steer, boost: this.held('boost') || this.touchBoost, jump: this.held('jump') || this.touchJump, jumpEdge, feel: this.feel };
   }
 }
 
-const KEY_COMMANDS: Record<string, Command | undefined> = {
-  KeyR: 'restart',
-  KeyT: 'retry',
-  Escape: 'pause',
-  KeyP: 'pause',
-  Enter: 'confirm',
-  NumpadEnter: 'confirm',
-  Space: 'confirm',
-  Backspace: 'back',
-  F3: 'debug',
-  F9: 'photo',
-  ArrowUp: 'up',
-  ArrowDown: 'down',
-  ArrowLeft: 'left',
-  ArrowRight: 'right',
-  KeyW: 'up',
-  KeyS: 'down',
-  KeyA: 'left',
-  KeyD: 'right',
+/** Menus keep these whatever the player has rebound, so nobody can lock themselves out. */
+const MENU_KEYS: Record<string, Command | undefined> = {
+  KeyT: 'retry', Escape: 'pause', Enter: 'confirm', NumpadEnter: 'confirm', Space: 'confirm', Backspace: 'back', F3: 'debug', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+  KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
 };
+const PAD_MENU: Record<number, Command | undefined> = { 0: 'confirm', 1: 'back', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 9: 'pause' };

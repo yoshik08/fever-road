@@ -1,6 +1,7 @@
 import { clamp, lerp } from '../core/math';
 import type { PatternId } from '../flips/types';
 import type { Sim } from './sim';
+import { flight, RAMP_HALF, RAMP_TOP, type Entity } from './types';
 
 const DEFAULT_WEIGHTS: Partial<Record<PatternId, number>> = {
   single: 2, pair: 3, gate: 3, hurdle: 2.4, slalom: 2, movers: 1.6, ramp: 1.8, motes: 2.2, pads: 1, wall: 1.2,
@@ -15,8 +16,15 @@ export const HORIZON = 460;
  */
 export function spawnAhead(g: Sim): void {
   const f = g.flip;
+  if (g.homeward && f.def.kind === 'home') return;
   while (f.nextRow < g.car.s + HORIZON) {
     const s = f.nextRow;
+    // The second window only stands there if the first was missed.
+    const w = f.windows[0];
+    if (w !== undefined && s + 60 > w) {
+      f.windows.shift();
+      if (!f.remembered) g.lightWindow(w);
+    }
     // Stop populating what the car can no longer reach before the flip.
     const custom = f.def.spawn.custom;
     const used = custom ? custom(g, s) : pattern(g, s);
@@ -114,15 +122,12 @@ export function run(g: Sim, id: PatternId, s: number): number {
     }
     case 'ramp': {
       const x = wrap ? lane() : lane() * 0.75;
-      g.spawn('ramp', s, x);
-      const len = metres(g, 1.15);
-      for (let i = 0; i < 3; i++) {
-        const t = (i + 1) / 4;
-        g.spawn('ring', s + 6 + len * t, x, 1.5 + 4 * 5.4 * t * (1 - t));
-      }
-      if (r.chance(0.35)) g.spawn('shard', s + 6 + len * 0.5, x, 6.4);
+      const [ramp] = g.ramp(s, x);
+      const len = (ramp as Entity).len;
+      if (r.chance(0.35)) g.spawn('shard', s + RAMP_HALF + len * 0.62, x, flight(len * 0.62, len, (ramp as Entity).rise, RAMP_TOP) - 0.3);
+      // Something to be glad you flew over.
       const n = r.int(1, 3);
-      for (let i = 0; i < n; i++) g.spawn('block', s + len * 0.5 + i * 5, clamp(x + r.range(-3, 3), -lim, lim));
+      for (let i = 0; i < n; i++) g.spawn('block', s + len * 0.4 + i * 5, clamp(x + r.range(-3, 3), -lim, lim));
       return len;
     }
     case 'motes': {
@@ -176,9 +181,16 @@ export function run(g: Sim, id: PatternId, s: number): number {
       const step = metres(g, 0.95);
       const n = r.int(2, 4);
       for (let i = 0; i < n; i++) {
-        g.spawn('bounce', s + i * step, x);
-        arc(g, s + i * step + 4, x, step - 6, 5, 3, 'mote');
-        x = clamp(x + r.range(-5, 5), -lim, lim);
+        const e = g.spawn('bounce', s + i * step, x);
+        const next = clamp(x + r.range(-5, 5), -lim, lim);
+        e.len = step;
+        e.rise = 5.4;
+        e.aim = next;
+        for (let k = 1; k <= 3; k++) {
+          const u = k / 4;
+          g.spawn('mote', e.s + step * u, x + (next - x) * Math.min(1, u * 1.35), flight(step * u, step, e.rise, 0.5) - 0.2);
+        }
+        x = next;
       }
       if (r.chance(0.4)) g.spawn('shard', s + step * 0.5, x, 6.5);
       return (n - 1) * step;

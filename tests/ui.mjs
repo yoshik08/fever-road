@@ -20,10 +20,12 @@ const { errors } = await session(
     await dbg((n) => {
       const s = window.__FEVER_DEBUG__.game.save;
       window.__FEVER_DEBUG__.flips().slice(1, 1 + n).forEach((f) => (s.seen[f.id] = 2));
+      s.memories.push('jelly', 'iris', 'piano');
       s.shards = 60;
     }, 5);
-    for (const [i, n] of [[3, 'codex'], [4, 'settings'], [2, 'code']]) {
-      for (let k = 0; k < i; k++) await page.keyboard.press('ArrowDown');
+    // Back returns to the item it came from, so these are steps from the last one.
+    for (const [i, n] of [[3, 'codex'], [1, 'settings'], [-2, 'code']]) {
+      for (let k = 0; k < Math.abs(i); k++) await page.keyboard.press(i > 0 ? 'ArrowDown' : 'ArrowUp');
       await page.keyboard.press('Enter');
       await sleep(250);
       if (n === 'codex') await page.keyboard.press('Tab'), await page.keyboard.press('Tab');
@@ -31,6 +33,8 @@ const { errors } = await session(
       await page.keyboard.press('Escape');
       await sleep(150);
     }
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Enter');
     await sleep(400);
     console.log('after Enter on title:', await where());
