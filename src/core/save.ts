@@ -15,6 +15,8 @@ export interface Settings {
   mood: string;
   steering: 'soft' | 'normal' | 'sharp';
   rumble: boolean;
+  /** Pictures a second at most, 0 for as many as the screen shows. */
+  fps: number;
   controls: Bindings;
 }
 
@@ -84,7 +86,7 @@ export function freshSave(): Save {
     results: {},
     noticed: false,
     autoQuality: null,
-    settings: { quality: 'auto', calm: false, music: 0.8, sfx: 0.9, captions: true, costume: 'dream', mood: 'fever', steering: 'normal', rumble: true, controls: defaultBindings() },
+    settings: { quality: 'auto', calm: false, music: 0.8, sfx: 0.9, captions: true, costume: 'dream', mood: 'fever', steering: 'normal', rumble: true, fps: 0, controls: defaultBindings() },
     shards: 0,
     runs: 0,
     best: null,

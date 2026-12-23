@@ -1,3 +1,4 @@
+import { Loom } from './render/loom';
 import type { Game } from './game';
 import { makeCode, parseCode } from './core/rng';
 import { FLIPS, flipById, HOME } from './flips';
@@ -57,6 +58,7 @@ export class DebugOverlay {
 
 export interface FeverDebug {
   ready: boolean;
+  shaders: typeof Loom.times;
   [key: string]: unknown;
 }
 
@@ -68,6 +70,7 @@ declare global {
 
 /** Exists only with `?debug=1`. Works in the production build. */
 export function installDebug(game: Game, audio: (reset?: boolean) => unknown, tail: (l: number[], p: number) => number): void {
+  Loom.times = [];
   const sim = game.sim;
   const modsOf = (ids: string[] = []): Modifier[] => ids.map((id) => modById(id)).filter((m): m is Modifier => m !== undefined);
   const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -107,7 +110,8 @@ export function installDebug(game: Game, audio: (reset?: boolean) => unknown, ta
   };
 
   window.__FEVER_DEBUG__ = {
-    ready: true,
+    get shaders() { return Loom.times; },
+    get ready() { return game.phase !== 'boot' && game.home?.ready === true; },
     game,
     sim,
     flips: () => [HOME, ...FLIPS].map((f) => ({ id: f.id, name: f.name, kind: f.kind, car: f.car, twist: f.twist })),

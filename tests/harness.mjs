@@ -8,8 +8,15 @@ export const root = fileURLToPath(new URL('..', import.meta.url));
 export const shotDir = fileURLToPath(new URL('../test-shots/', import.meta.url));
 mkdirSync(shotDir, { recursive: true });
 
+/**
+ * No graphics card, as in a cloud container: the processor draws. Everything works, only slowly, so pictures are smaller,
+ * patience is longer, and no timing means anything. On by itself on Linux; `FEVER_SOFT=1` or `=0` decides by hand.
+ */
+export const soft = process.env.FEVER_SOFT ? process.env.FEVER_SOFT === '1' : process.platform === 'linux';
+const PATIENCE = soft ? 6 : 1;
+const ANGLE = soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] : [`--use-angle=${process.platform === 'win32' ? 'd3d11' : process.platform === 'darwin' ? 'metal' : 'gl'}`];
 const FLAGS = [
-  '--enable-gpu', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=d3d11', '--mute-audio', '--disable-backgrounding-occluded-windows',
+  '--enable-gpu', '--ignore-gpu-blocklist', '--use-gl=angle', ...ANGLE, '--mute-audio', '--disable-backgrounding-occluded-windows',
   '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
 ];
 
@@ -25,6 +32,11 @@ export function gpuLoad() {
 
 /** Runs `fn(page, ctx)` and always closes browser and server. Resolves to the collected problems. */
 export async function session(fn, { width = 1920, height = 1080, query = 'debug=1', save = {}, args = [], init, limit = 50 } = {}) {
+  if (soft) {
+    const k = Math.min(1, 640 / Math.max(width, height));
+    [width, height] = [Math.round(width * k), Math.round(height * k)];
+    save = { ...save, settings: { ...(save.settings ?? {}), quality: 'low' }, autoQuality: 'low' };
+  }
   const { chromium } = await import('playwright');
   const { preview } = await import('vite');
   const errors = [];
@@ -35,10 +47,10 @@ export async function session(fn, { width = 1920, height = 1080, query = 'debug=
   let browser;
   // Watchdog: a stuck page must not hold a browser or a port.
   const guard = setTimeout(() => {
-    console.log(`TIMEOUT after ${limit} s\n${errors.slice(0, 4).join('\n---\n').slice(0, 3000)}`);
+    console.log(`TIMEOUT after ${limit * PATIENCE} s\n${errors.slice(0, 4).join('\n---\n').slice(0, 3000)}`);
     process.exitCode = 1;
     void browser?.close();
-  }, limit * 1000);
+  }, limit * PATIENCE * 1000);
   try {
     server = await preview({ root, logLevel: 'error', preview: { open: false, port: 0, host: '127.0.0.1' } });
     const url = server.resolvedUrls.local[0];
@@ -65,7 +77,7 @@ export async function session(fn, { width = 1920, height = 1080, query = 'debug=
     if (query.includes('debug=1')) {
       let settled = false;
       // Fail fast: a boot error never recovers, so do not sit out the whole timeout.
-      const ready = page.waitForFunction(() => window.__FEVER_DEBUG__?.ready === true, null, { timeout: 25000 }).then(() => true, () => false);
+      const ready = page.waitForFunction(() => window.__FEVER_DEBUG__?.ready === true, null, { timeout: 25000 * PATIENCE }).then(() => true, () => false);
       const broken = (async () => {
         while (errors.length === 0 && !settled) await sleep(100);
         if (settled) return true;

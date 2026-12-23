@@ -1,11 +1,10 @@
 import './style.css';
 import { Sound } from './audio/audio';
-import { makeCode } from './core/rng';
 import { loadSave } from './core/save';
 import { DebugOverlay, installDebug } from './debug';
 import { Game, titleCode } from './game';
 import type { QualityId } from './render/quality';
-import { avgTail, pickQuality } from './render/pick';
+import { avgTail, guessQuality } from './render/pick';
 import { OPENING } from './scenes/opening';
 import { Ui } from './ui/ui';
 
@@ -72,7 +71,7 @@ game.onFrame = () => {
   sound.update();
 };
 
-const wanted = (): QualityId => (save.settings.quality === 'auto' ? (save.autoQuality ?? 'high') : save.settings.quality);
+const wanted = (): QualityId => (save.settings.quality === 'auto' ? (save.autoQuality ??= guessQuality(game.rendererName)) : save.settings.quality);
 let target: QualityId = 'high';
 let building: Promise<void> | null = null;
 /** Presets can be flicked through faster than they can be built; only the last one counts. */
@@ -86,25 +85,33 @@ const rebuild = (q: QualityId): Promise<void> => {
 };
 ui.onQuality = () => void rebuild(wanted());
 
-// The game opens at the bedside. Roads are woven when somebody falls asleep.
+// The question about flashing lights needs no graphics. Whoever reads it does not notice that a bedroom is being built.
 game.lounge = true;
-await game.setup(wanted(), titleCode());
+if (!save.noticed) ui.notice();
+const boot = document.querySelector<HTMLElement>('#boot');
+const sorry = (text: string): void => {
+  boot?.remove();
+  const p = document.createElement('div');
+  p.className = 'sorry';
+  p.textContent = text;
+  const b = document.createElement('button');
+  b.textContent = 'Lie down again';
+  b.onclick = () => location.reload();
+  p.append(b);
+  surface.replaceChildren(p);
+};
+game.onBroken = () => sorry('The dream has come apart, and it is not your fault. Everything up to your last dream is saved.');
+if (params.get('debug') === '1') installDebug(game, (reset) => sound.measure(reset), avgTail);
+try {
+  await game.setup(wanted(), titleCode());
+} catch (e) {
+  sorry('The bedroom would not stand up. Closing other tabs with games or videos often helps.');
+  throw e;
+}
 requestAnimationFrame(game.frame);
 game.rest('title');
-
-if (params.get('debug') === '1') installDebug(game, (reset) => sound.measure(reset), avgTail);
-
-if (!save.noticed) {
-  ui.notice();
-  // The first launch reads a page of text anyway: the right moment to time some frames, and on a road, not in a room.
-  if (save.autoQuality === null) {
-    game.start(makeCode('TITLE-0', 99), true);
-    ui.notice();
-    const q = await pickQuality(game, rebuild);
-    save.autoQuality = q;
-    game.persist();
-    if (save.settings.quality === 'auto' && game.attract) await rebuild(q);
-    if (game.attract) game.rest('title');
-  }
+if (boot) {
+  boot.classList.add('gone');
+  setTimeout(() => boot.remove(), 600);
 }
 if (!save.opened) game.preload(OPENING);

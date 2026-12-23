@@ -41,8 +41,8 @@ const SALT = ((): string => {
 function make(o: MatOptions, vertexShader: string, fragmentShader: string, extra: Uniforms = {}): THREE.ShaderMaterial {
   const blend = o.blend ?? 'opaque';
   const m = new THREE.ShaderMaterial({
-    vertexShader: SALT ? vertexShader.replace(/\}\s*$/, `gl_Position.x+=${SALT}*.000001;}`) : vertexShader,
-    fragmentShader: SALT ? fragmentShader.replace(/\}\s*$/, `gl_FragColor.r+=${SALT}*.000001;}`) : fragmentShader,
+    vertexShader: SALT ? vertexShader.replace(/\}\s*$/, `gl_Position.x+=${SALT}*1e-10;}`) : vertexShader,
+    fragmentShader: SALT ? fragmentShader.replace(/\}\s*$/, `gl_FragColor.r+=${SALT}*1e-10;}`) : fragmentShader,
     defines: { QL: o.level },
     side: o.double || blend !== 'opaque' ? THREE.DoubleSide : THREE.FrontSide,
     transparent: blend !== 'opaque',

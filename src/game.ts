@@ -13,6 +13,8 @@ import { CameraRig, SHOTS } from './render/camera';
 import { CarRig } from './render/carrig';
 import { Loom } from './render/loom';
 import { Phantom } from './render/phantom';
+import { Gauge } from './render/gauge';
+import { learnQuality } from './render/pick';
 import { HIT, Post } from './render/post';
 import { Toys } from './render/toys';
 import { QUALITIES, type Quality, type QualityId } from './render/quality';
@@ -143,6 +145,7 @@ export class Game {
       console.error(`shader: ${log}\n${lines.slice(Math.max(0, n - 3), n + 2).join('\n')}`);
     };
     this.toys = new Toys(4);
+    this.gauge = new Gauge(this.renderer.getContext() as WebGL2RenderingContext);
     this.input = new Input(surface);
     this.input.onCommand = (c) => this.onCommand(c);
     this.input.driving = () => this.phase === 'drive' && !this.attract;
@@ -189,20 +192,29 @@ export class Game {
   // ---------------------------------------------------------------- setup
 
   /**
-   * On the automatic preset only: a whole flip below about 52 fps lowers the resolution one step, right after the
-   * wipe where nobody can tell. A new run tries full resolution again if there is room.
+   * On the automatic preset only: after a dream that was too much for the card the resolution goes down, right after the
+   * wipe where nobody can tell, and up again when there is room. What was learned decides the preset of the next launch.
    */
   private breathe(): void {
     const { sum, n } = this.load;
     this.load = { sum: 0, n: 0 };
+    const gpu = this.gauge.samples >= 5 ? this.gauge.ms : 0;
+    this.gauge.clear();
     if (this.save.settings.quality !== 'auto' || this.fixedSize || n < 90) return;
     const ms = sum / n;
-    const want = ms > 19 ? Math.max(0.5, this.renderScale * 0.82) : ms < 9 && this.sim.flip.plan.index === 0 ? 1 : this.renderScale;
-    if (Math.abs(want - this.renderScale) < 0.01) return;
+    this.save.autoQuality = learnQuality(this.quality.id, gpu, this.renderScale);
+    const now = this.renderScale;
+    // Aim for 11.5 ms of work on the card. A slow frame with an idle card is the processor's fault, and fewer pixels do not help it.
+    let want = gpu > 0 ? clamp(now * Math.sqrt(11.5 / gpu), now * 0.72, now * 1.25) : ms > 19 ? now * 0.82 : ms < 9 ? now * 1.2 : now;
+    if (gpu > 0 && gpu < 14.5 && want < now) want = now;
+    want = clamp(want, 0.5, 1);
+    if (want > 0.94) want = 1;
+    if (Math.abs(want - now) < 0.04) return;
     this.renderScale = want;
     this.resize();
   }
   private load = { sum: 0, n: 0 };
+  readonly gauge: Gauge;
   renderScale = 1;
 
   /** Builds everything for one quality level. Without a code the current run carries on. */
@@ -226,7 +238,8 @@ export class Game {
     this.loom = new Loom(this.renderer, this.rig.camera, this.quality);
     this.home = this.world = this.weave(this.sim.director.at(0));
     this.room = this.stage(ROOM, 0);
-    this.loom.start(this.home, [this.room]);
+    // The menus need the bedroom and nothing else. The road is woven while somebody reads them.
+    this.loom.start(this.lounge ? this.room : this.home, this.lounge ? [] : [this.room]);
     await this.loom.finish();
     if (this.lounge) this.world = this.room;
     else if (this.sim.flip.plan.index > 0) {
@@ -238,8 +251,8 @@ export class Game {
     this.post = new Post(this.renderer, this.world.scene, this.rig.camera, this.quality);
     this.post.calm = this.calm;
     this.phantom = this.post.phantom = new Phantom(this.quality);
-    this.loom.start(this.phantom.world);
-    await this.loom.finish();
+    this.loom.start(this.lounge ? this.home : this.phantom.world, this.lounge ? [this.phantom.world] : []);
+    if (!this.lounge) await this.loom.finish();
     this.resize();
     if (this.lounge) this.costume(this.room);
     else this.dress(true);
@@ -251,6 +264,7 @@ export class Game {
     this.last = 0;
     this.phase = was;
     this.building = false;
+    this.setCalm(this.calm);
     const q = this.queued;
     const f = this.queuedFilm;
     this.queued = this.queuedFilm = null;
@@ -298,6 +312,7 @@ export class Game {
     this.afterFilm = then;
     const todo = worlds.filter((w) => !w.ready);
     if (todo[0]) this.loom.start(todo[0], todo.slice(1));
+    if (!this.home.ready) this.loom.later([this.home, (this.phantom as Phantom).world]);
     this.input.clear();
     this.setPhase('film');
     this.onFilm(film);
@@ -372,13 +387,36 @@ export class Game {
     this.canvas.style.transform = '';
     this.sinking = -1;
     this.costume(this.room);
+    this.pave();
     this.input.clear();
     this.setPhase(phase);
   }
 
   private lie(dt: number): void {
     this.showRoom(dt, this.roomState(), 1.6);
-    if (!this.post.tearing) this.loom.work(2.5);
+    if (this.urge) {
+      this.loom.work(24);
+      if (this.home.ready) this.start(...this.urge);
+    } else if (!this.post.tearing) this.loom.work(2.5);
+  }
+
+  /** A run that begins as soon as the road is woven. */
+  private urge: [DreamCode, boolean, RunMode, Terms, Night | null] | null = null;
+
+  private hurry(): void {
+    if (this.home.ready) return;
+    if (this.loom.world !== this.home) this.pave();
+    this.loom.hasty = true;
+  }
+
+  /** Anything that takes over the loom drops the first road, so everybody who does gives it back here. */
+  private pave(): void {
+    if (!this.home.ready) this.loom.start(this.home, [(this.phantom as Phantom).world]);
+  }
+
+  /** Resolves once the first road is there. */
+  async paved(): Promise<void> {
+    while (this.building || !this.home?.ready) await new Promise((r) => setTimeout(r, 60));
   }
 
   /** One frame of the bedroom. `ease` is how fast the camera goes to where `view` wants it. */
@@ -521,6 +559,14 @@ export class Game {
       this.queued = [code, attract, mode, terms, night];
       return;
     }
+    if (!this.home.ready) {
+      // Somebody is quicker than the weaving. The bedroom stays until the road is there.
+      if (!this.lounge) this.rest('rest', 'wide');
+      this.urge = [code, attract, mode, terms, night];
+      this.hurry();
+      return;
+    }
+    this.urge = null;
     this.lounge = false;
     this.night = night;
     const from = this.world;
@@ -703,6 +749,8 @@ export class Game {
 
   setCalm(on: boolean): void {
     this.save.settings.calm = on;
+    // The question can be answered before the first world stands. Everything built later asks the save.
+    if (this.building || !this.post) return;
     for (const w of [this.world, this.home, this.room, this.next, ...(this.reel?.worlds ?? [])]) if (w) w.u['uCalm']!.value = on ? 1 : 0;
     if (this.lounge) this.costume(this.room);
     else this.dress(false);
@@ -730,10 +778,31 @@ export class Game {
   frame = (now: number): void => {
     requestAnimationFrame(this.frame);
     if (this.losing || this.phase === 'boot') return;
+    // Nobody needs a bedroom at 180 pictures a second, and a laptop fan is not part of the story.
+    const still = this.phase === 'pause' || (this.lounge && !this.post.tearing);
+    const cap = Math.min(this.save.settings.fps || 1000, this.trace ? 1000 : this.phase === 'pause' ? 30 : still ? 60 : 1000);
+    if (cap < 1000) {
+      // Due times instead of gaps, so 60 on a 144 Hz screen comes out as 60 and not as 48.
+      if (now < this.due - 1.2) return;
+      this.due = Math.max(this.due + 1000 / cap, now);
+    } else this.due = now;
     const raw = this.last === 0 ? 1 / 60 : (now - this.last) / 1000;
     this.last = now;
-    this.tick(raw);
+    try {
+      this.gauge.begin();
+      this.tick(raw);
+      this.stumbles = 0;
+    } catch (e) {
+      // One bad frame is forgiven. A dream that breaks sixty times a second is not.
+      if (++this.stumbles === 1) console.error(e);
+      if (this.stumbles > 20) this.onBroken(e);
+    } finally {
+      this.gauge.end();
+    }
   };
+  private due = 0;
+  private stumbles = 0;
+  onBroken: (e: unknown) => void = () => {};
 
   tick(raw: number): void {
     // The computer itself can stand still for a second (Windows holding its clock, a virus scan). The road must not

@@ -4,13 +4,31 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="theme-color" content="#05040a" />
-    <meta name="description" content="An endless drive through a dream that never stops mutating." />
+    <meta name="description" content="Five nights, one fever, thirty doors. Robin drives in his sleep, and something with porcelain hands does not want him to wake up." />
+    <meta property="og:title" content="FEVER ROAD" />
+    <meta property="og:type" content="website" />
+    <meta property="og:description" content="Five nights, one fever, thirty doors. Drive through a dream that never stops changing." />
+    <meta property="og:image" content="./cover.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="manifest" href="./app.webmanifest" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2305040a'/%3E%3Cpath d='M3 16q13-12 26 0q-13 12-26 0z' fill='%23ff3d1f'/%3E%3Cpath d='M14 27 15.4 9h1.2L18 27z' fill='%23fff0dc'/%3E%3C/svg%3E" />
     <title>FEVER ROAD</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #05040a; }
+      #boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 26px; background: #05040a; color: #f6efe4; font: 20px Bahnschrift, 'DIN Alternate', 'Roboto Condensed', system-ui, sans-serif; transition: opacity .5s; pointer-events: none; }
+      #boot.gone { opacity: 0; }
+      #boot i { position: relative; width: 190px; height: 92px; overflow: hidden; border-radius: 50%; background: #f6efe4; }
+      #boot i::before { content: ''; position: absolute; left: 50%; top: 50%; width: 66px; height: 66px; margin: -33px; border-radius: 50%; background: #05040a; box-shadow: 0 0 0 13px #ff5a2a; animation: look 5.2s ease-in-out infinite; }
+      #boot i::after { content: ''; position: absolute; inset: -4px; background: #2a1140; border-bottom: 5px solid #05040a; transform: translateY(-100%); animation: doze 5.2s ease-in-out infinite; }
+      @keyframes look { 0%, 20% { transform: translateX(-26px); } 34%, 58% { transform: translateX(24px); } 80%, 100% { transform: translateX(-26px); } }
+      @keyframes doze { 0% { transform: translateY(-62%); } 22% { transform: translateY(-30%); } 27% { transform: translateY(-66%); } 56% { transform: translateY(-26%); } 70%, 78% { transform: translateY(0); } 90%, 100% { transform: translateY(-62%); } }
+    </style>
   </head>
   <body>
     <canvas id="view"></canvas>
+    <div id="boot" role="status"><i></i><span>Falling asleep</span></div>
     <div id="ui"></div>
+    <noscript>This dream runs on JavaScript, and it is switched off in this browser.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

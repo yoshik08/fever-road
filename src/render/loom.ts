@@ -19,10 +19,16 @@ export class Loom {
    * thread that also draws, so during play shaders go in single file.
    */
   private lanes = 1;
+  /** Somebody is waiting: several shaders at once until the queue is empty. */
+  set hasty(on: boolean) {
+    this.lanes = on ? 16 : 1;
+  }
   /** Worlds to weave after the current one. */
   private queue: World[] = [];
   /** Worlds nobody is waiting for yet. Woven whenever there is nothing better to do. */
   private spare: World[] = [];
+  /** With `?debug=1`: how long the driver took for every shader, `[world, number, name, ms]`. */
+  static times: [string, number, string, number][] | null = null;
   /** Longest slice in milliseconds, for the debug overlay. */
   worst = 0;
 
@@ -67,6 +73,7 @@ export class Loom {
       this.begin(next);
       return;
     }
+    this.lanes = Math.min(this.lanes, 1);
     while (this.spare.length > 0) {
       const w = this.spare.shift() as World;
       if (w.ready || w.dropped) continue;
@@ -140,7 +147,9 @@ export class Loom {
         r.setRenderTarget(this.target);
         this.pending++;
         w.compiling++;
+        const [t0, i] = [performance.now(), this.index - 1];
         const done = (): void => {
+          Loom.times?.push([w.def.id, i, m.name, Math.round(performance.now() - t0)]);
           this.pending--;
           w.compiling--;
         };
@@ -193,8 +202,8 @@ export class Loom {
 
   /** Finishes everything now. Only for boot, before anything is on screen. */
   async finish(): Promise<void> {
-    this.lanes = 64;
     while (this.busy) {
+      this.lanes = 64;
       this.work(24);
       await new Promise((r) => setTimeout(r, 0));
     }

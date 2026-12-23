@@ -78,7 +78,11 @@ export class Input {
       else this.command(code);
     });
     addEventListener('keyup', (e) => this.down.delete(codeOf(e)));
-    addEventListener('blur', () => this.clear());
+    addEventListener('blur', () => {
+      if (/Win/.test(navigator.platform) && this.shifts >= 5 && performance.now() - this.shiftAt < 900) this.stuckAt = performance.now();
+      this.shifts = 0;
+      this.clear();
+    });
 
     surface.addEventListener('mousedown', (e) => {
       // Phones send a fake click after every touch.
@@ -182,8 +186,20 @@ export class Input {
     return this.bindings[a].some((c) => c !== '' && this.down.has(c));
   }
 
+  /** When Shift was last pressed, and how often in a row. Windows answers the fifth time with a window of its own. */
+  private shifts = 0;
+  private shiftAt = -1e9;
+  private stuckAt = -1e9;
+  /** The game lost the keyboard right after Shift was hammered. */
+  stuck(): boolean {
+    return performance.now() - this.stuckAt < 60000;
+  }
+
   private press(code: string): void {
     this.down.add(code);
+    const now = performance.now();
+    this.shifts = code !== 'Shift' ? 0 : now - this.shiftAt < 1500 ? this.shifts + 1 : 1;
+    if (code === 'Shift') this.shiftAt = now;
     if (this.is('jump', code)) this.jumpQueued = true;
     if (this.is('slip', code)) this.slipQueued = true;
     if (this.is('boost', code)) this.boostQueued = true;

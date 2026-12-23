@@ -38,6 +38,19 @@ export interface Sounds {
 const km = (m: number): string => (m >= 1000 ? `${(m / 1000).toFixed(m >= 10000 ? 0 : 1)} km` : `${Math.floor(m)} m`);
 const num = (n: number): string => Math.floor(n).toLocaleString('en-US');
 
+/** Only works as the direct answer to a key or a click, which is what a menu is. Esc stays with the game where the browser allows it. */
+async function fullScreen(): Promise<void> {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      await (navigator as Navigator & { keyboard?: { lock?: (keys: string[]) => Promise<void> } }).keyboard?.lock?.(['Escape']);
+    }
+  } catch {
+    // A frame on somebody else's page may forbid it.
+  }
+}
+
 export class Ui {
   readonly hud: Hud;
   private layer = h('div', { class: 'layer' });
@@ -84,6 +97,10 @@ export class Ui {
       h('div', { class: 'caption on lull' }, 'sleep'), h('div', { class: 'under on' }, strokeWord('Sleep', 1.7), h('span', {}, 'sleep')),
       h('div', { class: 'layer over' }, h('div', { class: 'result' }, strokeWord('Woke', 1.7, 'head'), h('div', { class: 'big' }, '6', h('em', {}, 'six')))));
     root.append(warm);
+    document.addEventListener('fullscreenchange', () => {
+      const o = this.layer.querySelector('.full output');
+      if (o) o.textContent = document.fullscreenElement ? 'on' : 'off';
+    });
     this.logo.classList.add('warming');
     this.hud.el.classList.add('warming');
     setTimeout(() => {
@@ -103,7 +120,7 @@ export class Ui {
       else if (p === 'over') setTimeout(() => this.over());
       else if (p === 'ending') setTimeout(() => this.arrive());
       else if (p === 'rest' && !game.lounge) setTimeout(() => this.won());
-      else if (p === 'title') this.open(game.save.noticed ? 'title' : 'notice');
+      else if (p === 'title' && (game.save.noticed || this.screen !== 'notice')) this.open(game.save.noticed ? 'title' : 'notice');
     };
     game.onFlip = (plan) => this.flipped(plan);
   }
@@ -739,7 +756,8 @@ export class Ui {
       this.game.setCalm(calm);
       this.game.persist();
       this.onNoticeDone();
-      this.open('title');
+      // Quicker than the bedroom: the sleeping eye stays until it is there.
+      this.open(this.game.phase === 'boot' ? 'none' : 'title');
     };
     return [
       h('div', { class: 'card notice-card' },
@@ -904,6 +922,7 @@ export class Ui {
       h('div', { class: 'card' },
         strokeWord('Held breath', 1.7, 'head'),
         h('p', { class: 'dim' }, night ? `Night ${night.n}, dream ${game.stop + 1} of ${LENGTH}. ${g.flip.def.name}.` : `${g.flip.def.name}. ${game.save.memories.length} of ${WINDOWS.length} doors open.`),
+        this.game.input.stuck() ? h('p', { class: 'say' }, 'That was Windows, not the dream: Shift five times in a row opens Sticky Keys. Say no to it there and switch the shortcut off, or boost with the right mouse button.') : null,
         h('nav', { class: 'menu' },
           this.btn('Exhale', () => game.pause(false), { first: true, key: 'Esc' }),
           teaching ? this.btn('Skip the lesson', () => {
@@ -1033,9 +1052,9 @@ export class Ui {
 
   private settingsScreen(): Node[] {
     const s = this.game.save.settings;
-    const step = (label: string, value: () => string, change: (d: number) => void): HTMLElement => {
+    const step = (label: string, value: () => string, change: (d: number) => void, name = ''): HTMLElement => {
       const v = h('output', {}, value());
-      const b = h('button', { type: 'button', class: 'step', 'data-step': '1' }, h('span', {}, label), h('i', {}, '‹'), v, h('i', {}, '›'));
+      const b = h('button', { type: 'button', class: `step ${name}`, 'data-step': '1' }, h('span', {}, label), h('i', {}, '‹'), v, h('i', {}, '›'));
       const go = (d: number): void => {
         change(d);
         v.textContent = value();
@@ -1058,6 +1077,8 @@ export class Ui {
         h('nav', { class: 'menu steps' },
           step('Calm mode', () => (s.calm ? 'on' : 'off'), () => { s.calm = !s.calm; this.game.setCalm(s.calm); }),
           step('Picture', () => names[s.quality] ?? 'High', (d) => { s.quality = cycle(['auto', 'low', 'high', 'ultra'] as const, s.quality, d); this.onQuality(s.quality); }),
+          document.fullscreenEnabled ? step('Full screen', () => (document.fullscreenElement ? 'on' : 'off'), () => void fullScreen(), 'full') : null,
+          step('Frame rate', () => (s.fps ? `${s.fps} at most` : 'as the screen'), (d) => { s.fps = cycle([0, 30, 60, 90, 120, 144], s.fps, d); }),
           this.btn('Controls', () => this.open('controls', true), { hint: 'every key, and a spare for each' }),
           step('Steering', () => ({ soft: 'soft', normal: 'normal', sharp: 'sharp' })[s.steering], (d) => { s.steering = cycle(['soft', 'normal', 'sharp'] as const, s.steering, d); this.game.applyControls(); }),
           step('Rumble', () => (s.rumble ? 'on' : 'off'), () => { s.rumble = !s.rumble; this.game.applyControls(); this.game.input.buzz(0.6, 0.6, 160); }),

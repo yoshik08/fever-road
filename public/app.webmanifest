@@ -1,0 +1,11 @@
+{
+  "name": "FEVER ROAD",
+  "short_name": "Fever Road",
+  "description": "Five nights, one fever, thirty doors. Drive through a dream that never stops changing.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#05040a",
+  "theme_color": "#05040a",
+  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

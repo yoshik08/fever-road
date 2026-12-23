@@ -1,4 +1,3 @@
-import type { Game } from '../game';
 import type { QualityId } from './quality';
 
 export const avgTail = (list: number[], share: number): number => {
@@ -6,28 +5,20 @@ export const avgTail = (list: number[], share: number): number => {
   return s[Math.min(s.length - 1, Math.floor(s.length * share))] ?? 16;
 };
 
-const sample = async (game: Game, ms: number): Promise<number[]> => {
-  game.trace = [];
-  await new Promise((r) => setTimeout(r, ms));
-  const t = game.trace ?? [];
-  game.trace = null;
-  // The first frames after a rebuild still pay for uploads.
-  return t.slice(Math.floor(t.length * 0.2));
-};
+/** Graphics inside the processor, phones, old laptops, and no graphics card at all. */
+const WEAK = /\b(u?hd graphics|iris|intel(?!.*\barc\b)|mali|adreno|powervr|videocore|swiftshader|llvmpipe|basic render|radeon(\(tm\))? graphics|vega \d+\b|radeon(\(tm\))? r[2-7]\b|geforce (mx|gt )|geforce [789]\d\dm)/i;
 
-/** Drives for a second on High, then steps to whichever preset holds 60 fps with room to spare. */
-export async function pickQuality(game: Game, rebuild: (q: QualityId) => Promise<void>): Promise<QualityId> {
-  if (document.hidden) return 'high';
-  await rebuild('high');
-  // Somebody who is already driving does not want their road rebuilt.
-  const busy = (): boolean => !game.attract;
-  const high = await sample(game, 1100);
-  if (busy()) return 'high';
-  if (high.length < 12 || avgTail(high, 0.75) > 19.5) return 'low';
-  if (avgTail(high, 0.9) > 12.5) return 'high';
-  // Only a display faster than 60 Hz can show that there is headroom left.
-  await rebuild('ultra');
-  if (busy()) return 'ultra';
-  const ultra = await sample(game, 1100);
-  return ultra.length > 12 && avgTail(ultra, 0.9) < 12.5 ? 'ultra' : 'high';
+/** The first guess, before a single frame has been drawn. Everything after that is measured. */
+export const guessQuality = (card: string): QualityId => (WEAK.test(card) ? 'low' : 'high');
+
+/**
+ * What the next launch should start with, after a dream on `now` that cost the card `gpu` milliseconds a frame at `scale`
+ * of the resolution. Presets are only ever changed between launches: building one takes seconds, and nobody waits for that.
+ */
+export function learnQuality(now: QualityId, gpu: number, scale: number): QualityId {
+  if (gpu <= 0) return scale < 0.62 && now !== 'low' ? 'low' : now;
+  const full = gpu / (scale * scale);
+  if (now === 'ultra') return full > 11 ? 'high' : 'ultra';
+  if (now === 'high') return full > 17 ? 'low' : full < 2.6 ? 'ultra' : 'high';
+  return full < 3.2 ? 'high' : 'low';
 }
