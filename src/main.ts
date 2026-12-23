@@ -58,6 +58,11 @@ game.onFlip = (plan) => {
   titled(plan);
   sound.flip(plan);
 };
+const woken = game.onFalseWake;
+game.onFalseWake = (on) => {
+  woken(on);
+  sound.curtain(on);
+};
 game.onDrawn = () => {
   ui.afterFrame();
   overlay.update(performance.now());

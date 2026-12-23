@@ -26,6 +26,16 @@ import type { FlipPlan, TransitionId } from './sim/director';
 import { Sim, type RunMode, type Terms } from './sim/sim';
 import { DT, type SimEvent } from './sim/types';
 
+/** A false awakening, in seconds: how long it lasts, and when the light goes. */
+const SHAM = 4.5;
+const TURN = 2.45;
+const DARK_CORNER: Frame = [[0.28, 1.5, 0.75], [-0.78, 1.8, -0.66], 34];
+const SHAMS: readonly (readonly Line[])[] = [
+  ['There you are.', 'It is over. You can get up now.', 'I do her voice rather well.'],
+  ['Morning. You slept right through.', 'The fever broke in the night.', 'And then it did not.'],
+  ['Shh. You are home.', 'Put your feet on the floor.', 'There is no floor. Drive.'],
+].map(([a, b, c]) => [{ at: 0.55, hold: 0.85, text: a as string, who: 'wren' }, { at: 1.45, hold: 1, text: b as string, who: 'wren' }, { at: TURN + 0.45, hold: 1.5, text: c as string, who: 'lull' }] as const);
+
 export type Phase = 'boot' | 'title' | 'drive' | 'pause' | 'over' | 'ending' | 'film' | 'rest';
 
 /** Length of the change between two dreams. */
@@ -50,6 +60,7 @@ export class Game {
   spells = new Set<Spell>();
   conjure: Flip | null = null;
   /** Seconds left of a false awakening. */
+  /** Seconds left of a morning that is not one. */
   falseWake = 0;
   onFalseWake: (on: boolean) => void = () => {};
   post!: Post;
@@ -330,6 +341,9 @@ export class Game {
 
   /** Back to the bedside, behind a menu. `view` picks the framing. */
   rest(phase: 'title' | 'rest', view: keyof typeof FRAMES = 'title'): void {
+    if (this.dozing) this.onFalseWake(false);
+    this.dozing = null;
+    this.falseWake = 0;
     this.loom.cancel();
     if (this.next) this.bury(this.next);
     this.next = null;
@@ -363,11 +377,17 @@ export class Game {
   }
 
   private lie(dt: number): void {
+    this.showRoom(dt, this.roomState(), 1.6);
+    if (!this.post.tearing) this.loom.work(2.5);
+  }
+
+  /** One frame of the bedroom. `ease` is how fast the camera goes to where `view` wants it. */
+  private showRoom(dt: number, state: RoomState, ease: number): void {
     const p = this.post;
     const s = this.seat.shot;
     this.time += dt;
     const v = this.view;
-    const k = 1 - Math.exp(-dt * 1.6);
+    const k = 1 - Math.exp(-dt * ease);
     s.pos.lerp(TMP.set(...v[0]), k);
     s.look.lerp(TMP.set(...v[1]), k);
     s.fov = lerp(s.fov, v[2] ?? 40, k);
@@ -376,7 +396,7 @@ export class Game {
     s.shake = 0;
     s.calm = this.calm;
     const w = this.room;
-    pose(w, this.time, this.roomState(), [], this.calm);
+    pose(w, this.time, state, [], this.calm);
     w.follow({ s: 0, x: 0, y: 0, height: 0, speed: 0, boost: 0, steer: 0, fever: 0, flipTime: this.time, beat: [0, 0, 0, 0] }, this.time, dt);
     this.seat.aim(this.rig.camera, s, this.time);
     w.setCamera(this.rig.camera.position);
@@ -386,7 +406,6 @@ export class Game {
     p.bars = damp(p.bars, 0, 5, dt);
     w.probe(this.renderer);
     p.render(Math.max(dt, 1e-4), this.time);
-    if (!p.tearing) this.loom.work(2.5);
   }
 
   /** One frame of a film. */
@@ -536,7 +555,8 @@ export class Game {
     if (this.spells.has('insomnia')) this.sim.flip.plan = { ...this.sim.flip.plan, duration: 3 };
     this.canvas.style.transform = this.spells.has('mirror') ? 'scaleX(-1)' : '';
     this.haunting.begin(this.counts ? code.text : '');
-    if (this.falseWake > 0) this.onFalseWake(false);
+    if (this.dozing) this.onFalseWake(false);
+    this.dozing = null;
     this.falseWake = 0;
     this.home.rewind(this.sim.flip.plan.seed);
     this.world = this.home;
@@ -605,8 +625,46 @@ export class Game {
     this.car.scale = mods.reduce((k, m) => k * (m.carScale ?? 1), this.spells.has('tiny') ? 0.5 : this.spells.has('giant') ? 1.6 : 1);
   }
 
-  /** The old world is torn away over the one that was built during it. */
+  /** The dream that waits behind the bedroom. */
+  private dozing: FlipPlan | null = null;
+  private sham: (typeof SHAMS)[number] = SHAMS[0];
+
+  /** Out of a dream: into the next one, or into something that looks like the end of it. */
   private flipNow(plan: FlipPlan): void {
+    if (!this.next) return;
+    if (!plan.falseWake || this.attract) {
+      this.enter(plan);
+      return;
+    }
+    this.dozing = plan;
+    this.sham = SHAMS[plan.seed % SHAMS.length] as (typeof SHAMS)[number];
+    this.falseWake = SHAM;
+    this.post.begin('blink', 1.1, new THREE.Vector3(1.2, 0.8, 0.4), plan.seed);
+    this.seat.shot.hold(FRAMES.wide);
+    this.costume(this.room);
+    this.onFalseWake(true);
+  }
+
+  /** He opens his eyes, it is morning, she is there. Then the light goes, and it was the Lull all along. */
+  private wakeUp(dt: number): void {
+    const was = SHAM - this.falseWake;
+    this.falseWake -= dt;
+    const t = SHAM - this.falseWake;
+    for (const l of this.sham) if (was < l.at && t >= l.at) this.onLine(l);
+    const cues: readonly (readonly [number, string])[] = [[0.02, 'amb:dawn:0.7'], [0.35, 'breath'], [0.6, 'birds'], [TURN, 'hush'], [TURN + 0.01, 'sting:1'], [SHAM - 0.75, 'rush']];
+    for (const [at, name] of cues) if (was < at && t >= at) this.onCue(name);
+    const gone = clamp((t - TURN) / 0.14, 0, 1);
+    const he = clamp((t - TURN - 0.1) / 0.5, 0, 1);
+    this.view = gone > 0 ? DARK_CORNER : FRAMES.wide;
+    const says = (who: string): number => (this.sham.some((l) => l.who === who && t > l.at && t < l.at + l.hold * 0.7) ? 1 : 0);
+    this.showRoom(dt, {
+      ...asleep(0), wheel: 0, tied: [gone > 0, gone > 0, gone > 0, gone > 0], dawn: 0.85 * (1 - gone), lull: he, fever: gone, smile: 1 - gone,
+      lids: lerp(1.02, 0.16, clamp((t - 0.3) / 0.7, 0, 1)) + gone * 0.9 * clamp((t - TURN - 0.7) / 0.6, 0, 1), turn: 0.75, care: 1, lean: 0.25 * (1 - gone), talk: gone > 0 ? 0 : says('wren'), doze: 0,
+    }, gone > 0 ? 7 : 0.9);
+  }
+
+  /** The old world is torn away over the one that was built during it. */
+  private enter(plan: FlipPlan): void {
     const old = this.world;
     const next = this.next;
     if (!next) return;
@@ -623,10 +681,6 @@ export class Game {
     this.rig.play(r.pick(SHOTS), 1.5, r.sign(), Math.min(1, HIT[plan.transition]) * FLIP_SECONDS * 0.8);
     this.weaveSoon = true;
     if (!this.calm) this.slowMo(0.32, 0.75);
-    if (plan.falseWake && !this.attract) {
-      this.falseWake = 2.1;
-      this.onFalseWake(true);
-    }
     this.onFlip(plan);
   }
 
@@ -723,9 +777,18 @@ export class Game {
     }
     const running = this.phase !== 'pause';
     const t0 = performance.now();
-    if (running) this.advance(dt);
+    if (running && !this.dozing) this.advance(dt);
     const t1 = performance.now();
-    this.present(running ? dt : 0);
+    if (this.dozing && running && this.falseWake <= dt) {
+      // The bedroom rips, and the road was behind it.
+      const plan: FlipPlan = { ...this.dozing, transition: 'rip' };
+      this.dozing = null;
+      this.falseWake = 0;
+      this.onFalseWake(false);
+      this.enter(plan);
+    }
+    if (this.dozing) this.wakeUp(running ? dt : 0);
+    else this.present(running ? dt : 0);
     const t2 = performance.now();
 
     this.onDrawn();
@@ -763,17 +826,6 @@ export class Game {
     this.slowHold -= dt;
     if (this.slowHold <= 0) this.slow = damp(this.slow, 1, 3.4, dt);
     let scale = this.slow * g.flip.timeScale;
-    if (this.falseWake > 0) {
-      // The new dream waits behind the bedroom.
-      this.falseWake -= dt;
-      scale = 0;
-      if (this.falseWake <= 0) {
-        this.onFalseWake(false);
-        this.rig.play('orbit', 1.9, 1);
-        this.rig.shake(0.8);
-        this.post.punch = 1;
-      }
-    }
     if (this.hitstop > 0) {
       this.hitstop -= dt;
       scale = 0.02;

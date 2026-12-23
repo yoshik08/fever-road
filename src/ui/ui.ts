@@ -59,7 +59,6 @@ export class Ui {
   private typed = '';
   private whisper = h('div', { class: 'whisper', role: 'status' });
   private idleAt = performance.now() + 25000;
-  private fake = h('div', { class: 'layer over fake', 'aria-hidden': 'true' });
   onSecret: () => void = () => {};
   sounds: Sounds = { ui: () => {}, volumes: () => {} };
   onQuality: (q: QualityId | 'auto') => void = () => {};
@@ -71,8 +70,7 @@ export class Ui {
     private game: Game,
   ) {
     this.hud = new Hud(game);
-    this.fake.hidden = true;
-    root.append(this.hud.el, this.fake, this.layer, this.subs, this.logo, this.whisper, this.touchHint);
+    root.append(this.hud.el, this.layer, this.subs, this.logo, this.whisper, this.touchHint);
     game.onFilm = (f) => this.curtain(f);
     root.addEventListener('pointerdown', () => this.screen === 'film' && this.skip());
     game.input.onType = (ch) => this.type(ch);
@@ -84,7 +82,7 @@ export class Ui {
       h('div', { class: 'flipname on' }, strokeWord('Sleep', 1.7), h('p', {}, 'sleep'), h('p', { class: 'mods' }, '+')),
       h('div', { class: 'pops' }, h('div', { class: 'pop huge go' }, '42')), h('div', { class: 'caption on' }, 'sleep'), h('div', { class: 'caption on memory' }, 'sleep'), h('div', { class: 'caption on plain' }, 'sleep'), h('div', { class: 'teach on' }, h('b', {}, 'sleep'), h('p', {}, 'sleep')),
       h('div', { class: 'caption on lull' }, 'sleep'), h('div', { class: 'under on' }, strokeWord('Sleep', 1.7), h('span', {}, 'sleep')),
-      h('div', { class: 'layer over fake break' }, h('div', { class: 'result' }, strokeWord('Woke', 1.7, 'head'), h('div', { class: 'big' }, '6', h('em', {}, 'six')))));
+      h('div', { class: 'layer over' }, h('div', { class: 'result' }, strokeWord('Woke', 1.7, 'head'), h('div', { class: 'big' }, '6', h('em', {}, 'six')))));
     root.append(warm);
     this.logo.classList.add('warming');
     this.hud.el.classList.add('warming');
@@ -96,7 +94,7 @@ export class Ui {
     game.roomState = () => this.bedroom();
     game.onUnder = (n) => this.hud.sunk(n);
     game.onPhase = (p) => {
-      this.hud.show(p === 'drive' || p === 'pause');
+      this.hud.show((p === 'drive' || p === 'pause') && game.falseWake <= 0);
       this.host.classList.toggle('driving', p === 'drive');
       if (p === 'film') this.open('film');
       else if (p === 'drive') this.open('none');
@@ -208,21 +206,13 @@ export class Ui {
 
   /** The bedroom again, almost right. */
   private falseAwakening(on: boolean): void {
-    if (on) {
-      const row = (k: string, v: string): HTMLElement => h('div', {}, h('dt', {}, k), h('dd', {}, v));
-      this.fake.replaceChildren(
-        h('div', { class: 'result' }, strokeWord('Almost awake', 1.7, 'head'), h('div', { class: 'big' }, 'about six', h('em', {}, 'longest teeth yet')),
-          h('dl', {}, row('Distance', 'yes'), row('Flips survived', 'some of them'), row('Peak fever', 'blue'), row('Near misses', 'your mother'), row('Longest air', 'still going'), row('Shards', 'in the kitchen')),
-          h('nav', { class: 'menu' }, h('button', { type: 'button', tabindex: -1 }, 'Fall back asleep'), h('button', { type: 'button', tabindex: -1 }, 'Same bed again'), h('button', { type: 'button', tabindex: -1 }, 'Look behind you'))),
-      );
-      this.fake.classList.remove('break');
-      this.fake.hidden = false;
-      setTimeout(() => this.fake.classList.add('break'), 1650);
-    } else {
-      this.fake.hidden = true;
-      this.fake.replaceChildren();
-      this.hud.say('No you did not.');
-    }
+    // Nothing of the game may be on the screen, or nobody believes it.
+    const drive = this.game.phase === 'drive' || this.game.phase === 'pause';
+    this.hud.show(!on && drive);
+    this.subs.classList.toggle('on', on);
+    if (on) return;
+    this.words.className = '';
+    this.lineOff = 0;
   }
 
   /** Any input wakes the menus after the title has been left alone. */

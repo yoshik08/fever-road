@@ -231,7 +231,7 @@ export class Sound {
       this.foley.theme(0, 99, home, 'keys', 0.74);
       this.humAt = this.ctx.currentTime + 34;
     }
-    const live = g.phase === 'drive' && !s.awake;
+    const live = g.phase === 'drive' && !s.awake && g.falseWake <= 0;
     const v = CARS[g.world.carId].voice;
     if (g.phase === 'film') this.engine.update('motor', this.filmCar > 0 ? 34 : 12, 0, 0, this.filmCar);
     else this.engine.update(v, c.speed, c.boosting ? 1 : 0, c.grounded ? 0 : 1, live && !g.attract ? 1 : 0);

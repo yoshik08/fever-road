@@ -110,11 +110,11 @@ const { errors } = await session(
       d.sim.flip.plan = { ...d.sim.flip.plan, duration: d.sim.flip.t };
       await d.until(() => d.game.falseWake > 0, 5000);
     });
-    await sleep(700);
+    await sleep(1700);
     await snap('false-wake');
-    await sleep(1010);
+    await sleep(1700);
     await snap('false-wake-breaks');
-    await sleep(900);
+    await sleep(1900);
     expect(await run(() => window.__FEVER_DEBUG__.game.phase === 'drive' && window.__FEVER_DEBUG__.game.falseWake <= 0), 'and the dream goes on');
   },
   { width: 1440, height: 810, limit: 55 },
