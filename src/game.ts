@@ -477,7 +477,11 @@ export class Game {
         p.dark = Math.min(1, p.dark + dt * 4);
         p.lids = p.white = p.flash = 0;
       }
-      if (p.dark >= 1) this.loom.work(first.ready ? 0 : 30);
+      if (p.dark >= 1) {
+        // Nothing is on the screen that could stutter.
+        this.loom.hasty = !first.ready;
+        this.loom.work(first.ready ? 0 : 30);
+      }
       if (!bright && (!first.ready || p.dark < 1)) {
         p.render(Math.max(dt, 1e-4), this.time);
         return;

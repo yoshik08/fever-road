@@ -21,13 +21,18 @@ export function compiled(r: THREE.WebGLRenderer, object: THREE.Object3D, camera:
       known.add(program);
       gl.getProgramParameter(program, gl.LINK_STATUS);
     }
-    return new Promise<void>((ok) => setTimeout(ok, 6));
+    // A whole picture, not only a moment: with short pauses the browser never gets round to painting. A hidden page paints nothing.
+    return new Promise<void>((ok) => {
+      const late = setTimeout(ok, 120);
+      requestAnimationFrame(() => setTimeout(() => { clearTimeout(late); ok(); }, 0));
+    });
   });
   turn = mine.catch(() => undefined);
   return mine;
 }
 
-let turn: Promise<void> = Promise.resolve();
+/** The question and the menu are painted first. */
+let turn: Promise<void> = new Promise((ok) => setTimeout(ok, 350));
 const known = new WeakSet<WebGLProgram>();
 
 let asks: boolean | null = null;

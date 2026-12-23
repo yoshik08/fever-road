@@ -573,11 +573,19 @@ export class Toys {
     const t0 = performance.now();
     const old = r.getRenderTarget();
     r.setRenderTarget(this.target);
-    const toys = compiled(r, this.scene, this.cam, this.scene);
+    // One by one, or Firefox makes a single long stop of them.
+    const toys: Promise<void>[] = [];
+    const seen = new Set<unknown>();
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      if (!m || seen.has(m)) return;
+      seen.add(m);
+      toys.push(compiled(r, o, this.cam, this.scene));
+    });
     r.setRenderTarget(null);
     const lay = compiled(r, this.layScene, this.cam, this.layScene);
     r.setRenderTarget(old);
-    await Promise.all([toys, lay]);
+    await Promise.all([...toys, lay]);
     Loom.times?.push(['toys', 0, 'all', Math.round(performance.now() - t0)]);
   }
 

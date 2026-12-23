@@ -1,5 +1,5 @@
 // Shared headless setup: production build, Vite preview, full Chromium in headless mode on the real GPU.
-process.env.PLAYWRIGHT_BROWSERS_PATH = '0';
+process.env.PLAYWRIGHT_BROWSERS_PATH ??= '0';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

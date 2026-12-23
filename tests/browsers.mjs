@@ -6,7 +6,29 @@ import { pathToFileURL } from 'node:url';
 import { root, shotDir, sleep } from './harness.mjs';
 import { sheet } from './sheet.mjs';
 
-const want = process.argv.slice(2).length ? process.argv.slice(2) : ['firefox', 'webkit'];
+const names_ = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const want = names_.length ? names_ : ['firefox', 'webkit'];
+/** `--steps`: what the start is busy with, and which calls to the graphics card it waits for. */
+const steps = process.argv.includes('--steps');
+const spy = () => {
+  window.__steps = [];
+  let last = '';
+  let at = 0;
+  const gl = WebGL2RenderingContext.prototype;
+  for (const n of ['linkProgram', 'compileShader', 'shaderSource', 'getProgramParameter', 'getShaderParameter', 'getProgramInfoLog', 'getActiveUniform', 'getUniformLocation', 'getActiveAttrib', 'drawElements', 'drawArrays', 'drawElementsInstanced', 'texImage2D', 'texSubImage2D', 'texStorage2D', 'renderbufferStorageMultisample', 'bufferData', 'checkFramebufferStatus', 'getParameter', 'getError', 'clear', 'getExtension', 'getContextAttributes', 'getShaderPrecisionFormat', 'getInternalformatParameter']) {
+    const old = gl[n];
+    if (old) gl[n] = function (...a) { const t = performance.now(); const r = old.apply(this, a); const d = performance.now() - t; if (d > 60) window.__steps.push([Math.round(t), `${n}(${typeof a[1] === 'number' ? a[1] : ''}) waited ${Math.round(d)} ms`]); return r; };
+  }
+  setInterval(() => {
+    const g = window.__FEVER_DEBUG__?.game;
+    const now = performance.now();
+    const what = g ? `${g.loom ? g.loom.label.replace(/\d+$/, '') : '-'}, ${window.__FEVER_DEBUG__.shaders.length} shaders, screen ${document.body.dataset.screen}` : 'script';
+    if (what !== last) window.__steps.push([Math.round(now), what]);
+    last = what;
+    if (at && now - at > 250) window.__steps.push([Math.round(at), `(stood still ${Math.round(now - at)} ms)`]);
+    at = now;
+  }, 10);
+};
 let bad = 0;
 const names = [];
 const say = (ok, text) => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); };
@@ -25,6 +47,7 @@ const openers = {
     const puppeteer = lib2.default?.launch ? lib2.default : (lib2.default?.default ?? lib2);
     const b = await puppeteer.launch({ browser: 'firefox', executablePath: exe, headless: true, extraPrefsFirefox: { 'media.volume_scale': '0.0' } });
     const page = await b.newPage();
+    if (steps) await page.evaluateOnNewDocument(spy);
     await page.setViewport({ width: 1280, height: 720 });
     return { page, close: () => b.close(), go: () => page.goto(url), wait: (fn, ms) => page.waitForFunction(fn, { timeout: ms }) };
   },
@@ -62,6 +85,7 @@ try {
       await snap('menu-early');
       await wait(() => window.__FEVER_DEBUG__?.game.phase !== 'boot', 60000);
       say(true, `${name}: the bedroom after ${s()} s, drawn by ${await page.evaluate(() => window.__FEVER_DEBUG__.renderer())}`);
+      if (steps) for (const [at, what] of (await page.evaluate(() => window.__steps)).slice(0, 60)) console.log(`  ${String(at).padStart(6)}  ${what}`);
       const slow = await page.evaluate(() => window.__FEVER_DEBUG__.shaders.filter((x) => /first/.test(x[0])).sort((a, b) => b[3] - a[3]));
       console.log(`     ${name}: first draws ${(slow.reduce((a, x) => a + x[3], 0) / 1000).toFixed(1)} s: ${slow.slice(0, 16).map((x) => `${x[2] || x[0] + x[1]} ${x[3]}`).join(', ')}`);
       await sleep(1200);
