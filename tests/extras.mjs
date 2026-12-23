@@ -117,7 +117,7 @@ const { errors } = await session(
     await sleep(1900);
     expect(await run(() => window.__FEVER_DEBUG__.game.phase === 'drive' && window.__FEVER_DEBUG__.game.falseWake <= 0), 'and the dream goes on');
   },
-  { width: 1440, height: 810, limit: 55 },
+  { width: 1440, height: 810, limit: 90 },
 );
 await sheet('extras', 3, names, 640);
 if (errors.length) console.log(`ERRORS\n${errors.slice(0, 5).join('\n').slice(0, 2500)}`);

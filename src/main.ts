@@ -35,7 +35,7 @@ ui.onGuest = (s) => sound.say(s);
 
 game.input.onCommand = (c) => {
   if (c === 'debug') overlay?.toggle();
-  else if (c !== 'confirm' || !ui.overIsFresh) ui.command(c);
+  else if ((c !== 'confirm' && c !== 'back') || !ui.overIsFresh) ui.command(c);
 };
 game.onEvent = (e) => {
   ui.event(e);
@@ -118,13 +118,13 @@ try {
   const first = game.setup(wanted(), titleCode());
   // Question and menu need no graphics, and whoever reads them does not notice that a bedroom is being built behind them.
   ui.first();
+  requestAnimationFrame(game.frame);
   await first;
 } catch (e) {
   sorry('The bedroom would not stand up. Closing other tabs with games or videos often helps.');
   throw e;
 }
 standing = true;
-requestAnimationFrame(game.frame);
 // Unless something has been chosen already: that has begun by itself.
 if (game.phase === 'boot') game.rest('title');
 if (game.quality.id !== wanted()) void rebuild(wanted());

@@ -854,7 +854,12 @@ export class Game {
 
   frame = (now: number): void => {
     requestAnimationFrame(this.frame);
-    if (this.losing || this.phase === 'boot') return;
+    if (this.losing) return;
+    if (this.phase === 'boot') {
+      // Nothing to draw yet, but the menus are there, and a gamepad has to be asked.
+      this.input.poll();
+      return;
+    }
     // Nobody needs a bedroom at 180 pictures a second, and a laptop fan is not part of the story.
     const still = this.phase === 'pause' || (this.lounge && !this.post.tearing);
     const cap = Math.min(this.save.settings.fps || 1000, this.trace ? 1000 : this.phase === 'pause' ? 30 : still ? 60 : 1000);
