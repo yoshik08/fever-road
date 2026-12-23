@@ -87,7 +87,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 /* Phones only: two bars to stop the car with, out of reach of the thumbs that drive. */
 .stop { all: unset; position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; width: 56px; height: 52px; margin: 44px 0 0 -28px; display: none; place-content: center; grid-auto-flow: column; gap: 7px; }
 .stop.on { display: grid; }
-.stop i { width: 7px; height: 22px; border-radius: 3px; background: #f6efe4c0; box-shadow: 0 0 0 2px #05040a80; }
+.stop i { width: 7px; height: 22px; border-radius: 3px; background: #f6efe4; box-shadow: 0 0 0 3px #05040ab0; }
 .whisper { position: absolute; left: 50%; bottom: 9%; translate: -50% 0; font-size: 24px; padding: 6px 16px 8px; background: #000c; opacity: 0; pointer-events: none; white-space: nowrap; }
 .whisper.on { animation: whisper 3.6s ease-out; }
 @keyframes whisper { 0% { opacity: 0; } 8% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
