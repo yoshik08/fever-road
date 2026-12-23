@@ -9,6 +9,7 @@ import { defineFlip } from './types';
 const HIDDEN = /* glsl */ `
 /** Height of what is hidden, 0 the wall, 1 right in front. q is about -1..1. */
 float hidden(vec2 q,float k){
+  if(max(abs(q.x),abs(q.y))>.9)return 0.; // None of the four reaches further
   if(k<.5){ // a boat
     float hull=smoothstep(.02,-.02,max(abs(q.y+.42)-.16,abs(q.x)-.80+.9*max(-.30-q.y,0.)));float mast=smoothstep(.02,-.02,max(abs(q.x+.02)-.03,abs(q.y-.25)-.55));
     float s1=smoothstep(.02,-.02,max(max(-(q.x-.06),q.y-.74),(q.x-.06)*1.3+q.y-.72)+max(0.,-.20-q.y)*9.);float s2=smoothstep(.02,-.02,max(max(q.x+.10,q.y-.56),-(q.x+.10)*1.5+q.y-.52)+max(0.,-.20-q.y)*9.);
