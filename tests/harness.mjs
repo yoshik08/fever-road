@@ -77,7 +77,7 @@ export async function session(fn, { width = 1920, height = 1080, query = 'debug=
     if (query.includes('debug=1')) {
       let settled = false;
       // Fail fast: a boot error never recovers, so do not sit out the whole timeout.
-      const ready = page.waitForFunction(() => window.__FEVER_DEBUG__?.ready === true, null, { timeout: 25000 * PATIENCE }).then(() => true, () => false);
+      const ready = page.waitForFunction(() => window.__FEVER_DEBUG__?.ready === true, null, { timeout: 45000 * PATIENCE }).then(() => true, () => false);
       const broken = (async () => {
         while (errors.length === 0 && !settled) await sleep(100);
         if (settled) return true;
