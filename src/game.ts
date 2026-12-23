@@ -165,6 +165,8 @@ export class Game {
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.losing = true;
+      // Usually it comes back within a second and the page begins again. If not, nobody should sit in front of a photograph.
+      setTimeout(() => this.onBroken(new Error('graphics context lost')), 5000);
     });
     canvas.addEventListener('webglcontextrestored', () => location.reload());
   }
