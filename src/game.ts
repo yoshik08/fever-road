@@ -226,6 +226,8 @@ export class Game {
     this.resize();
   }
   private load = { sum: 0, n: 0 };
+  /** The frame before was also spent weaving. */
+  private woven = false;
   readonly gauge: Gauge;
   private tooMuch = 2;
   renderScale = 1;
@@ -952,11 +954,13 @@ export class Game {
       this.breathe();
       this.prepareNext();
     }
-    // A pause is slow on purpose.
-    if (running) {
+    // A pause is slow on purpose. And while a dream is being woven it is the shaders that hold up the frames, not the pixels: a phone
+    // that cannot be asked about them would lose its sharpness for nothing.
+    if (running && !this.woven) {
       this.load.sum += raw * 1000;
       this.load.n++;
     }
+    this.woven = this.loom.busy;
     const was = this.loom.label;
     // Let a transition breathe before the next dream starts competing for the GPU.
     if (!fresh && (!this.post.tearing || this.sim.flip.t + 6 > this.sim.flip.plan.duration)) this.loom.work(2.5);
