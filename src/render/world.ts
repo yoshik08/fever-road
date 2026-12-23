@@ -703,6 +703,8 @@ export class World {
     const old = renderer.getRenderTarget();
     const face = this.envFace;
     this.envFace = (face + 1) % 6;
+    // While a dream is being woven all six come one after the other, and only the last needs the blurred copies.
+    this.env.texture.mipmapsAutoUpdate = !now || face === 5;
     renderer.setRenderTarget(this.env, face);
     renderer.render(this.envScene, this.cube.children[face] as THREE.Camera);
     renderer.setRenderTarget(old);
