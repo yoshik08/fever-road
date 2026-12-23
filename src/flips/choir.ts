@@ -15,7 +15,7 @@ export default defineFlip({
   sky: `float y=d.y,a=atan(d.x,-d.z);vec3 c=mix(vec3(.92,.34,.18),vec3(.10,.17,.36),smoothstep(-.02,.24,y));c=mix(c,vec3(.012,.030,.095),smoothstep(.18,.8,y));c+=stars(d,75.,.06)*1.6*smoothstep(.2,.6,y);float s=acos(clamp(dot(d,uSunDir),-1.,1.));c+=vec3(1.6,.95,.45)*smoothstep(.07,.065,s)+vec3(1.,.5,.2)*exp(-s*3.5)*.55;
     // Sound made visible: rings opening from the horizon
     float r=length(vec2(a*1.1,y-.02));for(int i=0;i<4;i++){float t=fract(uTime*.13+float(i)*.25);c+=vec3(.55,.85,1.)*smoothstep(.022,.0,abs(r-t*1.8))*(1.-t)*.5*(.6+.6*uBeat.x);}
-    float cl=fbm(vec2(a*3.+uTime*.008,y*13.));return mix(c,vec3(.85,.34,.26),smoothstep(.55,.8,cl)*smoothstep(.45,.08,y)*.6);`,
+    if(y>=.45)return c;float cl=fbm(vec2(a*3.+uTime*.008,y*13.));return mix(c,vec3(.85,.34,.26),smoothstep(.55,.8,cl)*smoothstep(.45,.08,y)*.6);`,
   road: {
     halfWidth: 8.5, edge: 'soft', thickness: 0.8,
     shape: { yaw: 0.8, yawLen: 520, pitch: 0.2, pitchLen: 340, bank: 0.7 },

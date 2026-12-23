@@ -492,7 +492,7 @@ export class Toys {
   constructor(samples: number) {
     this.common = { uC1: { value: this.C[0] }, uC2: { value: this.C[1] }, uC3: { value: this.C[2] }, uTime: this.clock, uOpen: this.open };
     // Clear to nothing, resolve once, lay over: eight bits are enough for paint.
-    this.target = new THREE.WebGLRenderTarget(4, 4, { samples, depthBuffer: true, generateMipmaps: false });
+    this.target = new THREE.WebGLRenderTarget(4, 4, { samples, depthBuffer: true, resolveDepthBuffer: false, generateMipmaps: false });
     const quad = new THREE.BufferGeometry();
     quad.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     this.lay = new THREE.Mesh(quad, material(LAY_V, LAY_F, { tHud: { value: this.target.texture } }, { depthTest: false, depthWrite: false }));

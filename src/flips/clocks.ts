@@ -18,7 +18,7 @@ export default defineFlip({
     vec2 q=d.xz/(y+.22);float r=length(q),g=atan(q.y,q.x);if(y>-.05){float tick=smoothstep(.035,.0,abs(fract(g*1.90986)-.5)*r)*smoothstep(1.55,1.6,r)*smoothstep(2.1,2.05,r);float mi=smoothstep(.02,.0,abs(fract(g*9.5493)-.5)*r)*smoothstep(1.85,1.88,r)*smoothstep(2.1,2.05,r);
       float ring=smoothstep(.03,.01,abs(r-2.18))+smoothstep(.02,.0,abs(r-1.45));float an=-uTime*.35;vec2 h=rot(an)*q;float hand=smoothstep(.05,.03,abs(h.y))*step(0.,h.x)*step(h.x,1.75);h=rot(an*.083+1.)*q;hand=max(hand,smoothstep(.08,.06,abs(h.y))*step(0.,h.x)*step(h.x,1.05));
       c+=vec3(1.,.86,.55)*(tick+mi*.6+ring+hand)*.55*smoothstep(-.05,.25,y);}
-    c+=vec3(1.4,.9,.45)*pow(max(dot(d,uSunDir),0.),40.);float wisp=fbm(vec2(a*5.,y*22.+uTime*.03));c=mix(c,vec3(1.2,.85,.55),smoothstep(.55,.85,wisp)*.35*smoothstep(.5,.05,abs(y-.18)));return c;`,
+    c+=vec3(1.4,.9,.45)*pow(max(dot(d,uSunDir),0.),40.);if(abs(y-.18)<.5){float wisp=fbm(vec2(a*5.,y*22.+uTime*.03));c=mix(c,vec3(1.2,.85,.55),smoothstep(.55,.85,wisp)*.35*smoothstep(.5,.05,abs(y-.18)));}return c;`,
   road: {
     halfWidth: 8.5, edge: 'soft',
     shape: { yaw: 0.85, yawLen: 560, pitch: 0.16, pitchLen: 300, bank: 0.8 },

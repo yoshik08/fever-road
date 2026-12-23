@@ -17,7 +17,7 @@ export default defineFlip({
   palette: { sunDir: [0.75, 0.4, -0.7], sun: 0xffc27a, sunPower: 1.3, ambient: 0.8, fog: 0xc24a3a, fogTint: 0.25, fogFar: 400, hazard: 0x3af0ff, edge: 0xffe6a0, accent: 0xffe6a0, road: 0xc8402a },
   look: { exposure: 0.84, shadows: 0x5a1a8a, highlights: 0xffe6a8, tint: 0.3, bloom: 0.55, saturation: 1.18, contrast: 1.2, vignette: 0.45, rays: 0.8 },
   sky: `float y=d.y,a=atan(d.x,-d.z);vec3 c=mix(vec3(.95,.38,.18),vec3(.05,.24,.38),smoothstep(-.02,.42,y));c=mix(c,vec3(.015,.05,.16),smoothstep(.35,.95,y));float s=acos(clamp(dot(d,uSunDir),-1.,1.));c+=vec3(1.7,1.2,.5)*smoothstep(.15,.145,s)+vec3(1.,.42,.12)*exp(-s*3.2)*.5;float an=atan(dot(d,cross(uSunDir,vec3(0,1,0))),d.y-uSunDir.y);c+=vec3(1.,.75,.3)*step(.5,fract(an*1.9+uTime*.04))*smoothstep(1.4,.15,s)*.12;
-    vec2 q=vec2(a*3.+uTime*.02,y*8.);float cl=fbm(q);c=mix(c,vec3(1.1,.45,.30),smoothstep(.55,.75,cl)*smoothstep(.02,.12,y)*smoothstep(.6,.2,y)*.8);return c;`,
+    vec2 q=vec2(a*3.+uTime*.02,y*8.);if(y>.02&&y<.6){float cl=fbm(q);c=mix(c,vec3(1.1,.45,.30),smoothstep(.55,.75,cl)*smoothstep(.02,.12,y)*smoothstep(.6,.2,y)*.8);}return c;`,
   road: {
     halfWidth: 10, edge: 'soft',
     shape: { yaw: 0.7, yawLen: 600, pitch: 0.08, pitchLen: 400, bank: 0 },

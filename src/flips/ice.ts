@@ -12,8 +12,8 @@ export default defineFlip({
   look: { shadows: 0x1a4ab0, highlights: 0xd8fff6, tint: 0.3, bloom: 0.7, saturation: 1.15, rays: 0.3 },
   sky: `float y=d.y,a=atan(d.x,-d.z);vec3 c=mix(vec3(.05,.16,.28),vec3(.004,.010,.04),smoothstep(-.02,.5,y));c+=(stars(d,80.,.08)+stars(d.zxy,150.,.06)*.6)*vec3(.9,1.,1.3)*1.6*smoothstep(-.02,.2,y);
     // Three curtains of light
-    for(int i=0;i<3;i++){float f=float(i);float w=sin(a*(1.6+f*.7)+f*2.1+uTime*.10)*.16+.10*sin(a*(4.+f)-uTime*.17);float b=.20+f*.17+w;float h=y-b;float ray=.45+.55*vn(vec2(a*(30.+f*9.)+uTime*.5,f*3.))*(.7+.5*vn(vec2(a*80.,uTime*.9)));float v=smoothstep(0.,.03,h)*exp(-h*(4.6+f))*ray;c+=mix(vec3(.08,1.25,.62),vec3(.75,.22,1.25),smoothstep(.0,.34,h+f*.05))*v*1.05*(1.+.4*uBeat.x);}
-    float m=acos(clamp(dot(d,uSunDir),-1.,1.));c+=vec3(1.3,1.4,1.5)*smoothstep(.052,.049,m)*(.75+.35*fbm(d*30.));c+=vec3(.2,.35,.5)*smoothstep(.02,.0,abs(m-.20))*.35+vec3(.2,.3,.4)*exp(-m*7.)*.5;return c;`,
+    for(int i=0;i<3;i++){float f=float(i);float w=sin(a*(1.6+f*.7)+f*2.1+uTime*.10)*.16+.10*sin(a*(4.+f)-uTime*.17);float b=.20+f*.17+w;float h=y-b;if(h<=0.)continue;float ray=.45+.55*vn(vec2(a*(30.+f*9.)+uTime*.5,f*3.))*(.7+.5*vn(vec2(a*80.,uTime*.9)));float v=smoothstep(0.,.03,h)*exp(-h*(4.6+f))*ray;c+=mix(vec3(.08,1.25,.62),vec3(.75,.22,1.25),smoothstep(.0,.34,h+f*.05))*v*1.05*(1.+.4*uBeat.x);}
+    float m=acos(clamp(dot(d,uSunDir),-1.,1.));if(m<.052)c+=vec3(1.3,1.4,1.5)*smoothstep(.052,.049,m)*(.75+.35*fbm(d*30.));c+=vec3(.2,.35,.5)*smoothstep(.02,.0,abs(m-.20))*.35+vec3(.2,.3,.4)*exp(-m*7.)*.5;return c;`,
   road: {
     halfWidth: 10, edge: 'soft', thickness: 0.4,
     shape: { yaw: 0.9, yawLen: 520, pitch: 0.08, pitchLen: 400, bank: 0.3 },
@@ -49,7 +49,7 @@ export default defineFlip({
       count: 120, loop: 560, flat: true,
       geo: (k) => { k.cyl(0.1, 1.5, 11, { p: [0, 5, 0], r: [0, 0, 0.1], c: 0x9fe4ff, m: [0.35, 0.04, 0.1, 0.35] }, 6); k.cyl(0.1, 1.0, 7, { p: [1.4, 3, 0.5], r: [0.2, 0, -0.35], c: 0x9fe4ff, m: [0.35, 0.04, 0.1, 0.35] }, 5); k.cyl(0.1, 0.9, 5.4, { p: [-1.2, 2.3, -0.4], r: [-0.2, 0, 0.45], c: 0x9fe4ff, m: [0.35, 0.04, 0.1, 0.35] }, 5); },
       place: (_i, r) => ({ s: r.range(0, 560), x: r.sign() * (13 + Math.pow(r.next(), 1.5) * 90), y: -0.8, k: r.range(0.5, 2.4), yaw: r.range(0, 6) }),
-      frag: 'float d=smoothstep(9.,0.,o.l.y);o.alb=mix(vec3(.55,.90,1.),vec3(.05,.25,.45),d);o.emi=mix(vec3(.10,.55,.42),vec3(.42,.16,.62),o.sd.x)*(.16+.5*pow(1.-max(dot(o.n,o.v),0.),2.));',
+      frag: 'float d=smoothstep(9.,0.,o.l.y);o.alb=mix(vec3(.55,.90,1.),vec3(.05,.25,.45),d);o.emi=mix(vec3(.10,.55,.42),vec3(.42,.16,.62),o.sd.x)*(.16+.5*pow(1.-sat(dot(o.n,o.v)),2.));',
     });
     // Lanterns hung from nothing
     w.props({

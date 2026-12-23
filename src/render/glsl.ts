@@ -4,6 +4,8 @@ export const NOISE = /* glsl */ `
 #define PI 3.14159265
 #define TAU 6.2831853
 float sat(float v){return clamp(v,0.,1.);}
+// For squares of numbers below zero: pow leaves those to the maker of the chip.
+float pw2(float v){return v*v;}
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
@@ -132,12 +134,12 @@ vec3 applyFog(vec3 c,vec3 w,float k){
   return mix(c,fogOf(d/l),f);
 }
 vec3 light(Surf o,vec3 N,vec3 V){
-  float nv=max(dot(N,V),0.);
+  float nv=sat(dot(N,V));
   vec3 R=reflect(-V,N);
   vec3 f0=mix(vec3(.045),o.alb,o.metal);
-  vec3 film=pal(nv*1.15+dot(o.l,vec3(.11))+.12*uTime*.3);
-  f0=mix(f0,film*(.55+.45*o.metal),o.irid);
-  vec3 F=f0+(max(vec3(1.-o.rough),f0)-f0)*pow(1.-nv,5.);
+  if(o.irid>0.){vec3 film=pal(nv*1.15+dot(o.l,vec3(.11))+.12*uTime*.3);f0=mix(f0,film*(.55+.45*o.metal),o.irid);}
+  float gr=1.-nv,gr2=gr*gr;
+  vec3 F=f0+(max(vec3(1.-o.rough),f0)-f0)*(gr2*gr2*gr);
   vec3 irr=envL(N,.95)*uAmb;
   float ndl=dot(N,uSunDir);
   float wrap=sat(ndl*.7+.3);wrap*=wrap;

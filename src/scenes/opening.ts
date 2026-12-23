@@ -26,7 +26,7 @@ export const HOUSE: readonly [number, number, number] = [-12.5, -3, Math.PI / 2]
 /** Door in the world, once the car has stopped. */
 const DOOR: readonly [number, number] = [HOUSE[0], HOUSE[1] - 1.6];
 
-const beams = `float bz=p.y-uCar.z-1.6;float bx=p.x-uCar.x;float bs=max(bz,0.);float lob=exp(-pow((bx-.5+bs*.012)/(.55+bs*.13),2.))+exp(-pow((bx+.5-bs*.012)/(.55+bs*.13),2.));float hl=lob*smoothstep(0.,2.5,bz)*exp(-bs*.040)*uMem.w;`;
+const beams = `float bz=p.y-uCar.z-1.6;float bx=p.x-uCar.x;float bs=max(bz,0.);float lob=exp(-pw2((bx-.5+bs*.012)/(.55+bs*.13)))+exp(-pw2((bx+.5-bs*.012)/(.55+bs*.13)));float hl=lob*smoothstep(0.,2.5,bz)*exp(-bs*.040)*uMem.w;`;
 
 export const NIGHT = defineFlip({
   id: 'film-night', name: '', tagline: '', twist: '', kind: 'scene', order: 900, car: 'dreamer',
@@ -56,7 +56,7 @@ export const NIGHT = defineFlip({
       surface: `vec2 p=o.r.xz;float g=vn(p*vec2(9.,7.))*.5+vn(p*vec2(23.,19.))*.5;o.alb=mix(vec3(.030,.046,.026),vec3(.055,.075,.035),g)*(.6+.8*vn(p*1.7));o.rough=.75;o.n=normalize(o.n+(vec3(vn(p*17.),0.,vn(p*17.+5.))-.5)*.8);${beams}o.emi+=o.alb*vec3(1.,.86,.6)*hl*9.;`,
     });
     // Hedges, pines and poles: shapes more than things
-    const lit = `vec2 p=o.r.xz;${beams}o.emi+=o.alb*vec3(1.,.9,.7)*exp(-pow(o.r.y/2.6,2.))*exp(-max(bz,0.)*.03)*smoothstep(0.,6.,bz)*smoothstep(13.,3.,abs(bx))*uMem.w*4.5;`;
+    const lit = `vec2 p=o.r.xz;${beams}o.emi+=o.alb*vec3(1.,.9,.7)*exp(-pw2(o.r.y/2.6))*exp(-max(bz,0.)*.03)*smoothstep(0.,6.,bz)*smoothstep(13.,3.,abs(bx))*uMem.w*4.5;`;
     w.props({
       count: 120, loop: 300, geo: (k) => { for (let i = 0; i < 7; i++) k.ball(0.62, { p: [Math.cos(i * 2.4) * 0.5, 0.5 + (i % 3) * 0.32, Math.sin(i * 2.4) * 0.95], s: [0.9, 0.8, 1.1], c: 0x1c2a1a, m: M.matte }, 10, 7); },
       place: (i) => ({ s: Math.floor(i / 2) * 5, x: (i % 2 ? 1 : -1) * 6.3, y: -0.1, k: 1 }),
@@ -444,7 +444,7 @@ export const DEEP = defineFlip({
     });
     w.weather({ count: 520, size: 0.05, box: [22, 26, 22], vel: [0, 9, 0], color: 0x9fb0ff, power: 1.3, stretch: 2.4 });
     w.weather({ count: 90, size: 0.12, box: [16, 18, 16], vel: [0.3, 4, 0.2], color: 0xffc070, power: 1.1 });
-    w.prop('bed', { geo: bed, frag: 'o.alb*=.75+.4*vn(o.l*vec3(3.,30.,3.));o.emi+=vec3(.2,.16,1.)*pow(1.-max(dot(o.n,o.v),0.),3.)*.5;' });
+    w.prop('bed', { geo: bed, frag: 'o.alb*=.75+.4*vn(o.l*vec3(3.,30.,3.));o.emi+=vec3(.2,.16,1.)*pow(1.-sat(dot(o.n,o.v)),3.)*.5;' });
     deeps.set(w, { robin: person(w, 'robin', ROBIN), lull: lull(w), strings: strings(w) });
   },
 });

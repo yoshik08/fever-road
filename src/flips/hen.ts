@@ -17,7 +17,7 @@ export default defineFlip({
   road: {
     halfWidth: 9, edge: 'soft', thickness: 0.4,
     shape: { yaw: 0.8, yawLen: 480, pitch: 0.16, pitchLen: 320, bank: 0.7, slope: 0.07 },
-    surface: `vec2 p=o.r.xz;float g=vn(p*5.)*.5+vn(p*17.)*.5;float st=smoothstep(.70,.9,vn(vec2(p.x*9.+p.y*1.5,p.y*1.2))*.6+vn(vec2(p.x*2.-p.y*3.,p.y*7.))*.5);o.alb=mix(vec3(.42,.24,.10),vec3(.68,.44,.18),g);o.alb=mix(o.alb,vec3(.98,.82,.34),st*.8);o.rough=.95;float rut=exp(-pow((abs(p.x)-2.2)*1.3,2.));o.alb*=1.-.3*rut;
+    surface: `vec2 p=o.r.xz;float g=vn(p*5.)*.5+vn(p*17.)*.5;float st=smoothstep(.70,.9,vn(vec2(p.x*9.+p.y*1.5,p.y*1.2))*.6+vn(vec2(p.x*2.-p.y*3.,p.y*7.))*.5);o.alb=mix(vec3(.42,.24,.10),vec3(.68,.44,.18),g);o.alb=mix(o.alb,vec3(.98,.82,.34),st*.8);o.rough=.95;float rut=exp(-pw2((abs(p.x)-2.2)*1.3));o.alb*=1.-.3*rut;
       vec2 c=vec2(mod(floor(p.y/38.),3.)*4.-4.+2.*h11(floor(p.y/38.)),mod(p.y,38.)-19.);vec2 e=vec2(p.x-c.x,c.y);float r=length(e*vec2(1.,.6))+.35*sin(atan(e.y,e.x)*4.)+.2*sin(atan(e.y,e.x)*7.);float on=step(.45,h11(floor(p.y/38.)+7.));o.alb=mix(o.alb,vec3(.97,.96,.92),smoothstep(3.1,2.9,r)*on);o.rough=mix(o.rough,.12,smoothstep(3.1,2.9,r)*on);float yk=smoothstep(1.25,1.15,length(e*vec2(1.,.6)));o.alb=mix(o.alb,vec3(1.,.55,.02),yk*on);o.emi=vec3(1.,.5,.02)*yk*on*.35;`,
   },
   music: { bpm: 136, root: 50, scale: 'major', pad: 'reed', bass: 'pluck', lead: 'reed', arp: 'pluck', drums: 'shuffle', density: 0.75, swing: 0.32, reverb: 0.2, chords: [0, 3, 4, 0] },

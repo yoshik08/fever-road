@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, mod } from '../core/math';
+import { clamp, damp, mod } from '../core/math';
 import { Rng } from '../core/rng';
 import type { Flip, Hex, Vec3 } from '../flips/types';
 import type { FlipPlan } from '../sim/director';
@@ -267,11 +267,16 @@ export class World {
       const a = new Float32Array(count * 4);
       const b = new Float32Array(count * 4);
       const r = this.rng.fork(spec.seed ?? `props${this.drawables.length}`);
-      for (let i = 0; i < count; i++) {
+      const spots = Array.from({ length: count }, (_, i) => {
         const o = spec.place(i, r);
-        a.set([mod(o.s, loop), o.x, o.y ?? 0, o.k ?? 1], i * 4);
-        b.set([o.yaw ?? 0, r.next(), r.next(), r.next()], i * 4);
-      }
+        return [mod(o.s, loop), o.x, o.y ?? 0, o.k ?? 1, o.yaw ?? 0, r.next(), r.next(), r.next()] as const;
+      });
+      // Near before far, so that what is hidden is mostly not painted first. The loop cuts the line at one place, no more. Glass keeps its order.
+      if ((spec.blend ?? 'opaque') === 'opaque') spots.sort((p, q) => p[0] - q[0]);
+      spots.forEach((p, i) => {
+        a.set(p.slice(0, 4), i * 4);
+        b.set(p.slice(4), i * 4);
+      });
       const geo = instanced(base, count);
       geo.setAttribute('iA', new THREE.InstancedBufferAttribute(a, 4));
       geo.setAttribute('iB', new THREE.InstancedBufferAttribute(b, 4));
@@ -334,6 +339,8 @@ export class World {
     });
   }
   private flow = v3();
+  /** Boost as the road sees it: a flame, not a switch. */
+  private glow: THREE.IUniform<number> = { value: 0 };
   ghost: THREE.Mesh | null = null;
 
   /** Overrides how one kind of thing on the road looks. */
@@ -492,7 +499,7 @@ export class World {
     geo.setAttribute('aRow', new THREE.Float32BufferAttribute(aRow, 1));
     geo.setIndex(aRow.length > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
     fakePosition(geo, aRow.length);
-    this.addMesh(geo, roadMaterial(this.mat, road.surface, road.lib ?? '', { uStep: { value: new THREE.Vector2(step, 0) }, ...this.roadUniforms }), 2);
+    this.addMesh(geo, roadMaterial(this.mat, road.surface, road.lib ?? '', { uStep: { value: new THREE.Vector2(step, 0) }, uGlow: this.glow, ...this.roadUniforms }), 2);
   }
 
   private buildCar(): void {
@@ -668,6 +675,7 @@ export class World {
     (u['uCar']!.value as THREE.Vector4).set(view.x, view.y, view.s, view.height);
     (u['uDrive']!.value as THREE.Vector4).set(view.speed, view.boost, view.steer, view.fever);
     (u['uBeat']!.value as THREE.Vector4).set(...view.beat);
+    this.glow.value = damp(this.glow.value, view.boost, 7, dt);
     const lift = Math.max(view.height, 0);
     (u['uGround']!.value as THREE.Vector4).set(view.x, 1.6 / (1 + lift * 0.35), 0.92 / (1 + lift * 0.28), 1 + lift * 0.12);
     const o = this.path.origin;
@@ -695,6 +703,8 @@ export class World {
     const old = renderer.getRenderTarget();
     const face = this.envFace;
     this.envFace = (face + 1) % 6;
+    // While a dream is being woven all six come one after the other, and only the last needs the blurred copies.
+    this.env.texture.mipmapsAutoUpdate = !now || face === 5;
     renderer.setRenderTarget(this.env, face);
     renderer.render(this.envScene, this.cube.children[face] as THREE.Camera);
     renderer.setRenderTarget(old);
@@ -799,7 +809,7 @@ const DEFAULT_SKINS: Record<Kind, SkinSpec> = {
       k.torus(1.25, 0.05, { r: [Math.PI / 2, 0, 0], m: M.glow(3) });
     },
     vert: 'float t=uTime*2.2;if(aMat.z<1.)p.xz=rot(t)*p.xz;else p.yz=rot(t*.7)*p.yz;p.y+=1.1+.25*sin(uTime*3.);',
-    frag: 'if(vM.z<1.){vec3 f=pal(o.l.y*.5+uTime*.4+dot(o.n,o.v));o.alb=f;o.emi=f*(1.2+1.6*pow(1.-max(dot(o.n,o.v),0.),2.));}else o.emi=vec3(2.6);',
+    frag: 'if(vM.z<1.){vec3 f=pal(o.l.y*.5+uTime*.4+dot(o.n,o.v));o.alb=f;o.emi=f*(1.2+1.6*pow(1.-sat(dot(o.n,o.v)),2.));}else o.emi=vec3(2.6);',
   },
   ring: {
     geo: (k) => {

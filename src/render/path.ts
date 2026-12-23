@@ -11,6 +11,10 @@ const START = -150;
 const E = new THREE.Euler(0, 0, 0, 'YXZ');
 const Q = new THREE.Quaternion();
 const V = new THREE.Vector3();
+const TA = new THREE.Vector3();
+const TB = new THREE.Vector3();
+const HERE = new THREE.Quaternion();
+const ALONG = new THREE.Vector3(0, 0, 1);
 
 /** Centre line of a road: angles are a pure function of distance, positions are their running integral. */
 export class Path {
@@ -22,6 +26,8 @@ export class Path {
   private pos: number[] = [];
   private quat: number[] = [];
   private course!: Course;
+  /** Where the window was last filled for. */
+  private at = NaN;
 
   constructor(shape: PathShape, seed: number) {
     this.texture = new THREE.DataTexture(this.data, COUNT, 2, THREE.RGBAFormat, THREE.FloatType);
@@ -33,6 +39,7 @@ export class Path {
     this.course = new Course(shape, seed);
     this.pos.length = 0;
     this.quat.length = 0;
+    this.at = NaN;
     this.update(0);
   }
 
@@ -74,24 +81,32 @@ export class Path {
     const a = i * 4;
     const b = a + 4;
     outQ.set(q[a] as number, q[a + 1] as number, q[a + 2] as number, q[a + 3] as number);
-    const ta = V.set(0, 0, -DS).applyQuaternion(outQ).toArray();
+    const ta = TA.set(0, 0, -DS).applyQuaternion(outQ);
     Q.set(q[b] as number, q[b + 1] as number, q[b + 2] as number, q[b + 3] as number);
-    const tb = V.set(0, 0, -DS).applyQuaternion(Q).toArray();
+    const tb = TB.set(0, 0, -DS).applyQuaternion(Q);
     const t2 = t * t;
     const t3 = t2 * t;
-    const h = [2 * t3 - 3 * t2 + 1, t3 - 2 * t2 + t, 3 * t2 - 2 * t3, t3 - t2] as const;
+    const h0 = 2 * t3 - 3 * t2 + 1;
+    const h1 = t3 - 2 * t2 + t;
+    const h2 = 3 * t2 - 2 * t3;
+    const h3 = t3 - t2;
     const c = i * 3;
-    const val = (k: number): number =>
-      h[0] * (p[c + k] as number) + h[1] * (ta[k] as number) + h[2] * (p[c + 3 + k] as number) + h[3] * (tb[k] as number);
-    outP.set(val(0), val(1), val(2));
+    outP.set(
+      h0 * (p[c] as number) + h1 * ta.x + h2 * (p[c + 3] as number) + h3 * tb.x,
+      h0 * (p[c + 1] as number) + h1 * ta.y + h2 * (p[c + 4] as number) + h3 * tb.y,
+      h0 * (p[c + 2] as number) + h1 * ta.z + h2 * (p[c + 5] as number) + h3 * tb.z,
+    );
     outQ.set(outQ.x + (Q.x - outQ.x) * t, outQ.y + (Q.y - outQ.y) * t, outQ.z + (Q.z - outQ.z) * t, outQ.w + (Q.w - outQ.w) * t).normalize();
   }
 
   /** Re-centres the world on the car and refills the GPU window. */
   update(carS: number): void {
+    // The bedroom, a film and a pause stand still.
+    if (carS === this.at) return;
+    this.at = carS;
     const first = Math.max(0, Math.floor((carS - BEHIND - START) / DS));
     this.ensure(first + COUNT + 1);
-    this.frame(carS, this.origin, new THREE.Quaternion());
+    this.frame(carS, this.origin, HERE);
     const o = this.origin;
     const d = this.data;
     for (let i = 0; i < COUNT; i++) {
@@ -128,8 +143,8 @@ export class Path {
       px = (R - y) * Math.sin(a);
       py = R - (R - y) * Math.cos(a);
     }
-    outP.add(new THREE.Vector3(px, py, 0).applyQuaternion(outQ));
-    if (a !== 0) outQ.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a));
+    outP.add(TA.set(px, py, 0).applyQuaternion(outQ));
+    if (a !== 0) outQ.multiply(Q.setFromAxisAngle(ALONG, a));
   }
 
   dispose(): void {

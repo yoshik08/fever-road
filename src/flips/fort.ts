@@ -48,7 +48,7 @@ export default defineFlip({
         if(h2<.22)pt=step(.5,fract(q.x*.5));else if(h2<.42)pt=max(step(.5,fract(q.x*.6)),step(.5,fract(q.y*.6)))*.6+min(step(.5,fract(q.x*.6)),step(.5,fract(q.y*.6)))*.4;else if(h2<.62)pt=smoothstep(.34,.30,length(fract(q*.42)-.5));else if(h2<.8){vec2 f=fract(q*.36)-.5;float an=atan(f.y,f.x);pt=smoothstep(.02,-.02,length(f)-.18-.09*cos(an*5.));}else pt=step(.93,fract(q.x*.45+q.y*.45));
         o.alb=mix(a,b,pt)*.8;o.rough=.95;float fold=.8+.2*sin(t*62.+h*20.)*(1.-o.u.w);o.alb*=fold;
         // Light comes through the cloth from the lamp outside
-        float lamp=exp(-pow((t-.35)*2.4,2.))*.8+exp(-pow((t+.55)*3.,2.))*.35;o.emi=o.alb*vec3(1.,.66,.34)*(.16+lamp*.75)*(.9+.1*uBeat.x);
+        float lamp=exp(-pw2((t-.35)*2.4))*.8+exp(-pw2((t+.55)*3.))*.35;o.emi=o.alb*vec3(1.,.66,.34)*(.16+lamp*.75)*(.9+.1*uBeat.x);
         // Somebody's hands
         float sidez=t<0.?0.:1.;float who=h21(vec2(floor(h*97.),sidez));if(who>.52){vec2 pq=vec2((z)*8.4,(abs(t)-.60)*-14.);float gl=exp(-dot(pq,pq)*.045);float s=pup(pq*vec2(sidez>.5?1.:-1.,1.)*.95,fract(who*7.3));o.emi+=vec3(1.,.82,.52)*gl*.55;o.emi*=1.-.90*s;o.alb*=1.-.6*s;}
         o.emi*=1.-.5*smoothstep(.485,.5,abs(z));`,

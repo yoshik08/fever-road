@@ -16,7 +16,7 @@ export default defineFlip({
     float f=sin(a*46.+sin(y*4.)*1.4);vec3 cur=mix(vec3(.10,.002,.02),vec3(.62,.03,.06),pow(f*.5+.5,1.6));float sw=.72+.10*sin(a*7.);cur*=smoothstep(.02,.0,abs(y-sw)-.05)*.0+1.;float open=abs(a)-.42-.16*pow(max(y,0.),.6);c=mix(c,cur*(.4+.6*smoothstep(-.1,.5,y)),smoothstep(.0,.03,open));float hem=smoothstep(.03,.0,abs(open-.02));c+=vec3(1.,.65,.2)*hem*.8;
     float val=y-(.66+.07*abs(sin(a*7.)));c=mix(c,mix(vec3(.10,.002,.02),vec3(.70,.05,.07),pow(.5+.5*sin(a*60.),2.)),smoothstep(0.,.02,val));c+=vec3(1.2,.8,.25)*smoothstep(.02,.0,abs(val-.01));
     // Follow spots from the gods
-    for(int i=0;i<4;i++){float s=float(i)-1.5;float x=a-s*.55-.16*sin(uTime*.6+s*2.)*(1.-y);float b=exp(-pow(x/(.03+.10*(1.-clamp(y,0.,1.))),2.))*smoothstep(-.05,.3,y)*smoothstep(1.1,.2,y);c+=vec3(1.,.85,.6)*b*.16;}return c;`,
+    for(int i=0;i<4;i++){float s=float(i)-1.5;float x=a-s*.55-.16*sin(uTime*.6+s*2.)*(1.-y);float b=exp(-pw2(x/(.03+.10*(1.-clamp(y,0.,1.)))))*smoothstep(-.05,.3,y)*smoothstep(1.1,.2,y);c+=vec3(1.,.85,.6)*b*.16;}return c;`,
   road: {
     halfWidth: 9, edge: 'soft', thickness: 1.8,
     shape: { yaw: 0.7, yawLen: 440, pitch: 0.12, pitchLen: 300, bank: 0.4 },

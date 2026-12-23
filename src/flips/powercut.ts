@@ -13,7 +13,7 @@ export default defineFlip({
   sky: `float y=d.y;vec3 c=mix(vec3(.010,.013,.03),vec3(.002,.002,.008),smoothstep(0.,.5,y));vec2 q=vec2(atan(d.x,-d.z)*7.,y*9.);vec2 id=floor(q);vec2 f=fract(q)-.5;float h=h21(id);
     // Eyes. Some belong to the same thing
     if(h>.62&&y>.02){float bl=step(.06,fract(uTime*(.10+.12*h)+h*9.));vec2 e=f-(h22(id)-.5)*.4;e.x=abs(e.x)-.085;float o_=max(.0,bl);float s=length(e*vec2(1.,1.+.8*h)/vec2(1.,max(o_,.02)));float ey=smoothstep(.055,.04,s);float pu=smoothstep(.03,.02,length(vec2(e.x*2.6,e.y)));vec3 ec=mix(vec3(1.,.72,.12),vec3(.3,1.,.45),step(.8,h));c+=ec*(ey-pu*ey)*o_*.85;}
-    float li=max(0.,sin(uTime*.37))*max(0.,sin(uTime*1.9))*(1.-uCalm);c+=vec3(.05,.07,.16)*pow(li,18.)*fbm(d*3.);return c;`,
+    float li=max(0.,sin(uTime*.37))*max(0.,sin(uTime*1.9))*(1.-uCalm);if(li>.3)c+=vec3(.05,.07,.16)*pow(li,18.)*fbm(d*3.);return c;`,
   road: {
     halfWidth: 8, edge: 'rail', thickness: 0.5,
     shape: { yaw: 1.05, yawLen: 380, pitch: 0.24, pitchLen: 280, bank: 0.7 },

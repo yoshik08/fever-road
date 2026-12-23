@@ -15,7 +15,7 @@ export default defineFlip({
   sky: `float y=d.y,a=atan(d.x,-d.z);
     // A living room beyond the glass, bent and out of reach
     vec2 q=vec2(a*(1.-.25*y*y),y);vec3 c=mix(vec3(.30,.16,.09),vec3(.12,.05,.05),smoothstep(0.,.9,y));float tr=q.y-.05;float tx=abs(q.x-.85);float tree=step(tx,(.80-tr)*.34*(1.+.18*step(.5,fract(tr*6.))))*step(0.,tr)*step(tr,.8);c=mix(c,vec3(.02,.12,.06),tree);vec2 l=vec2(q.x*26.,q.y*26.);float li=smoothstep(.35,.1,length(fract(l)-.5))*tree*step(.6,h21(floor(l)));c+=pal(h21(floor(l)+3.))*li*2.4*(.6+.4*sin(uTime*3.+h21(floor(l))*30.));
-    float fp=box2(q-vec2(-.9,.22),vec2(.24,.2));c=mix(c,vec3(.4,.38,.36),smoothstep(.09,.08,fp));c=mix(c,vec3(.02),smoothstep(.01,.0,fp));float fl=fbm(vec2(q.x*12.,q.y*9.-uTime*1.8));c+=vec3(2.4,.9,.15)*smoothstep(.01,-.05,fp)*smoothstep(.35,.0,q.y-.03-fl*.2)*(.5+fl);
+    float fp=box2(q-vec2(-.9,.22),vec2(.24,.2));c=mix(c,vec3(.4,.38,.36),smoothstep(.09,.08,fp));c=mix(c,vec3(.02),smoothstep(.01,.0,fp));if(fp<.01){float fl=fbm(vec2(q.x*12.,q.y*9.-uTime*1.8));c+=vec3(2.4,.9,.15)*smoothstep(.01,-.05,fp)*smoothstep(.35,.0,q.y-.03-fl*.2)*(.5+fl);}
     // Whoever is holding it
     vec2 e=q-vec2(.04*sin(uTime*.3),.74);float hd=length(e*vec2(.75,1.))-.30;c=mix(c,vec3(.55,.32,.22)*(1.-hd*-.6),smoothstep(.02,.0,hd)*.9);for(int i=-1;i<=1;i+=2){vec2 z=e-vec2(float(i)*.15,.02);float bl=step(.05,fract(uTime*.21));c=mix(c,vec3(.95),smoothstep(.012,.0,length(z*vec2(1.,mix(9.,1.35,bl)))-.065));c=mix(c,vec3(.12,.28,.35),smoothstep(.012,.0,length(z-vec2(uMem.y*.02,-.012))-.032)*bl);}
     float fr=pow(1.-abs(d.y),5.)*.0;float gl=smoothstep(.02,.0,abs(length(vec2(a+.55,y-.62))-.34))*smoothstep(.2,.9,y)*step(a,-.5);c+=vec3(.9)*gl*.8;c+=vec3(.35,.55,.8)*smoothstep(.0,.25,abs(y-.0))*.10;return c;`,

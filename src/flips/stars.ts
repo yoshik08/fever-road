@@ -24,7 +24,7 @@ export default defineFlip({
   look: { exposure: 0.92, shadows: 0x1a4a9a, highlights: 0xe8ffe0, tint: 0.3, bloom: 0.85, contrast: 1.12, saturation: 1.05, vignette: 0.5, rays: 0.15 },
   sky: `float y=d.y,a=atan(d.x,-d.z);vec3 c=mix(vec3(.020,.055,.12),vec3(.006,.012,.045),smoothstep(-.1,.7,y));
     // Plaster, with a crack across it, and the Milky Way where the damp got in
-    float cr=abs(y-.46-.10*sin(a*2.1)-.05*fbm(vec2(a*6.,2.)));c*=.86+.22*fbm(vec2(a*9.,y*14.));c*=1.-.5*smoothstep(.006,.0,cr);float mw=smoothstep(.34,.0,abs(y-.30-.22*sin(a+.6)));float n=fbm(vec3(d.xz*4.,y*4.));c+=mix(vec3(.10,.22,.42),vec3(.30,.20,.42),n)*mw*pow(n,1.6)*1.3;c+=stars(d,70.,.07)*vec3(.8,1.,.9)*2.2+stars(d.zxy,150.,.10)*.7*(1.+2.*mw);
+    float cr=y-.46-.10*sin(a*2.1);c*=.86+.22*fbm(vec2(a*9.,y*14.));if(cr>-.006&&cr<.056)c*=1.-.5*smoothstep(.006,.0,abs(cr-.05*fbm(vec2(a*6.,2.))));float mw=smoothstep(.34,.0,abs(y-.30-.22*sin(a+.6)));if(mw>0.){float n=fbm(vec3(d.xz*4.,y*4.));c+=mix(vec3(.10,.22,.42),vec3(.30,.20,.42),n)*mw*pow(n,1.6)*1.3;}c+=stars(d,70.,.07)*vec3(.8,1.,.9)*2.2+stars(d.zxy,150.,.10)*.7*(1.+2.*mw);
     // Stick-on stars: five points, faintly green
     vec2 q=vec2(a*4.2,y*5.2);vec2 id=floor(q),f=fract(q)-.5-(h22(floor(q))-.5)*.5;float an=atan(f.y,f.x)+h21(id)*6.;float r=length(f);float k=cos(an*5.)*.5+.5;float st=smoothstep(.02,-.01,r-(.055+.06*k*k)*(.6+.6*h21(id+4.)));c+=vec3(.62,1.,.55)*st*step(.55,h21(id+9.))*smoothstep(-.02,.1,y)*(.75+.25*sin(uTime*1.3+h21(id)*30.))*1.3;return c;`,
   road: {

@@ -64,6 +64,47 @@ export interface Section {
 }
 
 /**
+ * Rounded boxes, extrusions and polyhedra give every triangle three corners of its own. Corners that agree to the last bit become one,
+ * so the card moves each of them once instead of up to six times. Returns the new number of every corner, counted by first appearance.
+ */
+function weld(p: Float32Array, n: Float32Array): Uint32Array {
+  const P = new Int32Array(p.buffer, p.byteOffset, p.length);
+  const N = new Int32Array(n.buffer, n.byteOffset, n.length);
+  const count = p.length / 3;
+  let size = 64;
+  while (size < count * 2) size *= 2;
+  // Slots hold the first corner with these numbers, plus one.
+  const table = new Uint32Array(size);
+  const at = new Uint32Array(count);
+  let kept = 0;
+  for (let i = 0; i < count; i++) {
+    const a = i * 3;
+    let h = 0;
+    for (let k = 0; k < 3; k++) {
+      h = Math.imul(h ^ (P[a + k] as number), 0x9e3779b1);
+      h = Math.imul(h ^ (h >>> 15) ^ (N[a + k] as number), 0x85ebca6b);
+      h ^= h >>> 13;
+    }
+    let slot = h & (size - 1);
+    for (;;) {
+      const seen = table[slot] as number;
+      if (seen === 0) {
+        table[slot] = i + 1;
+        at[i] = kept++;
+        break;
+      }
+      const b = (seen - 1) * 3;
+      if (P[a] === P[b] && P[a + 1] === P[b + 1] && P[a + 2] === P[b + 2] && N[a] === N[b] && N[a + 1] === N[b + 1] && N[a + 2] === N[b + 2]) {
+        at[i] = at[seen - 1] as number;
+        break;
+      }
+      slot = (slot + 1) & (size - 1);
+    }
+  }
+  return at;
+}
+
+/**
  * Builds one merged geometry out of many coloured, material-tagged parts, so a whole prop or a whole
  * car is a single draw call.
  */
@@ -124,7 +165,14 @@ export class Kit {
     const pivot = o.spin;
     let pv = new THREE.Vector3();
     if (pivot) pv = pv.set(pivot[0], pivot[1], pivot[2]).applyMatrix4(this.stack[this.stack.length - 1] as THREE.Matrix4);
+    const I = g.index;
+    const at = !I && !own ? weld(P.array as Float32Array, N.array as Float32Array) : null;
+    let kept = 0;
     for (let i = 0; i < P.count; i++) {
+      if (at) {
+        if (at[i] !== kept) continue;
+        kept++;
+      }
       this.pos.push(P.getX(i), P.getY(i), P.getZ(i));
       this.nor.push(N.getX(i), N.getY(i), N.getZ(i));
       if (own) this.col.push(own.getX(i) * tmpC.r, own.getY(i) * tmpC.g, own.getZ(i) * tmpC.b);
@@ -142,12 +190,12 @@ export class Kit {
     }
     if (o.bone !== undefined) this.boned = true;
     const flip = world.determinant() < 0;
-    const I = g.index;
     const count = I ? I.count : P.count;
+    const corner = (i: number): number => base + (I ? I.getX(i) : at ? (at[i] as number) : i);
     for (let i = 0; i < count; i += 3) {
-      const a = base + (I ? I.getX(i) : i);
-      const b = base + (I ? I.getX(i + 1) : i + 1);
-      const c = base + (I ? I.getX(i + 2) : i + 2);
+      const a = corner(i);
+      const b = corner(i + 1);
+      const c = corner(i + 2);
       if (flip) this.idx.push(a, c, b);
       else this.idx.push(a, b, c);
     }

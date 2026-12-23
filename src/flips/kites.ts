@@ -16,7 +16,7 @@ export default defineFlip({
   palette: { sunDir: [0.55, 0.26, -0.8], sun: 0xffd08a, sunPower: 1.9, ambient: 1, fog: 0xf0b070, fogTint: 0.35, fogFar: 330, hazard: 0x2a3ad8, edge: 0xfff2d8, accent: 0xff5a2a, road: 0x6a4a38 },
   look: { exposure: 0.8, shadows: 0x7a5ab8, highlights: 0xffe6b0, tint: 0.24, bloom: 0.5, contrast: 1.1, saturation: 1.12, vignette: 0.3, rays: 1.2 },
   sky: `float y=d.y,a=atan(d.x,-d.z);vec3 c=mix(vec3(1.10,.62,.28),vec3(.95,.66,.48),smoothstep(-.02,.12,y));c=mix(c,vec3(.40,.60,.82),smoothstep(.08,.5,y));c=mix(c,vec3(.14,.32,.64),smoothstep(.4,1.,y));float s=acos(clamp(dot(d,uSunDir),-1.,1.));c+=vec3(1.8,1.2,.6)*smoothstep(.07,.06,s)+vec3(1.,.55,.2)*exp(-s*3.)*.7;
-    float cl=fbm(vec2(a*1.6+uTime*.03,y*5.));float c2=fbm(vec2(a*5.+uTime*.05,y*17.));c=mix(c,mix(vec3(.95,.62,.50),vec3(1.35,1.12,.92),smoothstep(.5,.8,c2)),smoothstep(.48,.72,cl+.12*c2)*smoothstep(.03,.14,y)*smoothstep(.95,.35,y)*.85);return c;`,
+    if(y<=.03||y>=.95)return c;float cl=fbm(vec2(a*1.6+uTime*.03,y*5.));if(cl<.36)return c;float c2=fbm(vec2(a*5.+uTime*.05,y*17.));c=mix(c,mix(vec3(.95,.62,.50),vec3(1.35,1.12,.92),smoothstep(.5,.8,c2)),smoothstep(.48,.72,cl+.12*c2)*smoothstep(.03,.14,y)*smoothstep(.95,.35,y)*.85);return c;`,
   road: {
     halfWidth: 8, edge: 'soft', thickness: 0.2,
     shape: { yaw: 0.9, yawLen: 460, pitch: 0.34, pitchLen: 340, bank: 0.8 },
@@ -42,7 +42,7 @@ export default defineFlip({
     w.terrain({
       width: 420, columns: 96,
       height: 'float a=abs(p.x);float h=fbm(p*.009+3.)*44.-13.;return h*smoothstep(9.,130.,a)-.5+.3*vn(p*.5);',
-      surface: `vec2 p=o.r.xz;float wv=sin(p.x*.16+p.y*.05-uTime*2.2*(.5+abs(uMem.x)))*.5+.5;wv*=vn(p*.05+uTime*.12);float bl=vn(p*vec2(7.,2.))*.6+vn(p*vec2(17.,5.))*.4;o.alb=mix(vec3(.46,.30,.09),vec3(.86,.62,.22),bl)*(.62+.5*wv);o.alb=mix(o.alb,vec3(.55,.20,.07),smoothstep(.55,.75,fbm(p*.02+7.))*.6);o.rough=1.;o.emi=o.alb*vec3(1.,.7,.35)*pow(1.-max(dot(o.n,o.v),0.),2.)*(.20+.35*wv);`,
+      surface: `vec2 p=o.r.xz;float wv=sin(p.x*.16+p.y*.05-uTime*2.2*(.5+abs(uMem.x)))*.5+.5;wv*=vn(p*.05+uTime*.12);float bl=vn(p*vec2(7.,2.))*.6+vn(p*vec2(17.,5.))*.4;o.alb=mix(vec3(.46,.30,.09),vec3(.86,.62,.22),bl)*(.62+.5*wv);o.alb=mix(o.alb,vec3(.55,.20,.07),smoothstep(.55,.75,fbm(p*.02+7.))*.6);o.rough=1.;o.emi=o.alb*vec3(1.,.7,.35)*pow(1.-sat(dot(o.n,o.v)),2.)*(.20+.35*wv);`,
     });
     // Tall grass that shows where the wind is
     w.props({

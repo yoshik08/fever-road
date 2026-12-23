@@ -136,8 +136,8 @@ void main(){
 void skinF(inout Surf o){${frag}}
 void main(){${SURF_INIT}${NORMAL(o.flat ?? false)}o.fog=.72;skinF(o);vec3 N=normalize(o.n);vec3 c=light(o,N,o.v);
   ${hazard === true
-    ? `float rim=pow(1.-max(dot(N,o.v),0.),2.2);c+=uHaz*(rim*1.5+.07)*(.85+.15*uBeat.x*(1.-uCalm));if(vSd.y>=0.){c+=uHaz*4.*(1.-sat(vSd.y*2.));}`
-    : `float rim=pow(1.-max(dot(N,o.v),0.),2.);c+=o.alb*rim*.6;`}
+    ? `float rim=pow(1.-sat(dot(N,o.v)),2.2);c+=uHaz*(rim*1.5+.07)*(.85+.15*uBeat.x*(1.-uCalm));if(vSd.y>=0.){c+=uHaz*4.*(1.-sat(vSd.y*2.));}`
+    : `float rim=pow(1.-sat(dot(N,o.v)),2.);c+=o.alb*rim*.6;`}
   ${OUT(o.blend ?? 'opaque')}}`,
     extra,
   );
@@ -166,7 +166,7 @@ void objF(inout Surf o){${frag}}
 void main(){${SURF_INIT}${NORMAL(o.flat ?? false)}objF(o);vec3 N=normalize(o.n);vec3 c=light(o,N,o.v);
   ${car
     ? `// Always readable: a soft fill from behind the camera and a rim in the accent colour.
-  float nv=max(dot(N,o.v),0.);c+=o.alb*(1.-o.metal*.6)*nv*.16;c+=uAcc*pow(1.-nv,3.)*(.2+uDrive.w*.6);
+  float nv=sat(dot(N,o.v));c+=o.alb*(1.-o.metal*.6)*nv*.16;c+=uAcc*pow(1.-nv,3.)*(.2+uDrive.w*.6);
   if(uGhost>0.){float g=.5+.5*sin(uTime*mix(26.,7.,uCalm)+vL.z*3.);c=mix(c,c*.35+uAcc*(.4+pow(1.-nv,1.5)),uGhost*g*.5);}
   if(uMorph<1.)c+=uAcc*3.*(1.-uMorph);
   o.fog=.25;`
@@ -207,7 +207,7 @@ vec3 lamps(Surf o,vec3 N,vec3 V,float own){
     float nl=dot(N,L);float wr=sat(nl*.78+.22);wr*=wr;
     vec3 warm=mix(vec3(1.),vec3(1.25,.82,.72),(1.-smoothstep(0.,.5,nl))*(1.-o.metal)*.7);
     vec3 H=normalize(L+V);float nh=max(dot(N,H),0.);float dd=nh*nh*(a*a-1.)+1.;float sp=min(a*a/(PI*dd*dd)*.25*sat(nl*3.),30.);
-    vec3 F=f0+(1.-f0)*pow(1.-max(dot(H,V),0.),5.);
+    vec3 F=f0+(1.-f0)*pow(1.-sat(dot(H,V)),5.);
     sum+=uLampC[i].rgb*at*sh*(o.alb*(1.-o.metal)*wr*warm+F*sp);}
   return sum;}
 `;
@@ -274,12 +274,14 @@ void main(){
 }`,
     `${fragmentHead(o)}
 uniform vec4 uHoles[6];uniform vec4 uGround; // x of car shadow, softness, strength, scale
+uniform float uGlow; // boost, with a little time to come and go
 varying vec3 vT;varying float vTop;
 ${lib}
 void roadF(inout Surf o){${surface}}
 void main(){
   vec2 p=vR.xz;
-  for(int i=0;i<6;i++){vec4 h=uHoles[i];if(p.y>h.x&&p.y<h.y&&abs(p.x-h.z)>h.w)discard;}
+  bool gaps=uHoles[0].y>uHoles[0].x; // The list is filled from the front
+  if(gaps)for(int i=0;i<6;i++){vec4 h=uHoles[i];if(p.y>h.x&&p.y<h.y&&abs(p.x-h.z)>h.w)discard;}
   ${SURF_INIT}
   vec3 N=normalize(vN),T=normalize(vT-N*dot(vT,N)),B=cross(T,N);
   o.n=vec3(0.,1.,0.);o.edge=1.;
@@ -288,7 +290,7 @@ void main(){
     roadF(o);
     vec3 n=normalize(o.n);N=normalize(T*n.x+N*n.y+B*n.z);
     // Holes keep a hot lip so they read at speed.
-    for(int i=0;i<6;i++){vec4 h=uHoles[i];if(h.y>h.x){
+    if(gaps)for(int i=0;i<6;i++){vec4 h=uHoles[i];if(h.y>h.x){
       float q=min(abs(p.y-h.x),abs(p.y-h.y));if(abs(p.x-h.z)<h.w&&p.y>h.x&&p.y<h.y)q=h.w-abs(p.x-h.z);
       else if(p.y>h.x&&p.y<h.y)q=9.;
       o.emi+=uHaz*2.2*smoothstep(.7,.1,q);}}
@@ -303,8 +305,13 @@ void main(){
     float sh=exp(-dot(q,q)*uGround.y)*uGround.z;
     o.ao*=1.-sh*.85;o.emi*=1.-sh*.6;
     // The car lights the road around it.
-    float ah=p.y-uCar.z-2.;float cone=exp(-pow(dx/(1.3+max(ah,0.)*.16),2.))*smoothstep(0.,3.,ah)*exp(-max(ah,0.)*.045);
+    float ah=p.y-uCar.z-2.;float cone=exp(-pw2(dx/(1.3+max(ah,0.)*.16)))*smoothstep(0.,3.,ah)*exp(-max(ah,0.)*.045);
     o.emi+=(o.alb*.55+.012)*(uAcc*.4+vec3(.75,.72,.62))*cone*.85;
+#if QL>0
+    // Behind the car the road takes the colour of the flame.
+    if(uGlow>.004){float bh=-ah-4.;float w2=1.2+max(bh,0.)*.5;
+      o.emi+=(o.alb*.55+.02)*uAcc*exp(-dx*dx/w2)*smoothstep(-1.6,.4,bh)*exp(-max(bh,0.)*.26-max(uCar.w,0.)*.7)*uGlow*1.5;}
+#endif
     c=light(o,N,o.v);
   }else{
     if(!gl_FrontFacing)N=-N;

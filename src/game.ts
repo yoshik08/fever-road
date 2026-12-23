@@ -9,7 +9,7 @@ import type { Spell } from './secrets';
 import type { Flip } from './flips/types';
 import { MODS } from './flips/mods';
 import type { Modifier } from './flips/types';
-import { CameraRig, SHOTS } from './render/camera';
+import { CameraRig, REACH, SHOTS } from './render/camera';
 import { CarRig } from './render/carrig';
 import { Loom } from './render/loom';
 import { Phantom } from './render/phantom';
@@ -165,6 +165,8 @@ export class Game {
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.losing = true;
+      // Usually it comes back within a second and the page begins again. If not, nobody should sit in front of a photograph.
+      setTimeout(() => this.onBroken(new Error('graphics context lost')), 5000);
     });
     canvas.addEventListener('webglcontextrestored', () => location.reload());
   }
@@ -296,6 +298,8 @@ export class Game {
       this.dozing = null;
       this.falseWake = 0;
       this.onFalseWake(false);
+      this.restoreLens();
+      this.dress(true);
       this.onFlip(plan);
     }
     const [q, f, r] = [this.queued, this.queuedFilm, this.queuedRest];
@@ -391,8 +395,7 @@ export class Game {
   /** Films and the bedroom are shot from close up; roads need to be seen from far away. */
   private restoreLens(): void {
     const cam = this.rig.camera;
-    cam.near = 0.25;
-    cam.far = 3000;
+    [cam.near, cam.far] = REACH;
     cam.up.set(0, 1, 0);
   }
 
@@ -497,7 +500,8 @@ export class Game {
     w.setCamera(this.rig.camera.position);
     this.projectSun(w);
     for (const key of ['lids', 'white', 'flash', 'cracks', 'delirium', 'speed', 'swim', 'fever', 'dark', 'drift', 'trip', 'heat'] as const) p[key] = damp(p[key], 0, 5, dt);
-    p.punch = 0;
+    // The frame of ink after a crash as well: whoever paused in it and went home had a bedroom of ink.
+    p.punch = p.impact = 0;
     p.bars = damp(p.bars, 0, 5, dt);
     w.probe(this.renderer);
     p.render(Math.max(dt, 1e-4), this.time);
@@ -828,8 +832,7 @@ export class Game {
     // The question can be answered before the first world stands. Everything built later asks the save.
     if (this.building || !this.post) return;
     for (const w of [this.world, this.home, this.room, this.next, ...(this.reel?.worlds ?? [])]) if (w) w.u['uCalm']!.value = on ? 1 : 0;
-    if (this.lounge) this.costume(this.room);
-    else this.dress(false);
+    this.redress();
   }
 
   /** The home world outlives every run, so a new car has to be handed to it. */
@@ -842,7 +845,10 @@ export class Game {
 
   /** Applies look changes made in the menus. */
   redress(): void {
-    if (!this.lounge) this.dress(false);
+    if (this.building || !this.post) return;
+    // In a false morning the room is on screen as well, though the old dream is still there behind it.
+    if (this.lounge || this.dozing) this.costume(this.room);
+    else this.dress(false);
   }
 
   slowMo(scale: number, seconds: number): void {
@@ -1260,11 +1266,14 @@ export class Game {
       { x, y, s, vx: c.vx, vy: c.vy, speed: c.speed, steer: c.wheel, climb: c.ride && !c.ride.flying && c.y > ground + 0.01 ? 0.25 : 0, boost: c.boosting ? 1 : 0, grounded: c.grounded, invuln: c.invuln, delirium: g.delirium },
       dt, this.calm,
     );
-    if (dt > 0 && c.boosting && !g.awake) {
-      w.fx.burst(2, x, y + 0.5, s - 2, { color: w.def.palette.accent, speed: 2.4, life: 0.4, size: 0.15, along: c.speed * 0.4, power: 1.4 });
+    // As many a second on every screen. At 240 pictures a second they were four times as bright and pushed the shock rings out of their places.
+    const boost = c.boosting && !g.awake ? this.drip(0, 120 * dt) : 0;
+    if (boost > 0) {
+      w.fx.burst(boost, x, y + 0.5, s - 2, { color: w.def.palette.accent, speed: 2.4, life: 0.4, size: 0.15, along: c.speed * 0.4, power: 1.4 });
     }
-    if (dt > 0 && g.delirium > 0) {
-      w.fx.burst(3, x, y + 0.6, s, { color: [0xff3b6b, 0xffd23b, 0x3bffd2, 0x7a3bff][(this.time * 14) & 3] as number, speed: 6, life: 0.7, size: 0.24, along: c.speed * 0.5, power: 4 });
+    const mad = g.delirium > 0 ? this.drip(1, 180 * dt) : 0;
+    if (mad > 0) {
+      w.fx.burst(mad, x, y + 0.6, s, { color: [0xff3b6b, 0xffd23b, 0x3bffd2, 0x7a3bff][(this.time * 14) & 3] as number, speed: 6, life: 0.7, size: 0.24, along: c.speed * 0.5, power: 4 });
     }
     w.fx.update(x, y, s, c.boosting ? 1 : 0.55);
     if (w.ghost) {
@@ -1311,6 +1320,14 @@ export class Game {
     p.render(Math.max(dt, 1e-4), this.time);
     this.beat = [0, 0, 0, 0];
   }
+
+  /** Whole sparks out of fractions of one. */
+  private drip(i: 0 | 1, more: number): number {
+    const v = this.sparks[i] + more;
+    this.sparks[i] = v % 1;
+    return Math.floor(v);
+  }
+  private sparks: [number, number] = [0, 0];
 
   /** Waking up: the eyes open onto a bright bedroom. */
   private wake(dt: number): void {
