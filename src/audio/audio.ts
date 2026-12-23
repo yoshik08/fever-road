@@ -152,14 +152,31 @@ export class Sound {
     if (this.ctx?.state === 'running') this.foley.speak(text, who);
   }
 
+  private resting = false;
+  private humAt = 0;
+
+  /** The room behind the menus has no band, only a clock, some weather and somebody humming. */
+  private bedside(on: boolean): void {
+    this.resting = on;
+    if (!on) {
+      this.foley.hush();
+      return;
+    }
+    this.song?.fade(1.4);
+    this.song = null;
+    this.foley.cue(this.save.home > 0 ? 'amb:dawn:0.7' : 'amb:room:0.8');
+    this.humAt = (this.ctx as AudioContext).currentTime + 2.5;
+  }
+
   /** A film begins or ends. */
   curtain(on: boolean): void {
     this.filmCar = 0;
     if (!this.ctx) return;
-    if (on) {
-      this.song?.fade(1.2);
-      this.song = null;
-    } else this.foley.hush();
+    this.foley.hush();
+    this.resting = false;
+    if (!on) return;
+    this.song?.fade(1.2);
+    this.song = null;
   }
 
   /** The Lull pulls, the world gives way, the next one lands. Timed to the three beats of the picture. */
@@ -207,6 +224,13 @@ export class Sound {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const s = g.sim;
     const c = s.car;
+    if (g.lounge !== this.resting) this.bedside(g.lounge);
+    if (this.resting && this.ctx.currentTime > this.humAt) {
+      // She hums it now and then, and stops where they always stopped. Once he is awake she does not have to.
+      const home = this.save.home > 0;
+      this.foley.theme(0, 99, home, 'keys', 0.74);
+      this.humAt = this.ctx.currentTime + 34;
+    }
     const live = g.phase === 'drive' && !s.awake;
     const v = CARS[g.world.carId].voice;
     if (g.phase === 'film') this.engine.update('motor', this.filmCar > 0 ? 34 : 12, 0, 0, this.filmCar);
@@ -216,7 +240,7 @@ export class Sound {
     if (this.song) {
       this.song.wild = s.delirium > 0;
       if (!this.song.stopped) {
-        this.song.sparkle.gain.setTargetAtTime(g.attract ? 0.3 : 0.12 + heat * 0.85, now, 0.4);
+        this.song.sparkle.gain.setTargetAtTime(g.attract ? 0.3 : 0.12 + Math.max(heat * 0.85, clamp(s.chain / 20, 0, 1) * 0.8), now, 0.3);
         this.song.rhythm.gain.setTargetAtTime(g.attract ? 0.35 : 0.9, now, 0.3);
       }
       g.beat = this.song.pulse();
@@ -262,7 +286,8 @@ export class Sound {
       case 'near': {
         const p = this.pan(e.side * 8);
         hiss(c, n, t, { v: 0.34, type: 'bandpass', f: 2800, to: 480, q: 1.4, a: 0.05, d: 0.09, sweep: 0.32, out: p });
-        tone(c, t + 0.02, { f: this.tuned(6), v: 0.09, d: 0.12, out: p });
+        // Every link of a chain sounds one step higher than the last.
+        tone(c, t + 0.02, { f: this.tuned(Math.min(16, 3 + this.game.sim.chain)), v: 0.1, d: 0.12, out: p });
         break;
       }
       case 'crash':
@@ -310,7 +335,12 @@ export class Sound {
         if (e.phase === 'dead') for (let i = 0; i < 10; i++) VOICES.bell(c, { f: this.tuned(9 - i), t: t + 0.3 + i * 0.12, dur: 0.4, v: 0.8, out });
         break;
       case 'wake':
-        this.alarm(t + 0.5);
+        // In the story nobody wakes up. The strings go tight and the floor goes away.
+        if (this.game.night) {
+          for (let i = 0; i < 4; i++) setTimeout(() => this.foley.string(i, 0.7), i * 70);
+          tone(c, t + 0.1, { type: 'sawtooth', f: 260, to: 22, v: 0.24, a: 0.01, d: 0.12, time: 0.7, out });
+          tone(c, t + 1.05, { f: 120, to: 30, v: 0.8, a: 0.002, d: 0.2, time: 0.6, out });
+        } else this.alarm(t + 0.5);
         break;
       case 'eye':
         [0, 4].forEach((k, i) => VOICES['music-box'](c, { f: this.tuned(k), t: t + i * 0.14, dur: 0.3, v: 0.8, out }));
@@ -321,6 +351,37 @@ export class Sound {
       case 'lesson':
         if (e.phase === 'done') [2, 4, 7].forEach((k, i) => VOICES['music-box'](c, { f: this.tuned(k), t: t + i * 0.09, dur: 0.25, v: 1, out }));
         else VOICES['music-box'](c, { f: this.tuned(0), t, dur: 0.2, v: 0.6, out });
+        break;
+      case 'slip': {
+        const p = this.pan(e.side * 8);
+        hiss(c, n, t, { v: 0.4, type: 'bandpass', f: 900, to: 7200, q: 1.3, a: 0.02, d: 0.05, sweep: 0.14, out: p });
+        tone(c, t, { type: 'sawtooth', f: 420, to: 60, v: 0.13, a: 0.002, d: 0.05, time: 0.17, out: p });
+        tone(c, t + 0.03, { f: 110, to: 44, v: 0.4, a: 0.003, d: 0.08, time: 0.2, out });
+        break;
+      }
+      case 'phase':
+        for (let i = 0; i < 4; i++) VOICES.glass(c, { f: this.tuned(4 + i * 2) * 2, t: t + i * 0.03, dur: 0.25, v: 0.8, out });
+        hiss(c, n, t, { v: 0.2, type: 'bandpass', f: 5200, to: 1500, q: 2, d: 0.08, out });
+        break;
+      case 'shout':
+        this.foley.speak('Hey!', 'robin');
+        hiss(c, n, t, { v: 0.4, type: 'bandpass', f: 700, to: 2600, q: 0.7, a: 0.01, d: 0.2, sweep: 0.4, out });
+        break;
+      case 'chain':
+        if (e.n % 5 === 0) for (const [i, k] of [0, 2, 4].entries()) VOICES.saw(c, { f: this.tuned(k + Math.min(8, e.n / 5)), t: t + i * 0.035, dur: 0.12, v: 0.6, out });
+        break;
+      case 'bank':
+        if (e.n >= 3) {
+          const k = Math.min(7, 2 + Math.floor(e.n / 4));
+          for (let i = 0; i < k; i++) VOICES['music-box'](c, { f: this.tuned(i), t: t + i * 0.05, dur: 0.25, v: 0.9, out });
+          kick(c, t + k * 0.05, 0.5, out, 52);
+        }
+        break;
+      case 'broken':
+        if (e.n >= 3) for (let i = 0; i < 5; i++) tone(c, t + 0.06 + i * 0.06, { type: 'triangle', f: this.tuned(6 - i) * 0.5, to: this.tuned(6 - i) * 0.44, v: 0.09, d: 0.06, out });
+        break;
+      case 'dawn':
+        [0, 2, 4, 7, 9, 11].forEach((k, i) => VOICES.bell(c, { f: this.tuned(k), t: t + i * 0.09, dur: 0.8, v: 0.8, out }));
         break;
       case 'arrived':
         // The handbrake, then the engine ticking as it cools.
@@ -504,10 +565,15 @@ export class Sound {
     lfo.stop(t + 1);
   }
 
-  ui(kind: 'move' | 'ok' | 'back'): void {
+  ui(kind: 'move' | 'ok' | 'back' | 'tick' | 'stamp'): void {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;
-    if (kind === 'move') tone(this.ctx, t, { type: 'triangle', f: 660, v: 0.06, d: 0.02, out: this.sfx });
+    if (kind === 'tick') tone(this.ctx, t, { type: 'triangle', f: 1240, v: 0.035, d: 0.008, time: 0.02, out: this.sfx });
+    else if (kind === 'stamp') {
+      kick(this.ctx, t, 1, this.sfx, 46);
+      hiss(this.ctx, this.noise, t, { v: 0.4, type: 'lowpass', f: 2400, to: 300, d: 0.06, out: this.sfx });
+      for (const [i, m] of [65, 69, 72, 77].entries()) VOICES['music-box'](this.ctx, { f: hz(m), t: t + 0.08 + i * 0.05, dur: 0.4, v: 0.7, out: this.sfx });
+    } else if (kind === 'move') tone(this.ctx, t, { type: 'triangle', f: 660, v: 0.06, d: 0.02, out: this.sfx });
     else tone(this.ctx, t, { type: 'triangle', f: kind === 'ok' ? 520 : 420, to: kind === 'ok' ? 1040 : 260, v: 0.12, d: 0.05, time: 0.14, out: this.sfx });
   }
 

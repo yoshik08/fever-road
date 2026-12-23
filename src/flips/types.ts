@@ -138,6 +138,8 @@ export interface Flip {
   /** One-line rule shown in the codex. */
   twist: string;
   kind: FlipKind;
+  /** Belongs to the story and never turns up in an endless dream. */
+  story?: boolean;
   /** Unlock order. Lower appears earlier. */
   order: number;
   duration: [number, number];

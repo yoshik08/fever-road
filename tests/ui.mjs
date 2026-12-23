@@ -24,20 +24,28 @@ const { errors } = await session(
       s.shards = 60;
     }, 5);
     // Back returns to the item it came from, so these are steps from the last one.
-    for (const [i, n] of [[3, 'codex'], [1, 'settings'], [-2, 'code']]) {
+    for (const [i, n] of [[1, 'nights'], [2, 'codex'], [1, 'settings'], [-2, 'endless']]) {
       for (let k = 0; k < Math.abs(i); k++) await page.keyboard.press(i > 0 ? 'ArrowDown' : 'ArrowUp');
       await page.keyboard.press('Enter');
-      await sleep(250);
+      await sleep(n === 'nights' ? 1600 : 300);
       if (n === 'codex') await page.keyboard.press('Tab'), await page.keyboard.press('Tab');
       await snap(page, n);
+      if (n === 'endless') {
+        for (let k = 0; k < 2; k++) await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await sleep(250);
+        await snap(page, 'code');
+        await page.keyboard.press('Escape');
+        await sleep(150);
+        for (let k = 0; k < 2; k++) await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('Enter');
+        break;
+      }
       await page.keyboard.press('Escape');
       await sleep(150);
     }
-    await page.keyboard.press('ArrowUp');
-    await page.keyboard.press('ArrowUp');
-    await page.keyboard.press('Enter');
     await sleep(400);
-    console.log('after Enter on title:', await where());
+    console.log('after "Drift off":', await where());
     await dbg(() => window.__FEVER_DEBUG__.autopilot(true));
     await dbg(() => window.__FEVER_DEBUG__.flip('piano', ['moon', 'tape'], { settle: false }));
     await sleep(1500);
@@ -49,7 +57,9 @@ const { errors } = await session(
       g.score = 48213;
       g.challengeAt = 0;
     });
-    await sleep(2600);
+    await sleep(1900);
+    await dbg(() => { const g = window.__FEVER_DEBUG__.sim; for (let i = 0; i < 12; i++) g.link(100); });
+    await sleep(260);
     await snap(page, 'hud');
     await page.keyboard.press('Escape');
     await sleep(300);

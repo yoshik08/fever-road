@@ -1,14 +1,15 @@
 # FEVER ROAD: spec
 
-You drive one car down an endless road through a dream that never stops mutating.
-Every 20-40 s of simulation time reality *flips*: world, physics, colours, music and car
-turn into something absurd. Three verbs only: steer, boost, jump.
+You drive one car down a road through a dream that never stops mutating. Every 20-40 s of simulation time reality *flips*: world, physics,
+colours, music and car turn into something absurd. Three verbs, steer, boost, jump, and a fourth one, slip, that has to be won.
+The story is five finite nights (`src/nights.ts`); the endless dream lives beside it.
 
 Original concept, all assets procedural. No downloads, no fonts, no samples, no models.
 
 ## The dream's own rules (theme glue)
 
-- **Lucidity**: three eyes. A crash closes one. Close all three and *you wake up* (game over).
+- **Lucidity**: three eyes. A crash closes one. Close all three and the Lull pulls you under: in a story night the same dream
+  starts again at once, an endless dream ends.
   Surviving a flip opens one again.
 - **Fever**: a body temperature, 37.0 to 42.0 °C. Near misses, air time and smashes raise it; it is
   the score multiplier, and it feeds bloom, saturation and extra music layers.
@@ -20,16 +21,16 @@ Original concept, all assets procedural. No downloads, no fonts, no samples, no 
 
 ## What it is about
 
-You drove all night, ill, to the sister you had not spoken to for a year, and collapsed on her doorstep. For five nights you
-have been driving in her spare bed. Wren sits beside it and tells you everything she remembers, and the fever turns each story
-into a dream. Every regular dream hides one **lit window**: the plain version of its story. All text is in `src/story.ts`.
+Robin drove all night, ill, to the sister he had not spoken to for a year, and collapsed on her doorstep. For five nights he has been driving in her
+spare bed. Wren sits beside it and tells him everything she remembers, and the fever turns each story into a dream. **The Lull**, a porcelain mask with
+doll's hands, holds him there by five strings and changes the dream whenever he comes close to waking. All text is in `src/story.ts`.
 
-- 37 windows, one per regular dream, offered twice per visit on a cleared stretch of road (`Sim.lightWindow`).
-- A window is saved at once, gives two shards, opens an eye, and may trigger the next line at the bedside (`BEDSIDE`).
-- The more are lit, the more often Wren gets through as herself between the jokes (`LEAKS`).
-- With 24 lit, "Drive home" appears: `src/flips/morning.ts`, the real road, the real objects, and an ending.
-- "Fall asleep" picks, out of 14 dream codes, the one that soonest leads past dark windows (`freshCode`). Dream depth grows with
-  lit windows too, so the ending never waits for shards.
+- A **night** is a route of six dreams and a boss. `campaign.ts` builds a run from any stop, `FlipDirector` takes the route. A stop keeps its seed.
+- Checkpoint at every dream. `Sim.again()` restarts the current one from a snapshot taken at its start; windows stay lit.
+- Each boss cuts a string and gives a power: slip, light magnet and directions, shout, fourth eye. Powers also work in endless dreams.
+- Every regular dream hides one **lit window**, offered twice per visit. Every two lit in a night take one hit off its boss, down to two.
+- **Films** (`src/scenes`) are pure functions of time on sets with their own lamps. The bedroom set is also the background of all menus.
+- After night 5: last string, `flips/morning.ts`, `scenes/finale.ts`, credits.
 
 **Lesson** (`src/sim/lesson.ts`): steer, jump, boost, near miss, ramp, eyes, fever, window. Each step repeats until it
 works, nothing hurts, and the text names the player's own keys.
@@ -63,7 +64,8 @@ feeds the accumulator; they never change a step.
 **Flip = base + 0..2 modifiers.** The base owns road, sky and car.
 
 **Transition.** At the flip the last frame of the old world is captured in HDR and torn away
-(shatter, liquid wipe, portal zoom, colour bleed, and more) over the already warm new world.
+(slice, mask, rip, drift, collapse, shatter; bleed in calm mode) over the already warm new world. The Lull itself is drawn into some
+of them from a small stage of its own (`render/phantom.ts`). Picture, sound and camera share one moment of impact (`HIT`).
 
 ## Definition of done
 
@@ -140,6 +142,13 @@ feeds the accumulator; they never change a step.
 | 35 | **Channel Zero** (`channel`) | normal | Every four seconds the channel changes and everything far ahead swaps sides. Watch the countdown bars. | walls of televisions with live programmes, swapping road patterns | black, test-card colours | stacked sets | telly |
 | 36 | **Souvenir** (`globe`) | normal | You are inside a snow globe and someone keeps shaking it. When the bell rings, everything leaves the ground. | toy town that hops, shaken flakes, faces beyond the glass | brick, snow, fir green | crooked houses | sled |
 | 37 | **Event Horizon, No Parking** (`horizon`) | normal | The hole hauls you to its side, harder each time it swallows. Rings of light above are your only shortcut. | ray-bent black hole with accretion disc, debris, grid road | black, ember, violet | a ring of light | dreamer |
+| 1.5 | **Fort Blanket** (`fort`) | normal | The floor is lava. Bounce from cushion to cushion, every second in the air pays. | sheet tents, shadow puppets, fairy lights | lamp orange, quilt colours | a tent ridge | slipper |
+| 4.5 | **The Last Ride** (`fair`) | normal | A roller coaster: slow to the top, very fast down. | big wheels, tents, running horses, coaster track | plum night, bulbs | big wheels | ball |
+| 6.5 | **Please Do Not Feed the Exhibits** (`bones`) | normal | A skeleton chases you. Dawdle and she bites, boost keeps her off. | animated skeleton, glass roof, paintings that look | moonlit marble, amber | columns, ribs | cart |
+| 7.5 | **Ceiling, With Stars** (`stars`) | normal | Every tenth light in a row draws a line worth a wish. | walking constellations, planets on strings | deep blue, glow green | animals of dots | moth |
+| 8.5 | **The Year Turns Over** (`lantern`) | normal | Stay under the dragon: points and boost. | a dragon of ninety pieces, fireworks, lanterns | plum, red, gold | the dragon | gramophone |
+| 9.5 | **Wind, With Strings Attached** (`kites`) | normal | Gusts push with the leaves. Hold jump and sail. | giant kites, wind in the grass, leaf storm | autumn gold, sky blue | kites | paper |
+| 104 | **The Lull** (`bosslull`) | story boss | Drive through lit windows to hit it, jump strings, dodge fists. | the mask, its hands, a quilt showing through the veil | black, violet, window gold | a face in the dark | dreamer |
 | 38 | **The Alarm Clock** (`bossalarm`) | boss | It rings: jump the rings. Hit the red snooze buttons to shut it up, five times. | animated clock with a face, stacks of minutes | purple, red, amber | angry clock | bed |
 | 39 | **The Moon Wants It Back** (`bossmoon`) | boss | The moon is eating the road. Jump the bites, and use the trampolines to headbutt it four times. | displaced moon with a working mouth, eaten road slabs | ultramarine, bone | a face in the sky | rocket |
 | 40 | **The Final Exam** (`bossexam`) | boss | There are no right answers, only confident ones. Drive through any answer while boosting, five times. | swivelling teacher, answer arches, desks, chalk sky | blackboard green, chalk | teacher at a desk | chair |

@@ -67,7 +67,7 @@ const OUT = (blend: Blend): string =>
       : 'gl_FragColor=vec4(safe(applyFog(c,vW,o.fog))*o.alpha,o.alpha);';
 
 /** Scenery: static instances that wrap forward on the GPU. */
-export function propMaterial(o: MatOptions & { bendy?: boolean }, vert: string, frag: string, lib: string, extra: Uniforms): THREE.ShaderMaterial {
+export function propMaterial(o: MatOptions & { bendy?: boolean; steady?: boolean }, vert: string, frag: string, lib: string, extra: Uniforms): THREE.ShaderMaterial {
   return make(
     o,
     `${vertexHead(o)}${INSTANCE}
@@ -80,7 +80,7 @@ void main(){
   a.x+=k*L;
   vec4 sd=vec4(iB.yzw,h21(vec2(k*7.13,iA.x*.37+iA.y)));
   float ahead=a.x-uCar.z,end=L-uLoop.y;
-  float grow=1.-smoothstep(end-min(70.,L*.25),end-6.,ahead);
+  float grow=${o.steady ? '1.' : '1.-smoothstep(end-min(70.,L*.25),end-6.,ahead)'};
   vec3 p=position,n=normal;vec4 u=vec4(0.);vC=aCol;vM=aMat;vL=position;vSd=sd;
   propV(p,n,a,sd,u);
   p*=a.w*grow;

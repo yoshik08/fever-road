@@ -75,6 +75,9 @@ export const hasMood = (s: Save, id: string): boolean => id === 'fever' || UNLOC
 const news = (s: Progress, u: Unlock): boolean => u.kind !== 'depth' || u.depth > byWindows(s);
 export const nextUnlock = (s: Progress): Unlock | undefined => UNLOCKS.find((u) => u.at > s.shards && news(s, u));
 
+/** Everything the shards earned since `before` have opened. */
+export const unlockedSince = (s: Progress, before: number): Unlock[] => UNLOCKS.filter((u) => u.at > before && u.at <= s.shards && news(s, u));
+
 export function describe(u: Unlock): string {
   if (u.kind === 'depth') return `Dream depth ${u.depth}: three new flips`;
   if (u.kind === 'car') return `Car: ${CARS[u.id].name}`;
@@ -111,7 +114,7 @@ export function bank(save: Save, g: Sim, before = save.shards): Result {
     dailyRecord = !old || run.score > old.score;
     if (dailyRecord) save.daily[today.words] = run;
   }
-  return { score: run.score, record, daily, dailyRecord, unlocked: UNLOCKS.filter((u) => u.at > before && u.at <= save.shards && news(save, u)), best: save.best as Best };
+  return { score: run.score, record, daily, dailyRecord, unlocked: unlockedSince(save, before), best: save.best as Best };
 }
 
 // ------------------------------------------------------------------ polaroids

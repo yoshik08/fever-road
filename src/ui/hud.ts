@@ -1,10 +1,11 @@
 import type { Game } from '../game';
 import type { FlipPlan } from '../sim/director';
-import { MAX_LUCIDITY } from '../sim/sim';
+import { MAX_LUCIDITY, SLIPS } from '../sim/sim';
+import { labelOf } from '../core/bindings';
 import type { StepId } from '../sim/lesson';
 import type { SimEvent } from '../sim/types';
 import { clamp } from '../core/math';
-import { DRIVE_HOME, LEAKS, lesson, MEMORY, MORE, REACT, TRUTH, VOICE } from '../story';
+import { CALLS, DRIVE_HOME, HURT, LEAKS, lesson, LULL, MEMORY, MORE, REACT, SURFACE, TRUTH, VOICE } from '../story';
 import { LESSON_STEPS } from '../sim/lesson';
 import { h } from './dom';
 import { FeverText } from './type';
@@ -15,10 +16,37 @@ const eye = (): string =>
 /** The lit window, as a sign: dark until this dream's memory is found. */
 export const pane = (): string => '<svg viewBox="0 0 22 26"><rect class="g" x="2.5" y="2.5" width="17" height="21"/><path class="f" d="M2 2H20V24H2ZM11 2V24M2 13H20"/></svg>';
 
+/** Whoever waits at the end of the night. */
+export const maskIcon = (): string => '<svg viewBox="0 0 24 30"><path class="f" d="M12 1Q22 1 22 12Q22 21 12 29Q2 21 2 12Q2 1 12 1Z"/><path class="e" d="M5.5 12.5Q8 15 10.4 12.5M13.6 12.5Q16 15 18.5 12.5M10 21.5Q12 20.4 14 21.5"/></svg>';
+
+/** 12 480 */
+export const grouped = (n: number): string => Math.floor(n).toString().replace(/\B(?=(\d{3})+$)/g, ' ');
+
+/** Names for chains worth talking about, and the colour they burn in. */
+const HEAT: readonly (readonly [from: number, name: string, color: string])[] = [
+  [40, 'unwakeable', '#ffffff'], [25, 'incandescent', '#fff36b'], [15, 'delirious', '#ff5ad8'], [9, 'feverish', '#ff5a2a'], [5, 'restless', '#ffb35c'], [0, '', '#f6efe4'],
+];
+const heatOf = (n: number): (typeof HEAT)[number] => HEAT.find(([from]) => n >= from) as (typeof HEAT)[number];
+
 /** In-run display. Both screen edges are gauges: fever on the left, boost on the right. */
 export class Hud {
   readonly el = h('div', { class: 'hud', 'aria-hidden': 'true' });
-  private score = new FeverText(30, { mono: true, weight: 1.9 });
+  private score = new FeverText(54, { mono: true, weight: 1.75 });
+  private links = new FeverText(46, { mono: true, weight: 1.9 });
+  private pot = h('b');
+  private heatName = h('span');
+  private fuse = h('i');
+  private chainBox = h('div', { class: 'chain' }, this.links.el, h('div', {}, this.pot, this.heatName), h('div', { class: 'bar' }, this.fuse));
+  private chainOff = 0;
+  /** The night as a line: one window per dream, somebody at the end. */
+  private track = h('div', { class: 'track' });
+  private rail = h('i');
+  private stops: HTMLElement[] = [];
+  private slips: HTMLElement[] = [];
+  private slipBox = h('div', { class: 'slips' });
+  private under = h('div', { class: 'under' });
+  private underOff = 0;
+  private called = '';
   private temp = new FeverText(19, { mono: true, weight: 1.9, className: 'temp' });
   private mult = h('span', { class: 'mult' });
   private eyes: HTMLElement[] = [];
@@ -61,7 +89,14 @@ export class Hud {
     this.temp.set('37.0°');
     for (let i = 5; i > 0; i--) this.edgeL.append(h('b', { style: `bottom:${i * 20 - 20}%` }, String(36 + i)));
     const lids = h('div', { class: 'lids' });
-    for (let i = 0; i < MAX_LUCIDITY; i++) {
+    this.links.set('×1');
+    for (let i = 0; i < SLIPS; i++) {
+      const d = h('i');
+      this.slips.push(d);
+      this.slipBox.append(h('span', {}, d));
+    }
+    this.slipBox.append(h('small'));
+    for (let i = 0; i < MAX_LUCIDITY + 1; i++) {
       const e = h('span', { class: 'eye' });
       e.innerHTML = eye();
       this.eyes.push(e);
@@ -78,7 +113,7 @@ export class Hud {
       pops.append(p);
     }
     this.el.append(
-      this.edgeL, this.edgeR, this.teach, h('div', { class: 'tl' }, this.score.el, h('div', { class: 'row' }, this.temp.el, this.mult)), lids, this.quest, this.bossBar, this.title, pops, this.caption,
+      this.edgeL, this.edgeR, this.teach, h('div', { class: 'tl' }, this.score.el, h('div', { class: 'row' }, this.temp.el, this.mult), this.chainBox), this.track, this.slipBox, lids, this.quest, this.bossBar, this.title, pops, this.under, this.caption,
     );
   }
 
@@ -87,7 +122,12 @@ export class Hud {
   }
 
   reset(): void {
-    this.shown = 0;
+    this.shown = this.game.sim.score;
+    this.chainOff = this.underOff = 0;
+    this.soon = null;
+    this.chainBox.className = 'chain';
+    this.under.className = 'under';
+    this.lay();
     this.rule = '';
     this.hush = 0;
     this.told = 0;
@@ -101,7 +141,39 @@ export class Hud {
     for (const p of this.pops) p.classList.remove('go');
   }
 
+  /** Draws the track of tonight's route, or none in an endless dream. */
+  private lay(): void {
+    const g = this.game.sim;
+    const night = this.game.night;
+    this.el.classList.toggle('story', night !== null);
+    this.stops = [];
+    if (!night) {
+      this.track.replaceChildren();
+      return;
+    }
+    const all = [...night.stops.map((s) => s.id), night.boss];
+    this.stops = all.map((id, i) => {
+      const e = h('span', { class: i === all.length - 1 ? 'stop mask' : 'stop pane on', style: `left:${(i / (all.length - 1)) * 100}%` });
+      e.innerHTML = i === all.length - 1 ? maskIcon() : pane();
+      return e;
+    });
+    void g;
+    this.track.replaceChildren(h('small', {}, `Night ${night.n}`), h('div', { class: 'line' }, this.rail), h('div', { class: 'stops' }, ...this.stops));
+  }
+
+  /** The strings have him. */
+  sunk(times: number): void {
+    this.under.replaceChildren(h('b', {}, 'Pulled under'), h('span', {}, SURFACE[(times * 7 + this.told) % SURFACE.length] as string));
+    this.under.className = 'under on';
+    this.underOff = performance.now() + 1500;
+    this.title.classList.remove('on');
+    this.caption.classList.remove('on');
+    this.captionOff = 0;
+    this.showTitle = null;
+  }
+
   flip(plan: FlipPlan): void {
+    this.called = '';
     if (plan.index === 0) {
       this.showTitle = null;
       this.title.className = 'flipname';
@@ -129,13 +201,13 @@ export class Hud {
   private ruleAt = 0;
 
   /** Shows a flip's rule once its title has had a moment. */
-  explain(text: string): void {
+  explain(text: string, wait = 1.9): void {
     this.rule = text;
-    this.ruleAt = this.game.time + 1.9;
+    this.ruleAt = this.game.time + wait;
   }
 
   /** `plain` is her real voice, `memory` a lit window. Both outrank jokes. */
-  say(text: string, seconds = 4.2, kind: '' | 'plain' | 'memory' = ''): void {
+  say(text: string, seconds = 4.2, kind: '' | 'plain' | 'memory' | 'lull' = ''): void {
     const now = this.game.time;
     if (!this.game.save.settings.captions && kind !== 'memory') return;
     if (now < this.hush && kind !== 'memory') return;
@@ -191,6 +263,31 @@ export class Hud {
     const g = this.game.sim;
     const pts = (n: number): string => `+${Math.round(n * g.multiplier)}`;
     switch (e.type) {
+      case 'chain':
+        this.linked(e.n, e.pot);
+        break;
+      case 'bank':
+        this.chainBox.className = 'chain on paid';
+        this.pot.textContent = `+${grouped(e.points)}`;
+        this.heatName.textContent = e.n >= 5 ? 'kept' : '';
+        this.chainOff = performance.now() + 900;
+        this.score.color(heatOf(e.n)[2]);
+        this.scoreHot = performance.now() + 700;
+        break;
+      case 'broken':
+        this.chainBox.className = 'chain on lost';
+        this.heatName.textContent = 'gone';
+        this.chainOff = performance.now() + 800;
+        break;
+      case 'phase':
+        this.pop(`straight through ${pts(250)}`, 'cool');
+        break;
+      case 'shout':
+        this.pop('OUT OF THE WAY', 'huge');
+        break;
+      case 'weak':
+        this.say(`${e.lit} windows lit on the way here. It starts ${e.off} ${e.off === 1 ? 'hit' : 'hits'} weaker.`, 5, 'plain');
+        break;
       case 'near':
         this.pop(`${e.over ? 'over it' : 'close'} ${pts(100)}`);
         this.react('close', 0.16, 26);
@@ -260,12 +357,26 @@ export class Hud {
           const truth = TRUTH[g.flip.def.id];
           if (truth) this.say(truth, 6.5, 'plain');
         }
-        else this.pop('hit', 'hot');
+        else {
+          this.pop('hit', 'hot');
+          if (g.flip.def.id === 'bosslull') this.taunt(HURT[Math.min(HURT.length - 1, g.bossMax - e.hp - 1)] as string, 0.3, 2.6);
+        }
         break;
       default:
         break;
     }
   }
+
+  private linked(n: number, pot: number): void {
+    const [, name, color] = heatOf(n);
+    this.links.set(`×${n}`, color);
+    this.pot.textContent = grouped(pot);
+    this.heatName.textContent = name;
+    this.chainOff = 0;
+    // Two identical animations, so that every link starts one afresh without asking for the layout.
+    this.chainBox.className = `chain on ${n % 2 ? 'kick' : 'kick2'}${n >= 9 ? ' hot' : ''}`;
+  }
+  private scoreHot = 0;
 
   /** A window has been reached: the world goes quiet and she says it as it was. */
   private remember(): void {
@@ -315,6 +426,11 @@ export class Hud {
       this.questOff = 0;
       if (!this.game.sim.challenge) this.quest.className = 'quest';
     }
+    if (this.soon && this.game.time > this.soon.at) {
+      this.say(this.soon.text, this.soon.hold, 'lull');
+      this.captionAt = Math.max(this.captionAt, this.game.time + this.soon.hold + 5);
+      this.soon = null;
+    }
     if (this.rule && this.game.time > this.ruleAt) {
       this.say(this.rule, 5.6);
       this.rule = '';
@@ -342,8 +458,22 @@ export class Hud {
         this.say(next[1], 6.6, 'plain');
       }
     }
+    if (this.underOff > 0 && now > this.underOff) {
+      this.underOff = 0;
+      this.under.className = 'under';
+    }
+    if (this.chainOff > 0 && now > this.chainOff) {
+      this.chainOff = 0;
+      if (g.chain === 0) this.chainBox.className = 'chain';
+    }
+    if (this.scoreHot > 0 && now > this.scoreHot) {
+      this.scoreHot = 0;
+      this.score.color('#ffffff');
+    }
+    if (g.chain > 0) this.fuse.style.transform = `scaleX(${clamp(g.chainT / g.chainMax, 0, 1)})`;
     if (now < this.next) return;
     this.next = now + 50;
+    this.follow();
     const id = g.flip.def.id;
     const has = g.flip.def.kind === 'normal';
     const lit = has && (g.flip.remembered || this.game.save.memories.includes(id));
@@ -352,7 +482,7 @@ export class Hud {
     if (has && !g.flip.remembered && g.entities.some((e) => e.kind === 'memory' && e.passed)) this.react('missed', 1, 30);
     this.shown += (g.score - this.shown) * 0.4;
     if (g.score - this.shown < 2) this.shown = g.score;
-    this.score.set(String(Math.floor(this.shown)));
+    this.score.set(grouped(this.shown));
     const wild = g.delirium > 0;
     this.temp.set(`${wild ? '42.0' : g.fever.toFixed(1)}°`, wild ? '#fff36b' : g.fever > 40 ? '#ff5a2a' : g.fever > 38.5 ? '#ffb35c' : '#ffffff');
     const m = `×${g.multiplier.toFixed(1)}`;
@@ -363,7 +493,11 @@ export class Hud {
     this.edgeL.classList.toggle('hot', g.fever > 40);
     this.juice.style.transform = `scaleY(${clamp(g.car.boost, 0.004, 1)})`;
     this.edgeR.classList.toggle('empty', g.car.boostLock || g.car.boost < 0.06);
-    this.eyes.forEach((e, i) => e.classList.toggle('closed', i >= g.lucidity));
+    this.eyes.forEach((e, i) => {
+      e.classList.toggle('closed', i >= g.lucidity);
+      e.hidden = i >= g.maxLucidity;
+    });
+    if (g.powers.slip) this.slips.forEach((d, i) => (d.style.transform = `scaleY(${clamp(g.car.charge - i, 0, 1)})`));
     const c = g.challenge;
     if (c) this.questFill.style.transform = `scaleX(${clamp(c.def.progress(g, c.mem, c.t), 0, 1)})`;
     const boss = g.bossMax > 0 && g.bossHp > 0;
@@ -372,5 +506,52 @@ export class Hud {
       this.bossName.textContent = g.flip.def.name;
       this.bossFill.style.transform = `scaleX(${g.bossHp / g.bossMax})`;
     }
+  }
+
+  /** Track, slips and Wren's directions. Twenty times a second is plenty. */
+  private follow(): void {
+    const g = this.game.sim;
+    this.slipBox.classList.toggle('on', g.powers.slip && !g.homeward);
+    if (g.powers.slip) {
+      const i = this.game.input;
+      const key = labelOf(i.usingPad ? (i.map.slip[3] ?? '') : (i.map.slip.find(Boolean) ?? ''));
+      const small = this.slipBox.lastElementChild as HTMLElement;
+      if (small.textContent !== key) small.textContent = key;
+    }
+    const night = this.game.night;
+    if (night && this.stops.length > 0) {
+      const at = this.game.stop;
+      const f = g.flip;
+      const inside = f.plan.index === 0 || g.final ? 0 : clamp(f.t / f.plan.duration, 0, 1);
+      this.rail.style.transform = `scaleX(${clamp((at + inside) / (this.stops.length - 1), 0, 1)})`;
+      this.stops.forEach((e, i) => {
+        const id = night.stops[i]?.id;
+        const lit = id !== undefined && (this.game.save.memories.includes(id) || g.stats.memories.includes(id));
+        const cls = `stop ${id === undefined ? 'mask' : 'pane on'} ${i < at ? 'past' : i === at && f.plan.index > 0 ? 'now' : ''} ${lit ? 'lit' : ''}`;
+        if (e.className !== cls) e.className = cls;
+      });
+    }
+    // With his ears free he is told which way the window is.
+    if (g.powers.magnet && !g.flip.remembered) {
+      const e = g.entities.find((x) => x.kind === 'memory' && x.hit < 0 && x.s > g.car.s);
+      if (e && e.s - g.car.s < g.car.speed * 3.6 && this.called !== String(e.id)) {
+        this.called = String(e.id);
+        const dx = g.dx(e.x);
+        this.say(this.fresh(CALLS[Math.abs(dx) < 2 ? 'ahead' : dx < 0 ? 'left' : 'right']), 2.6, 'plain');
+      }
+    }
+  }
+
+  private soon: { at: number; text: string; hold: number } | null = null;
+
+  /** The Lull has something to say, `wait` seconds from now. */
+  taunt(text: string, wait = 0, hold = 4.4): void {
+    this.soon = { at: this.game.time + wait, text, hold };
+  }
+
+  /** One of its lines for this night. */
+  whisper(night: number, wait: number): void {
+    const lines = LULL[night - 1];
+    if (lines) this.taunt(this.fresh(lines), wait);
   }
 }

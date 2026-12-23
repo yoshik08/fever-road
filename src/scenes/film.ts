@@ -34,6 +34,8 @@ export interface Film {
   lines: readonly Line[];
   /** Sounds, by name. */
   cues: readonly (readonly [at: number, name: string])[];
+  /** Continues out of a white picture instead of fading in from black. */
+  fromWhite?: boolean;
   /** How it hands over to whatever comes next. */
   out?: { how: TransitionId; secs: number };
   play(s: Shot, t: number): void;

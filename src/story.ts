@@ -4,14 +4,14 @@ import type { StepId } from './sim/lesson';
 /**
  * What the dream is about.
  *
- * You drove all night, already ill, to the sister you had not spoken to for a year, and collapsed on arrival. For five
- * nights you have been driving in her spare bed. She sits beside it and tells you everything she remembers, and the fever
- * turns each story into a world. Every world has one lit window: the plain version of the story. Collect enough of
- * them and you can find the house you have been in all along.
+ * Robin drove all night, already ill, to the sister he had not spoken to for a year, and collapsed on her doorstep. That
+ * was five nights ago. He has been driving in her spare bed ever since. Wren sits beside it and tells him everything she
+ * remembers, and the fever turns each story into a world with one lit window in it: the plain version.
+ *
+ * Something else is in there with him. The Lull holds him by five strings, hands, ears, voice, eyes, and one more, and
+ * whenever he comes close to waking it pulls, and the world is another world. Each night he beats one of its guards and
+ * cuts a string. After the fifth there is only the road home.
  */
-
-/** How many windows it takes to find the house. There are more. */
-export const ENOUGH = 24;
 
 /** The plain truth behind each dream, in her words. */
 export const MEMORY: Record<string, string> = {
@@ -51,6 +51,12 @@ export const MEMORY: Record<string, string> = {
   hen: 'They let you mind the school eggs for one weekend. Three hatched. By Monday you had named them all Keith.',
   channel: 'When I could not sleep you used to sit outside my door and do all the voices off the television until I could.',
   globe: 'Dad brought us a snow globe from an airport. He had not been there either. He just thought we would like some snow.',
+  fort: 'Every sheet in the house, eleven chairs, and a sign that said NO MUMS. We slept in it for a week. Dad knocked on the blanket every time.',
+  fair: 'You would only ride the horse on the inside, so that you could hold the pole with one hand and my sleeve with the other.',
+  bones: 'We hid in the museum until it closed. You wanted to see if she moved. You said she had turned her head. I said I saw it too.',
+  stars: 'I stuck them on your ceiling while you were asleep. You told everybody at school that our roof had come off.',
+  lantern: 'You slept through midnight on my shoulder, with the dragon going past. I told you about it so often that you think you saw it.',
+  kites: 'You said, hold this for me, just for a second. It took me straight off the hill and into the Hendersons. I did not let go.',
   horizon: 'Then there was the year we did not speak. I still laid you a place. It was like having dinner next to a hole.',
 };
 
@@ -60,26 +66,12 @@ export const TRUTH: Record<string, string> = {
   bossmoon: 'You can see the moon from that bed. You have been arguing with it.',
   bossexam: 'You sat up last night and said "Keith", very firmly, as if somebody had asked.',
   bosssheep: 'I tried counting sheep for you. You corrected me.',
+  bosslull: 'You said "no, thank you" in your sleep. Very politely. Then you said it again, and not politely.',
   commute: 'Your work rang. I said you could not come to the phone, you were driving.',
   backstage: 'I know about the ceiling. I started painting it the week you stopped calling and then I never felt like finishing.',
 };
 
-/** Said at the bedside the first time you surface with this many windows lit. */
-export const BEDSIDE: readonly [number, string][] = [
-  [1, '"There you are," somebody says. And then: "No? All right. Off you go."'],
-  [3, 'There is a cold cloth. There is a chair next to the bed, and somebody is in it.'],
-  [6, 'It is telling you something. It does the pauses. You know who does the pauses.'],
-  [9, '"That one is true, by the way," says the voice. "They are all true. You just keep putting jellyfish in them."'],
-  [12, 'It is Wren. Of course it is Wren. Nobody else would tell it like that.'],
-  [15, '"Five nights," says Wren. "Your hands have not stopped. You indicated, earlier."'],
-  [18, '"You drove all night," says Wren. "With a temperature. In that car."'],
-  [21, '"A year," says Wren, "and then six in the morning, and there you are on the step with your keys in your hand."'],
-  [ENOUGH, '"You can come in now," says Wren. "I left the window on. Look for the window."'],
-  [30, '"You are allowed to stop, you know," says Wren. "Whenever you like. I will be here either way."'],
-  [37, '"That is all of them," says Wren. "That is every single one I had."'],
-];
-
-/** Ordinary half-awakenings. */
+/** Heard from below, on the way back in. */
 export const SURFACE: readonly string[] = [
   'You open your eyes for a second. Somebody turns the pillow over. Off you go again.',
   '"Mind the kerb," says somebody, quite close.',
@@ -91,6 +83,15 @@ export const SURFACE: readonly string[] = [
   '"Not yet," says somebody. They do not sound worried. They sound like somebody not sounding worried.',
   'You say "are we nearly there". Somebody laughs, and then blows their nose.',
   'A page turns. Somebody has been reading aloud and has not stopped for you.',
+];
+
+/** What the other one says when a dream begins, night by night. */
+export const LULL: readonly (readonly string[])[] = [
+  ['Mind your hands. Oh. You cannot.', 'Shh. It is only a road.', 'You were nearly up. We cannot have that.', 'This one is nicer. Stay in this one.', 'I have hundreds of these.'],
+  ['Do you hear that? No. Good.', 'She has gone home. They do go home.', 'It is so quiet here. Is it not quiet?', 'That was the wind. It said nothing about you.', 'I turned her down a little.'],
+  ['You could always ask me to stop. Go on. Ask.', 'Nobody is waiting for you to speak.', 'You had a year to say it.', 'Cat got it? I have got it.', 'Every word you had is in here somewhere, under a hen.'],
+  ['Do not look up.', 'It is dark out there as well, you know.', 'I drew this one for you. Look at it properly.', 'You would not like what the light does to the room.', 'Close them. There.'],
+  ['You are hurting me.', 'What do you think is up there? A chair. A person in a chair.', 'I never once left. Remember that.', 'She stopped laying the table in March.', 'One more. Have one more with me.', 'It was only ever supposed to be quiet.'],
 ];
 
 /** The voice, bent by the fever. */
@@ -202,6 +203,12 @@ export const MORE: Record<string, readonly string[]> = {
   channel: ['Do the weather one again.', 'And in other news, go to sleep.', 'I can hear you doing the voices.', 'Over to our correspondent, who is outside your door in pyjamas.'],
   globe: ['It says somebody\'s name on the bottom and it is nearly yours.', 'He has not been there either.', 'More snow. He thought we would like some snow.', 'Put it down gently. There are people in it.'],
   horizon: ['There is a place laid. It has been laid all year.', 'You do not have to say sorry to a hole.', 'It gets quieter the closer you get. That is not the same as peaceful.', 'Turn round. It is only a year wide.'],
+  fort: ['No mums. It says so on the sheet.', 'Dad is outside. He is knocking on the blanket.', 'The lava is only the carpet. Do not tell the carpet.', 'That is a rabbit. That is a dog. That is your elbow.'],
+  fair: ['Hold my sleeve.', 'Inside horse. It has to be the inside horse.', 'One more go. We have one more token and it is a button.', 'Your ears have popped. So has the balloon.'],
+  bones: ['She turned her head. I saw it too.', 'Hide behind the pots.', 'Nobody will come before nine.', 'It is all right. She only eats people who dawdle.'],
+  stars: ['The roof has come off.', 'That one fell in your porridge.', 'Lights out. Now look.', 'You counted them. There was one more every night. That was me.'],
+  lantern: ['It is going past now. You are missing it.', 'He will never sleep through that. He is sleeping through that.', 'Your head weighs as much as a car.', 'Happy new one. Go back to sleep.'],
+  kites: ['Just for a second.', 'Do not let go. I did not let go.', 'Hello, Mrs Henderson.', 'It wants to go home. It lives up there.'],
   bossalarm: ['He is not in!', 'It is seven. It has been seven before. It got over it.', 'Tell it I said no.'],
   bossmoon: ['Do not take that from a moon.', 'It started it.', 'You are winning. The moon says you are not. You are.'],
   bossexam: ['Is it Keith? Say Keith.', 'Look at somebody else\'s road.', 'Pens down. Cars up.'],
@@ -240,13 +247,11 @@ export const DRIVE_HOME: readonly [number, string][] = [
   [73, 'Slow down. That is it. You can let go of the wheel.'],
 ];
 
-export const ENDING: readonly string[] = [
-  'You take your hands off the wheel. It is a blanket. It is four metres of scarf.',
-  'It is six in the morning. The ceiling needs painting. There is a chair by the bed, and Wren is in it, asleep, with a library book open on her knee.',
-  '"Am I late?" you say.',
-  'She does not open her eyes.',
-  '"No," says Wren. "You got here on the first night."',
-];
+/** What it says when a window hits it, first to last. */
+export const HURT: readonly string[] = ['She made that one up.', 'Stop that. That is loud.', 'I had put that one away.', 'You were happy down here.', 'Who sat with you? I did. I sat with you.', 'It is so bright.', 'Robin. Please.'];
+
+/** Wren, once he can hear her. The window is on the left, the right, or straight ahead. */
+export const CALLS = { left: ['Left. Left a bit.', 'Over here. Your left.'], right: ['Right. The other right.', 'This side. Your right.'], ahead: ['There. Straight ahead. That is it.'] } as const;
 
 /** What the first drive says, with the player's own keys in it. */
 export function lesson(step: StepId, b: Bindings, how: 'keys' | 'pad' | 'touch'): { do: string; why: string } {
@@ -256,11 +261,11 @@ export function lesson(step: StepId, b: Bindings, how: 'keys' | 'pad' | 'touch')
     case 'steer': return { do: t ? 'Hold the left or right side of the screen to steer' : `Steer with ${spoken(b, 'left', pad)} and ${spoken(b, 'right', pad)}`, why: 'Fetch the lights on both sides. Lights top up your boost.' };
     case 'jump': return { do: t ? 'Swipe up to jump' : `Jump with ${spoken(b, 'jump', pad)}`, why: 'Hold it for a high jump, tap it for a hop. Clear the bar.' };
     case 'boost': return { do: t ? 'Hold both sides to boost' : `Hold ${spoken(b, 'boost', pad)} to boost`, why: 'The blue bar on the right edge is what you have left. Keep it held for a second.' };
-    case 'near': return { do: 'Now pass one of these as close as you dare', why: 'A near miss fills your boost, raises your fever and makes the car faster.' };
+    case 'near': return { do: 'Now pass one of these as close as you dare', why: 'Near misses start a chain. Keep it going and it pays more and more. Crash, and it is gone.' };
     case 'ramp': return { do: 'Take the ramp, then let go of the wheel', why: 'It carries you through the rings by itself. Catch all three for a big refill.' };
-    case 'eyes': return { do: 'Top right: your three eyes', why: 'Every crash closes one. Close all three and you wake up. A new dream opens one again, and so does driving cleanly for a while.' };
+    case 'eyes': return { do: 'Top right: your three eyes', why: 'Every crash closes one. With all three shut you are pulled under, back to the start of the dream. A new dream opens one again, and so does clean driving.' };
     case 'fever': return { do: 'Left edge: your fever', why: 'It multiplies your score. At 42 degrees you go straight through everything for eight seconds.' };
-    case 'window': return { do: 'That lit window is what you are here for', why: `Every dream hides one. It is something true. Light ${ENOUGH} of them and you can find the way home.` };
+    case 'window': return { do: 'That lit window is what you are here for', why: 'Every dream hides one, with something true in it. Whoever waits at the end of the night gets weaker with every window you light.' };
   }
 }
 

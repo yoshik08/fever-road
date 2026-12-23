@@ -1,40 +1,56 @@
-// How many nights until the way home opens? Dreams per night and windows caught come from tests/human.mjs.
+// The five nights, driven to the end by three clumsy driver models. How long, how often pulled under, where it is too hard?
+// Models, not measured people: use the numbers to compare dreams and versions. No drawing, so it can share the machine.
 import { session } from './harness.mjs';
-await session(async (page) => {
-  const rows = await page.evaluate(() => {
+
+const only = Number(process.argv[2] ?? 0);
+const { errors } = await session(async (page) => {
+  const r = await page.evaluate((only) => {
     const d = window.__FEVER_DEBUG__;
-    const S = d.sim.director.constructor;
-    const kinds = Object.fromEntries(d.flips().map((f) => [f.id, f.kind]));
+    const S = d.sim.constructor;
     const [flips, mods, home] = [d.sim.director.flips, d.sim.director.mods, d.sim.director.home];
     const out = [];
-    for (const [who, dreams, caught] of [['a beginner', 2, 0.64], ['an average driver', 3, 0.74], ['a good driver', 6, 0.75]]) {
-      let nights = 0;
-      let worst = 0;
-      let seconds = 0;
-      for (let k = 0; k < 12; k++) {
-        const save = { shards: 0, memories: [] };
-        let n = 0;
-        while (save.memories.length < 24 && n < 200) {
-          n++;
-          const dir = new S(d.fresh(save), flips, mods, home);
-          const len = Math.max(1, Math.round(dreams * (0.5 + Math.random())));
-          seconds += 16;
-          for (let i = 1; i <= len; i++) {
-            const p = dir.at(i);
-            seconds += p.duration;
-            if (kinds[p.flip.id] === 'normal' && !save.memories.includes(p.flip.id) && Math.random() < caught) {
-              save.memories.push(p.flip.id);
-              save.shards += 2;
-            }
-            if (Math.random() < 0.3) save.shards++;
+    const drivers = [['beginner', 0.3, 0.11, 0.9], ['average', 0.22, 0.05, 0.8], ['good', 0.15, 0.02, 0.6]];
+    for (const [who, late, lapses, lapse] of drivers) {
+      const rows = [];
+      let total = 0;
+      for (const night of d.nights()) {
+        if (only && night.n !== only) continue;
+        const save = { nights: night.n - 1, checkpoint: null, memories: [] };
+        const g = new S(flips, mods, home);
+        const { code, terms } = d.terms(night.n, 0, save);
+        g.reset(code, 'story', { ...terms, known: [] });
+        let q = 12345 + night.n * 77;
+        const rnd = () => ((q = (q * 48271) % 2147483647) / 2147483647);
+        const line = [];
+        const n = Math.round(late * 120);
+        const per = {};
+        let away = 0;
+        let key = 0;
+        while (!g.won && g.seconds < 1500) {
+          const id = g.flip.def.id;
+          line.push(d.bot(g));
+          const seen = line.length > n ? line.shift() : line[0];
+          if (away <= 0 && rnd() < lapses / 120) away = lapse * (0.5 + rnd());
+          away -= 1 / 120;
+          if (Math.abs(seen.steer) > 0.33) key = Math.sign(seen.steer);
+          else if (Math.abs(seen.steer) < 0.1 || Math.sign(seen.steer) !== key) key = 0;
+          g.step(away > 0 ? { steer: 0, boost: false, jump: false, jumpEdge: false } : { ...seen, steer: key });
+          const p = (per[id] ??= { t: 0, under: 0 });
+          p.t += 1 / 120;
+          if (g.awake) {
+            p.under++;
+            g.again();
           }
+          g.events.length = 0;
         }
-        nights += n / 12;
-        worst = Math.max(worst, n);
+        total += g.seconds;
+        rows.push(`  night ${night.n}: ${g.won ? '' : 'NOT FINISHED, '}${(g.seconds / 60).toFixed(1)} min, under ${g.unders} times, ${g.stats.memories.length} windows, longest chain ${g.stats.chain}, ${Math.round(g.score)} points\n    ${Object.entries(per).filter(([k]) => k !== 'home').map(([k, p]) => `${k} ${p.t.toFixed(0)} s${p.under ? ` (${p.under})` : ''}`).join(', ')}`);
       }
-      out.push(`${who} (${dreams} dreams a night, ${Math.round(caught * 100)}% of windows): ${nights.toFixed(0)} nights, ${(seconds / 12 / 60).toFixed(0)} minutes of driving, worst ${worst} nights`);
+      out.push(`${who}: ${(total / 60).toFixed(0)} minutes of driving`, ...rows);
     }
     return out;
-  });
-  console.log(rows.join('\n'));
-}, { width: 640, height: 360, limit: 40 });
+  }, only);
+  console.log(r.join('\n'));
+}, { width: 640, height: 360, limit: 110 });
+if (errors.length) console.log(errors.slice(0, 3).join('\n'));
+process.exitCode = errors.length ? 1 : 0;

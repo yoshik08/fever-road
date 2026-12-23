@@ -9,6 +9,8 @@ export interface Controls {
   jump: boolean;
   /** Jump went down since the last step. */
   jumpEdge: boolean;
+  /** Slip went down since the last step. */
+  slipEdge?: boolean;
   /** How quickly the wheel answers. 1 is normal. */
   feel?: number;
 }
@@ -23,10 +25,11 @@ export class Input {
   readonly down = new Set<string>();
   private bindings: Bindings = cleanBindings(null);
   private jumpQueued = false;
+  private slipQueued = false;
   private touchSteer = 0;
   private touchBoost = false;
   private touchJump = false;
-  private touches = new Map<number, { x: number; y: number; t: number; side: number; boost: boolean }>();
+  private touches = new Map<number, { x: number; y: number; t: number; side: number; boost: boolean; from: number; slid: boolean }>();
   private touchedAt = -1e9;
   private stick = 0;
   /** Set by tests and by the title screen. */
@@ -57,7 +60,12 @@ export class Input {
       }
       // Enter and Space must not also press the focused button by themselves.
       if (/^(Arrow|Space|Enter|NumpadEnter|F3|Alt|Backspace)/.test(code) || (this.driving() && this.bound(code))) e.preventDefault();
-      if (e.repeat) return;
+      // Holding an arrow runs through a menu. On the road a held key is just held.
+      if (e.repeat) {
+        const again = MENU_KEYS[code];
+        if (!this.driving() && again && /^Arrow/.test(code)) this.onCommand(again);
+        return;
+      }
       this.usingPad = false;
       this.press(code);
       if (e.key.length === 1) this.onType(e.key.toLowerCase());
@@ -114,7 +122,7 @@ export class Input {
       this.usingTouch = true;
       this.touchedAt = performance.now();
       const side = e.clientX < innerWidth / 2 ? -1 : 1;
-      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), side, boost: false });
+      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), side, boost: false, from: e.clientX, slid: false });
       this.readTouches();
     });
     surface.addEventListener('pointermove', (e) => {
@@ -129,6 +137,13 @@ export class Input {
       } else if (dy > 46) {
         t.boost = true;
         t.y = e.clientY;
+      }
+      // A quick flick to one side slips that way.
+      const far = e.clientX - t.from;
+      if (!t.slid && Math.abs(far) > 54 && performance.now() - t.t < 220) {
+        t.slid = true;
+        t.side = Math.sign(far);
+        this.slipQueued = true;
       }
       t.x = e.clientX;
       this.readTouches();
@@ -167,6 +182,7 @@ export class Input {
   private press(code: string): void {
     this.down.add(code);
     if (this.is('jump', code)) this.jumpQueued = true;
+    if (this.is('slip', code)) this.slipQueued = true;
   }
 
   private command(code: string): void {
@@ -194,8 +210,36 @@ export class Input {
     this.touchSteer = 0;
     this.touchBoost = false;
     this.touchJump = false;
-    this.jumpQueued = false;
+    this.jumpQueued = this.slipQueued = false;
   }
+
+  private stickWas: Command | null = null;
+  private stickAt = 0;
+
+  /** The left stick walks through menus: one step at once, more while it is held. */
+  private browse(x: number, y: number): void {
+    const to: Command | null = Math.max(Math.abs(x), Math.abs(y)) < 0.55 ? null : Math.abs(y) >= Math.abs(x) ? (y < 0 ? 'up' : 'down') : x < 0 ? 'left' : 'right';
+    const now = performance.now();
+    if (to === null || this.capture) {
+      this.stickWas = null;
+      return;
+    }
+    if (to === this.stickWas && now < this.stickAt) return;
+    this.stickAt = now + (to === this.stickWas ? 110 : 340);
+    this.stickWas = to;
+    this.usingPad = true;
+    this.onCommand(to);
+  }
+
+  /** Rumble, if the last thing touched was a gamepad that can. Strong and weak motor, 0..1. */
+  buzz(strong: number, weak: number, ms: number): void {
+    if (!this.usingPad || !this.rumble) return;
+    for (const pad of navigator.getGamepads?.() ?? []) {
+      const motor = pad?.connected ? (pad.vibrationActuator as { playEffect?: (type: string, o: object) => Promise<unknown> } | null | undefined) : null;
+      void motor?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) }).catch(() => undefined);
+    }
+  }
+  rumble = true;
 
   /** Once per rendered frame: gamepad has no events. */
   poll(): void {
@@ -203,6 +247,7 @@ export class Input {
     const pads = navigator.getGamepads?.() ?? [];
     for (const pad of pads) {
       if (!pad?.connected) continue;
+      if (!this.driving()) this.browse(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
       const raw = pad.axes[0] ?? 0;
       const mag = Math.abs(raw);
       if (mag > DEADZONE) {
@@ -238,7 +283,9 @@ export class Input {
     const steer = clamp((this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0) + this.stick + this.touchSteer, -1, 1);
     const jumpEdge = this.jumpQueued;
     this.jumpQueued = false;
-    return { steer, boost: this.held('boost') || this.touchBoost, jump: this.held('jump') || this.touchJump, jumpEdge, feel: this.feel };
+    const slipEdge = this.slipQueued;
+    this.slipQueued = false;
+    return { steer, boost: this.held('boost') || this.touchBoost, jump: this.held('jump') || this.touchJump, jumpEdge, slipEdge, feel: this.feel };
   }
 }
 

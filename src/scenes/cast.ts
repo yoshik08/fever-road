@@ -10,7 +10,7 @@ import type { World } from '../render/world';
 
 export const HUMAN: Skeleton = [
   ['hips', null, 0, 0.9, 0], ['spine', 'hips', 0, 1.0, 0], ['chest', 'spine', 0, 1.2, 0], ['neck', 'chest', 0, 1.42, 0], ['head', 'neck', 0, 1.5, 0],
-  ['lidL', 'head', 0.074, 1.685, 0.122], ['lidR', 'head', -0.074, 1.685, 0.122], ['brows', 'head', 0, 1.75, 0.16], ['mouth', 'head', 0, 1.5925, 0.1665],
+  ['lidL', 'head', 0.074, 1.685, 0.122], ['lidR', 'head', -0.074, 1.685, 0.122], ['brows', 'head', 0, 1.75, 0.16], ['mouth', 'head', 0, 1.5925, 0.162],
   ['armL', 'chest', 0.195, 1.36, 0], ['foreL', 'armL', 0.245, 1.1, 0], ['handL', 'foreL', 0.28, 0.86, 0], ['fingL', 'handL', 0.288, 0.775, 0],
   ['armR', 'chest', -0.195, 1.36, 0], ['foreR', 'armR', -0.245, 1.1, 0], ['handR', 'foreR', -0.28, 0.86, 0], ['fingR', 'handR', -0.288, 0.775, 0],
   ['legL', 'hips', 0.1, 0.88, 0], ['shinL', 'legL', 0.105, 0.47, 0], ['legR', 'hips', -0.1, 0.88, 0], ['shinR', 'legR', -0.105, 0.47, 0], ['hair', 'head', 0, 1.72, -0.1],
@@ -49,7 +49,7 @@ function lock(k: Kit, d: THREE.Vector3, flow: THREE.Vector3, len: number, wide: 
   const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, n, f));
   const e = new THREE.Euler().setFromQuaternion(q);
   k.at([n.x * R * 0.95, 1.695 + n.y * R * 1.08, n.z * R * 0.99], [e.x, e.y, e.z], 1, (s) =>
-    s.loft([{ z: -len * 0.45, w: wide * 0.5, y0: -0.012, y1: 0.008 }, { z: -len * 0.1, w: wide, y0: -0.02, y1: 0.018 }, { z: len * 0.35, w: wide * 0.7, y0: -0.022, y1: 0.013 }, { z: len * 0.64, w: 0.004, y0: -0.024, y1: -0.016 }], { c, m: HAIR, bone: b('hair') }, 9, 3));
+    s.loft([{ z: -len * 0.45, w: wide * 0.2, y0: -0.02, y1: -0.008 }, { z: -len * 0.1, w: wide, y0: -0.02, y1: 0.018 }, { z: len * 0.35, w: wide * 0.7, y0: -0.022, y1: 0.013 }, { z: len * 0.64, w: 0.004, y0: -0.024, y1: -0.016 }], { c, m: HAIR, bone: b('hair') }, 9, 3));
 }
 
 const sm = (a: number, b: number, v: number): number => {
@@ -82,10 +82,29 @@ function skull(soft: number): THREE.BufferGeometry {
   return g;
 }
 
+/** Hair right on the skull, so that no gap between two locks shows skin. The face stays free. */
+function cap(style: Looks['style']): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(1, 56, 40);
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    const z = p.getZ(i);
+    const line = style === 'bun' ? 0.52 - 0.14 * x * x : 0.42 + 0.08 * Math.sin(x * 9);
+    const face = sm(line + 0.06, line - 0.06, y - (z < 0.45 ? (0.45 - z) * 1.6 : 0)) * sm(-0.12, 0.02, z);
+    const nape = sm(-0.38, -0.55, y);
+    const out = 1 - 0.13 * Math.max(face, nape) + 0.008 * Math.sin(Math.atan2(x, z) * 34 + y * 5);
+    p.setXYZ(i, x * 0.172 * out * (1 - 0.1 * sm(-0.1, -0.8, y)), 1.692 + y * 0.204 * out, z * (z > 0 ? 0.178 : 0.196) * out);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 function head(k: Kit, l: Looks): void {
   const H = b('head');
   const s = { c: l.skin, m: SKIN, bone: H };
   k.add(skull(l.style === 'bun' ? 1 : 0), s);
+  k.add(cap(l.style), { c: l.hair, m: HAIR, bone: H });
   for (const x of [-1, 1]) {
     k.ball(0.036, { ...s, p: [x * 0.163, 1.668, -0.012], s: [0.42, 1.1, 0.8] }, 14, 10);
     k.ball(0.0335, { p: [x * 0.074, 1.685, 0.122], c: 0xffffff, m: EYE, bone: H }, 24, 18);
@@ -98,7 +117,7 @@ function head(k: Kit, l: Looks): void {
     });
     k.at([x * 0.077, 1.742, 0.146], [0.1, x * 0.34, x * -0.1], 1, (q) => q.loft([{ z: -0.034, w: 0.002, y0: -0.004, y1: 0.002 }, { z: -0.016, w: 0.0075, y0: -0.006, y1: 0.008 }, { z: 0.014, w: 0.0065, y0: -0.004, y1: 0.009 }, { z: 0.036, w: 0.002, y0: -0.007, y1: 0.0 }], { r: [0, Math.PI / 2, 0], c: l.hair, m: HAIR, bone: b('brows') }, 10, 4));
   }
-  k.ball(0.02, { p: [0, 1.5925, 0.1665], s: [1, 0.09, 0.42], c: 0x3a1210, m: M.matte, bone: b('mouth') }, 18, 12);
+  k.ball(0.02, { p: [0, 1.5925, 0.162], s: [1, 0.09, 0.42], c: 0x3a1210, m: M.matte, bone: b('mouth') }, 18, 12);
   k.cyl(0.054, 0.064, 0.14, { p: [0, 1.48, -0.012], c: l.skin, m: SKIN, bone: { a: b('neck'), b: H, at: 1.5, soft: 0.04 } }, 18, 4);
 
   const c = l.hair;
@@ -246,7 +265,7 @@ export function person(w: World, name: string, l: Looks): Actor {
 export function expression(a: Actor, lids: number, mouth = 0, brows = 0, smile = 0): void {
   const swing = 0.06 + Math.min(1.12, lids) * 1.05;
   a.puppet.turn('lidL', swing).turn('lidR', swing);
-  a.puppet.size('mouth', 1 - mouth * 0.3 + smile * 0.4, 1 + mouth * 6.5, 1).move('mouth', 0, smile * 0.002 - mouth * 0.002, mouth * 0.004);
+  a.puppet.size('mouth', 1 - mouth * 0.3 + smile * 0.4, 1 + mouth * 6.5, 1).move('mouth', 0, smile * 0.002 - mouth * 0.002, Math.min(1, mouth * 4) * 0.0085);
   a.puppet.move('brows', 0, brows * 0.014, 0).turn('brows', -brows * 0.05);
 }
 

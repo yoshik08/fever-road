@@ -1,12 +1,12 @@
 /** Everything the player may put on another key. Menus themselves always listen to arrows, Enter and Escape. */
-export const ACTIONS = ['left', 'right', 'jump', 'boost', 'restart', 'pause', 'photo'] as const;
+export const ACTIONS = ['left', 'right', 'jump', 'boost', 'slip', 'restart', 'pause', 'photo'] as const;
 export type Action = (typeof ACTIONS)[number];
 /** Three keys or mouse buttons, any of which works, then one gamepad button. '' is an empty slot. */
 export type Bindings = Record<Action, string[]>;
 export const PAD_SLOT = 3;
 
 export const ACTION_NAMES: Record<Action, string> = {
-  left: 'Steer left', right: 'Steer right', jump: 'Jump', boost: 'Boost', restart: 'New dream', pause: 'Pause', photo: 'Photograph',
+  left: 'Steer left', right: 'Steer right', jump: 'Jump', boost: 'Boost', slip: 'Slip', restart: 'Start over', pause: 'Pause', photo: 'Photograph',
 };
 
 export const defaultBindings = (): Bindings => ({
@@ -14,6 +14,7 @@ export const defaultBindings = (): Bindings => ({
   right: ['ArrowRight', 'KeyD', '', 'Pad15'],
   jump: ['Space', 'ArrowUp', 'Mouse0', 'Pad0'],
   boost: ['Shift', 'Mouse2', 'ArrowDown', 'Pad7'],
+  slip: ['KeyE', 'Control', 'Mouse1', 'Pad2'],
   restart: ['KeyR', '', '', 'Pad3'],
   pause: ['KeyP', '', '', 'Pad9'],
   photo: ['F9', '', '', ''],

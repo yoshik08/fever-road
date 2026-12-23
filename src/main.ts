@@ -78,21 +78,25 @@ const rebuild = (q: QualityId): Promise<void> => {
 };
 ui.onQuality = () => void rebuild(wanted());
 
+// The game opens at the bedside. Roads are woven when somebody falls asleep.
+game.lounge = true;
 await game.setup(wanted(), titleCode());
 requestAnimationFrame(game.frame);
-game.start(makeCode('TITLE-0', 99), true);
-
-if (!save.opened) game.preload(OPENING);
+game.rest('title');
 
 if (params.get('debug') === '1') installDebug(game, (reset) => sound.measure(reset), avgTail);
 
 if (!save.noticed) {
   ui.notice();
-  // The first launch reads a page of text anyway: the right moment to time some frames.
+  // The first launch reads a page of text anyway: the right moment to time some frames, and on a road, not in a room.
   if (save.autoQuality === null) {
+    game.start(makeCode('TITLE-0', 99), true);
+    ui.notice();
     const q = await pickQuality(game, rebuild);
     save.autoQuality = q;
     game.persist();
-    if (save.settings.quality === 'auto') await rebuild(q);
+    if (save.settings.quality === 'auto' && game.attract) await rebuild(q);
+    if (game.attract) game.rest('title');
   }
 }
+if (!save.opened) game.preload(OPENING);

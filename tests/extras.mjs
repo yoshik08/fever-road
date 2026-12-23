@@ -60,7 +60,7 @@ const { errors } = await session(
       await d.until(() => d.sim.time > 6, 12000);
       d.sim.lucidity = 0;
       d.sim.hurt();
-      await d.until(() => d.game.phase === 'over', 5000);
+      await d.until(() => d.game.phase === 'rest', 5000);
     });
     await sleep(1300);
     await snap('journal');

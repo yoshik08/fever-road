@@ -10,12 +10,12 @@ export default defineFlip({
   twist: 'Each head sings a ring of sound down the road. Jump the ring, or sing along by landing on the beat.',
   order: 32,
   car: 'gramophone',
-  palette: { sunDir: [-0.6, 0.24, -0.8], sun: 0xffc07a, sunPower: 1.8, ambient: 0.8, fog: 0x6a90b0, fogTint: 0.35, fogFar: 360, hazard: 0xffa01a, edge: 0xbfe8ff, accent: 0x7ae0ff, road: 0x3a4048 },
-  look: { exposure: 0.8, shadows: 0x3a6a9a, highlights: 0xffdcb0, tint: 0.4, bloom: 0.45, saturation: 1.05, rays: 1 },
-  sky: `float y=d.y,a=atan(d.x,-d.z);vec3 c=mix(vec3(1.05,.66,.42),vec3(.20,.40,.58),smoothstep(-.02,.36,y));c=mix(c,vec3(.04,.12,.26),smoothstep(.3,1.,y));float s=acos(clamp(dot(d,uSunDir),-1.,1.));c+=vec3(1.6,.95,.45)*smoothstep(.07,.065,s)+vec3(1.,.5,.2)*exp(-s*3.5)*.55;
+  palette: { sunDir: [-0.6, 0.24, -0.8], sun: 0xff8a4a, sunPower: 1.3, ambient: 0.85, fog: 0x1e3452, fogTint: 0.4, fogFar: 320, hazard: 0xffa01a, edge: 0xbfe8ff, accent: 0x7ae0ff, road: 0x3a4048 },
+  look: { exposure: 0.92, shadows: 0x2a5ab0, highlights: 0xffd0a0, tint: 0.36, bloom: 0.8, saturation: 1.12, contrast: 1.16, vignette: 0.5, rays: 0.9 },
+  sky: `float y=d.y,a=atan(d.x,-d.z);vec3 c=mix(vec3(.92,.34,.18),vec3(.10,.17,.36),smoothstep(-.02,.24,y));c=mix(c,vec3(.012,.030,.095),smoothstep(.18,.8,y));c+=stars(d,75.,.06)*1.6*smoothstep(.2,.6,y);float s=acos(clamp(dot(d,uSunDir),-1.,1.));c+=vec3(1.6,.95,.45)*smoothstep(.07,.065,s)+vec3(1.,.5,.2)*exp(-s*3.5)*.55;
     // Sound made visible: rings opening from the horizon
     float r=length(vec2(a*1.1,y-.02));for(int i=0;i<4;i++){float t=fract(uTime*.13+float(i)*.25);c+=vec3(.55,.85,1.)*smoothstep(.022,.0,abs(r-t*1.8))*(1.-t)*.5*(.6+.6*uBeat.x);}
-    float cl=fbm(vec2(a*3.+uTime*.008,y*13.));return mix(c,vec3(1.1,.82,.68),smoothstep(.55,.8,cl)*smoothstep(.55,.12,y)*.6);`,
+    float cl=fbm(vec2(a*3.+uTime*.008,y*13.));return mix(c,vec3(.85,.34,.26),smoothstep(.55,.8,cl)*smoothstep(.45,.08,y)*.6);`,
   road: {
     halfWidth: 8.5, edge: 'soft', thickness: 0.8,
     shape: { yaw: 0.8, yawLen: 520, pitch: 0.2, pitchLen: 340, bank: 0.7 },
@@ -45,7 +45,7 @@ export default defineFlip({
     w.terrain({
       width: 440, columns: 90, sink: -0.6,
       height: 'float a=abs(p.x);return fbm(p*.012)*40.*smoothstep(12.,120.,a)-3.+smoothstep(180.,440.,a)*60.*fbm(p*.006);',
-      surface: 'vec2 p=o.r.xz;float n=fbm(p*.06);o.alb=mix(vec3(.24,.36,.16),vec3(.58,.56,.28),n);float wv=sin(p.y*.12+p.x*.05-uTime*2.)*.5+.5;o.alb*=.8+.3*wv*vn(p*vec2(2.,.5));o.alb=mix(o.alb,vec3(.36,.34,.33),smoothstep(.93,.80,o.u.x));o.rough=1.;',
+      surface: 'vec2 p=o.r.xz;float n=fbm(p*.06);o.alb=mix(vec3(.10,.20,.16),vec3(.26,.34,.24),n);float wv=sin(p.y*.12+p.x*.05-uTime*2.)*.5+.5;o.alb*=.8+.3*wv*vn(p*vec2(2.,.5));o.alb=mix(o.alb,vec3(.36,.34,.33),smoothstep(.93,.80,o.u.x));o.rough=1.;',
     });
     const face = (k: import('../render/kit').Kit): void => {
       const c = 0x8a8f94;
@@ -59,8 +59,8 @@ export default defineFlip({
     w.props({
       count: 44, loop: 616, fixed: true, geo: face,
       place: (i, r) => { const side = i % 2 ? 1 : -1; const far = r.chance(0.3); return { s: Math.floor(i / 2) * 28 + r.range(-4, 4), x: side * (far ? r.range(46, 90) : r.range(19, 25)), y: -3, k: far ? r.range(1.6, 2.6) : r.range(0.75, 1.1), yaw: side * -0.95 + Math.PI }; },
-      vert: 'float sing=pow(.5+.5*sin(uTime*1.5+sd.x*9.),.6)*(.6+.5*uBeat.x);if(aMat.w>.0005){vec3 q=p-vec3(0.,5.6,-3.8);q.y*=.25+1.0*sing;q.x*=1.1-.25*sing;p=q+vec3(0.,5.6,-3.8);vM.w=0.;}p.y+=.25*sin(uTime*1.5+sd.x*9.);',
-      frag: 'if(o.emi.r+o.emi.b<.01&&o.alb.r>.2){float n=fbm(o.l*.9);float m=smoothstep(.5,.7,fbm(o.l*.35+o.sd.x*9.)+.25*o.n.y);o.alb=mix(vec3(.28,.29,.31),vec3(.60,.57,.52),n);o.alb=mix(o.alb,vec3(.20,.34,.12),m*.8);float cr=smoothstep(.03,.0,abs(fbm(o.l*.6+5.)-.5));o.alb*=1.-.5*cr;}',
+      vert: 'float sing=pow(.5+.5*sin(uTime*1.5+sd.x*9.),.6)*(.6+.5*uBeat.x);if(aMat.w>.0005){vec3 q=p-vec3(0.,5.6,-3.8);q.y*=.25+1.0*sing;q.x*=1.1-.25*sing;p=q+vec3(0.,5.6,-3.8);vM.w=0.;if(length(position-vec3(0.,5.6,-3.8))<2.6&&aMat.y>.88)vM.z=.001+sing;}p.y+=.25*sin(uTime*1.5+sd.x*9.);u.x=sing;',
+      frag: 'if(vM.z>.0005&&vM.z<1.7&&o.alb.r<.1){float r=length((o.l-vec3(0.,5.6,-4.2))*vec3(.5,.5,.2));o.alb=vec3(0.);o.emi=mix(vec3(3.2,1.5,.45),vec3(.9,.16,.04),sat(r))*vM.z*(.8+.3*vn(vec2(o.l.x*2.,o.l.y*2.-uTime*3.)));}else if(o.emi.r+o.emi.b<.01&&o.alb.r>.2){float n=fbm(o.l*.9);float m=smoothstep(.5,.7,fbm(o.l*.35+o.sd.x*9.)+.25*o.n.y);o.alb=mix(vec3(.28,.29,.31),vec3(.60,.57,.52),n);o.alb=mix(o.alb,vec3(.20,.34,.12),m*.8);float cr=smoothstep(.03,.0,abs(fbm(o.l*.6+5.)-.5));o.alb*=1.-.5*cr;}',
     });
     w.weather({ count: 160, size: 0.3, box: [80, 40, 100], vel: [2.2, 0.6, 0], color: 0xffffff, power: 1, frag: 'float f=.3+.25*sin(uTime*7.+r.x*50.);float w0=abs(q.y-f*abs(q.x)*1.4+.1);float a=smoothstep(.13,.05,w0)*step(abs(q.x),.9);return vec4(vec3(.95,.92,.88)*a*.7,a*.8);' });
     w.skin('bar', { geo: (k, hw) => { for (const [r, y] of [[0.14, 0.7], [0.09, 0.4], [0.09, 1.0]] as const) k.cyl(r, r, hw * 2, { p: [0, y, 0], r: [0, 0, Math.PI / 2], c: 0xffa01a, m: M.glow(2) }, 8, 40); }, vert: 'p.y+=sin(p.x*2.2-uTime*16.)*.14;p.z+=(p.x*p.x)*.018;' });

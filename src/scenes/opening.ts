@@ -20,9 +20,9 @@ interface Night {
 const nights = new WeakMap<World, Night>();
 
 /** Where the car stops, in metres of road. */
-const STOP = 420;
+export const STOP = 420;
 /** The house, relative to the parked car: x, z, and how it is turned. */
-const HOUSE: readonly [number, number, number] = [-12.5, -3, Math.PI / 2];
+export const HOUSE: readonly [number, number, number] = [-12.5, -3, Math.PI / 2];
 /** Door in the world, once the car has stopped. */
 const DOOR: readonly [number, number] = [HOUSE[0], HOUSE[1] - 1.6];
 
@@ -148,7 +148,7 @@ export const NIGHT = defineFlip({
 });
 
 /** Puts house, door, path and gate where they belong for a car that is `left` metres short of its stop. */
-function street(w: World, s: number, open: number): void {
+export function street(w: World, s: number, open: number): void {
   const z = HOUSE[1] - (STOP - s);
   w.place('house', HOUSE[0], -0.05, z, HOUSE[2]);
   w.place('window', HOUSE[0], -0.05, z, HOUSE[2]);

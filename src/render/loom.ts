@@ -69,7 +69,7 @@ export class Loom {
     }
     while (this.spare.length > 0) {
       const w = this.spare.shift() as World;
-      if (w.ready) continue;
+      if (w.ready || w.dropped) continue;
       this.idle = true;
       this.begin(w);
       return;
@@ -93,6 +93,12 @@ export class Loom {
 
   /** Spends about `budget` milliseconds. */
   work(budget: number): void {
+    if (this.world?.dropped && this.idle) {
+      this.idle = false;
+      this.world = null;
+      this.stage = 'done';
+      this.advance();
+    }
     if (!this.world || this.stage === 'done') return;
     const t0 = performance.now();
     do {

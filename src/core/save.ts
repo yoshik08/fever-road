@@ -14,6 +14,7 @@ export interface Settings {
   costume: CarId | 'dream';
   mood: string;
   steering: 'soft' | 'normal' | 'sharp';
+  rumble: boolean;
   controls: Bindings;
 }
 
@@ -83,7 +84,7 @@ export function freshSave(): Save {
     results: {},
     noticed: false,
     autoQuality: null,
-    settings: { quality: 'auto', calm: false, music: 0.8, sfx: 0.9, captions: true, costume: 'dream', mood: 'fever', steering: 'normal', controls: defaultBindings() },
+    settings: { quality: 'auto', calm: false, music: 0.8, sfx: 0.9, captions: true, costume: 'dream', mood: 'fever', steering: 'normal', rumble: true, controls: defaultBindings() },
     shards: 0,
     runs: 0,
     best: null,

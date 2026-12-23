@@ -3,8 +3,8 @@ import { clamp, damp, easeInOut, lerp, Spring } from '../core/math';
 import type { CameraTweak } from '../flips/types';
 import type { World } from './world';
 
-export type Shot = 'orbit' | 'front' | 'crane' | 'side' | 'dive' | 'none';
-export const SHOTS: readonly Shot[] = ['orbit', 'front', 'crane', 'side', 'dive'];
+export type Shot = 'orbit' | 'front' | 'crane' | 'side' | 'dive' | 'slam' | 'whip' | 'none';
+export const SHOTS: readonly Shot[] = ['orbit', 'front', 'slam', 'side', 'whip', 'slam', 'crane'];
 
 export interface Subject {
   x: number;
@@ -52,9 +52,10 @@ export class CameraRig {
     this.kickY.v += y * k;
   }
 
-  play(shot: Shot, seconds: number, side: number): void {
+  /** `wait` seconds are spent on the first frame of the shot, for changes that hide the start. */
+  play(shot: Shot, seconds: number, side: number, wait = 0): void {
     this.shot = this.calm ? 'none' : shot;
-    this.shotT = 0;
+    this.shotT = -wait / seconds;
     this.shotLen = seconds;
     this.shotSide = side;
   }
@@ -111,8 +112,9 @@ export class CameraRig {
     let look = 11;
     if (this.shot !== 'none' && this.shotT < 1) {
       this.shotT = Math.min(1, this.shotT + dt / this.shotLen);
-      const t = this.shotT;
+      const t = Math.max(0, this.shotT);
       const e = easeInOut(t);
+      const snap = 1 - Math.pow(1 - t, 4);
       const back = 1 - e;
       look = lerp(0, 11, e);
       targetLift = lerp(0.7, 1.35, e);
@@ -134,6 +136,18 @@ export class CameraRig {
         dist = lerp(6.8, dist, e);
         height = lerp(0.9, height, e);
         fov -= back * 10;
+      } else if (this.shot === 'slam') {
+        // Straight down out of the sky, and stopped by the road
+        height = lerp(27, height, snap);
+        dist = lerp(2.2, dist, snap);
+        look = lerp(1.5, 11, snap);
+        theta += this.shotSide * (1 - snap) * 0.9;
+        fov += (1 - snap) * 24;
+      } else if (this.shot === 'whip') {
+        theta += this.shotSide * (1 - snap) * Math.PI * 2;
+        dist = lerp(10, dist, snap);
+        height = lerp(1.2, height, e);
+        fov += (1 - snap) * 16;
       } else {
         height = lerp(0.55, height, e);
         dist = lerp(3.4, dist, e);

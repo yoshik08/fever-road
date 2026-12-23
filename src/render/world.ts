@@ -46,6 +46,8 @@ export interface PropSpec {
   seed?: string;
   /** Bend every vertex with the road instead of planting the object stiffly. For long shapes. */
   bendy?: boolean;
+  /** The vertex shader places it itself, so it must not fade in and out with its slot on the road. */
+  steady?: boolean;
   /** Keep the count on every quality level, for things that carry the composition. */
   fixed?: boolean;
 }
@@ -174,6 +176,8 @@ export class World {
   private offsets: { u: THREE.IUniform<THREE.Vector3>; box: Vec3 }[] = [];
   private disposed = false;
   ready = false;
+  /** Waiting to be thrown away; nobody should spend work on it any more. */
+  dropped = false;
   /** Shaders still being linked. Deleting one of those stalls the driver, so disposal waits. */
   compiling = 0;
   /** Per-frame work added by decorations. */
@@ -272,7 +276,7 @@ export class World {
       geo.setAttribute('iA', new THREE.InstancedBufferAttribute(a, 4));
       geo.setAttribute('iB', new THREE.InstancedBufferAttribute(b, 4));
       const mat = propMaterial(
-        { ...this.mat, blend: spec.blend ?? 'opaque', double: spec.double ?? false, flat: spec.flat ?? false, bendy: spec.bendy ?? false },
+        { ...this.mat, blend: spec.blend ?? 'opaque', double: spec.double ?? false, flat: spec.flat ?? false, bendy: spec.bendy ?? false, steady: spec.steady ?? false },
         spec.vert ?? '', spec.frag ?? '', spec.lib ?? '',
         { uLoop: { value: new THREE.Vector2(loop, spec.behind ?? 40) }, ...spec.uniforms },
       );
@@ -494,12 +498,40 @@ export class World {
       uParts: this.carUniforms.parts, uMorph: this.carUniforms.morph, uGhost: this.carUniforms.ghost,
     });
     this.car = this.addMesh(geo, mat, -5);
+    this.echo = [0, 1, 2].map(() => {
+      const m = objectMaterial({ ...this.mat, blend: 'add' }, true, vert ?? '', 'float nv=abs(dot(normalize(o.n),o.v));o.alb=vec3(0.);o.metal=0.;o.rough=1.;o.irid=0.;o.emi=mix(vec3(.24,.13,1.),vec3(.55,.86,1.),pow(1.-nv,2.))*(pow(1.-nv,1.6)*2.2+.10)*uFade;', 'uniform float uFade;', {
+        uParts: this.carUniforms.parts, uMorph: { value: 1 }, uGhost: { value: 0 }, uFade: { value: 0 },
+      });
+      const mesh = this.addMesh(geo, m, 31);
+      mesh.visible = false;
+      return { mesh, x: 0, y: 0, s: 0, on: false };
+    });
+  }
+  private echo: { mesh: THREE.Mesh; x: number; y: number; s: number; on: boolean }[] = [];
+
+  /** Copies of the car that stay behind when it slips. `t` seconds after the slip began. */
+  echoes(t: number, m: { x: number; y: number; s: number }): void {
+    this.echo.forEach((e, i) => {
+      const from = i * 0.045;
+      if (t < 0.02) e.on = false;
+      if (!e.on && t >= from && t < 0.2) Object.assign(e, { x: m.x, y: m.y, s: m.s, on: true });
+      const f = 1 - (t - from) / 0.55;
+      e.mesh.visible = e.on && f > 0 && t < 1;
+      if (!e.mesh.visible) return;
+      this.pin(e.mesh, e.x, e.y, e.s, 1 + (1 - f) * 0.12);
+      ((e.mesh.material as THREE.ShaderMaterial).uniforms['uFade'] as THREE.IUniform<number>).value = f * f;
+    });
   }
 
   /** Swaps the car of a finished world. Menus only: the new shader may take a frame. */
   setCar(id: CarId): void {
     if (id === this.carId || !this.car) return;
     this.carId = id;
+    for (const e of this.echo) {
+      this.scene.remove(e.mesh);
+      this.drawables.splice(this.drawables.indexOf(e.mesh), 1);
+      (e.mesh.material as THREE.Material).dispose();
+    }
     for (const old of [this.car, this.ghost]) {
       if (!old) continue;
       this.scene.remove(old);
@@ -676,10 +708,13 @@ export class World {
     m.matrixWorldNeedsUpdate = true;
   }
 
-  /** Reuses the persistent home world for a new run. */
+  /** Back to the first metre, for a new run on the bed or another try at the same dream. */
   rewind(seed: number): void {
     this.path.reset(this.def.road.shape, seed);
     this.age = 0;
+    this.mem.set(0, 0, 0, 0);
+    this.curl = this.def.road.curl ?? 0;
+    if (this.guest) this.guest.announced = false;
     this.carUniforms.morph.value = 1;
     this.fx.clear();
   }

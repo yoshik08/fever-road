@@ -186,70 +186,107 @@ const parts = {
     const all = [];
     const { errors } = await session(async (page) => {
       const { names, run, snap, screen, phase } = tools(page, 'home');
-      await sleep(600);
-      await snap('title-23-lit');
-      await run(async () => {
-        const d = window.__FEVER_DEBUG__;
-        d.immortal(true);
-        d.start('WINDOW:9');
-        d.autopilot(true);
-        await d.flip(window.__last, [], { cut: true, duration: 40 });
-        const e = () => d.sim.entities.find((e) => e.kind === 'memory');
-        while (!e() || e().s - d.sim.car.s > 95) d.skip(d.sim.flip.t + 0.05);
-      });
-      await sleep(350);
-      await snap('window-ahead');
-      await run(() => window.__FEVER_DEBUG__.until(() => window.__FEVER_DEBUG__.sim.flip.remembered, 6000));
+      const saved = () => run(() => JSON.parse(localStorage.getItem('fever-road')));
+      const until = (fn, ms = 20000) => run(([src, ms]) => window.__FEVER_DEBUG__.until(new Function(`const d = window.__FEVER_DEBUG__; return (${src})(d);`), ms), [String(fn), ms]);
+      const skip = async () => {
+        await page.keyboard.press('Space');
+        await sleep(120);
+        await page.keyboard.press('Space');
+        await sleep(400);
+      };
       await sleep(900);
-      await snap('memory');
-      const lit = await run(() => JSON.parse(localStorage.getItem('fever-road')).memories.length);
-      expect(lit === 24, `a window is saved the moment it is reached (${lit})`);
-      await run(async () => {
-        const d = window.__FEVER_DEBUG__;
-        d.immortal(false);
-        d.sim.lucidity = 0;
-        d.sim.hurt();
-        await d.until(() => d.game.phase === 'over', 5000);
-      });
-      await sleep(1600);
-      await snap('over');
-      await page.locator('button:has-text("Drive home")').click();
-      await sleep(600);
-      expect((await run(() => window.__FEVER_DEBUG__.game.mode)) === 'homeward', 'with 24 windows lit there is a way home');
-      await run(async () => {
-        const d = window.__FEVER_DEBUG__;
-        d.autopilot(true);
-        await d.until(() => d.sim.flip.def.id === 'morning', 20000);
-      });
-      await sleep(3600);
-      await snap('morning');
-      for (const [t, n] of [[27.5, 'road'], [52, 'further'], [66.5, 'house-ahead']]) {
-        await run((t) => window.__FEVER_DEBUG__.skip(t), t);
-        await sleep(1100);
-        await snap(n);
-      }
-      await run(() => window.__FEVER_DEBUG__.until(() => window.__FEVER_DEBUG__.game.parked >= 0, 25000));
-      await sleep(700);
-      await snap('parked');
-      await run(() => window.__FEVER_DEBUG__.until(() => window.__FEVER_DEBUG__.game.phase === 'ending', 15000));
-      await sleep(600);
-      await page.keyboard.press('Space');
-      await sleep(300);
-      expect((await phase()) === 'ending' && (await screen()) === 'ending', 'the car parks and the story ends');
-      await snap('ending');
+      await snap('title');
+      await page.keyboard.press('ArrowDown');
       await page.keyboard.press('Enter');
-      await sleep(400);
+      await sleep(1700);
+      expect((await screen()) === 'nights', 'the title leads to the five nights');
+      await snap('nights');
+      await page.keyboard.press('Escape');
+      await sleep(150);
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('Enter');
+      await sleep(500);
+      const begun = await run(() => { const d = window.__FEVER_DEBUG__; return { p: d.game.phase, m: d.game.mode, n: d.game.night?.n, stop: d.game.stop }; });
+      expect(begun.p === 'drive' && begun.m === 'story' && begun.n === 1 && begun.stop === 4, `"Fall asleep" goes on where the night was left (night ${begun.n}, dream ${begun.stop + 1})`);
+      await run(() => window.__FEVER_DEBUG__.autopilot(true));
+      expect(await until((d) => d.sim.flip.plan.index === 1), 'the dream begins');
+      await sleep(2200);
+      await snap('drive');
+      expect((await saved()).checkpoint?.stop === 4, 'and is saved as the place to go on from');
+
+      // Pulled under, twice: by crashing, and by asking for it
+      await run(() => { const d = window.__FEVER_DEBUG__; d.immortal(false); d.sim.score += 5000; d.sim.car.invuln = 0; d.sim.lucidity = 1; d.sim.hurt(); });
+      await sleep(330);
+      await snap('under');
+      const t0 = Date.now();
+      expect(await until((d) => d.sim.unders === 4 && !d.sim.awake, 4000), 'three closed eyes pull him under, and the dream starts again');
+      const back = await run(() => { const s = window.__FEVER_DEBUG__.sim; return { t: s.flip.t, i: s.flip.plan.index, eyes: s.lucidity, score: Math.round(s.score) }; });
+      expect(back.t < 1 && back.i === 1 && back.eyes === 3 && back.score < 7000, `back at the start of the same dream after ${Date.now() - t0 + 330} ms, eyes open, unsaved points gone (${back.score})`);
+      await sleep(1700);
+      await page.keyboard.press('r');
+      expect(await until((d) => d.sim.unders === 5, 3000), 'R starts the dream over');
+
+      // The boss: windows weaken it, beating it wakes a part of him
+      await run(() => { const d = window.__FEVER_DEBUG__; d.immortal(true); d.night(1, 6); d.autopilot(true); });
+      expect(await until((d) => d.sim.final), 'the seventh dream is the boss');
+      const boss = await run(() => { const s = window.__FEVER_DEBUG__.sim; return { hp: s.bossHp, max: s.bossMax }; });
+      expect(boss.max === 4 && boss.hp === 2, `four lit windows take two hits off it (${boss.hp} of ${boss.max})`);
+      await sleep(2500);
+      await snap('boss');
+      await run(() => { const s = window.__FEVER_DEBUG__.sim; while (s.bossHp > 0) s.hurtBoss(); });
+      expect(await until((d) => (d.game.cinema?.t ?? 0) > 5.2, 25000), 'beating it leads to the bedside');
+      await snap('bedside');
+      await skip();
+      await sleep(2600);
+      const after = await saved();
+      expect((await screen()) === 'night' && after.nights === 1 && after.checkpoint === null && 'SABCD'.includes(after.results['1'].rank), `then the result: rank ${after.results?.['1']?.rank}, one string less`);
+      await snap('result');
+      const slip = await run(async () => {
+        const d = window.__FEVER_DEBUG__;
+        d.start('SLIP:3');
+        d.autopilot(false);
+        await d.until(() => d.sim.tick > 40);
+        return { x: d.sim.car.x, can: d.sim.powers.slip };
+      });
+      await page.keyboard.down('ArrowRight');
+      await page.keyboard.press('KeyE');
+      await sleep(230);
+      await page.keyboard.up('ArrowRight');
+      const moved = await run(() => ({ x: window.__FEVER_DEBUG__.sim.car.x, left: window.__FEVER_DEBUG__.sim.car.charge }));
+      expect(slip.can && moved.x - slip.x > 4.5 && moved.left < 1.3, `his hands can slip now (${(moved.x - slip.x).toFixed(1)} m, ${moved.left.toFixed(1)} left)`);
+
+      // The fifth night, the road home, the end
+      await run(() => { const d = window.__FEVER_DEBUG__; d.game.save.nights = 4; d.immortal(true); d.night(5, 6); d.autopilot(true); });
+      expect(await until((d) => d.sim.final && d.sim.flip.def.id === 'bosslull'), 'the Lull waits at the end of the fifth');
+      await sleep(4200);
+      await snap('lull');
+      await run(() => { const s = window.__FEVER_DEBUG__.sim; while (s.bossHp > 1) s.hurtBoss(); });
+      await sleep(1500);
+      await snap('lull-beaten');
+      await run(() => window.__FEVER_DEBUG__.sim.hurtBoss());
+      expect(await until((d) => (d.game.cinema?.t ?? 0) > 2, 25000), 'the last string');
+      await snap('last-string');
+      await skip();
+      expect((await run(() => window.__FEVER_DEBUG__.game.mode)) === 'homeward', 'then the road home');
+      await run(async () => { const d = window.__FEVER_DEBUG__; d.autopilot(true); await d.until(() => d.sim.flip.def.id === 'morning', 20000); });
+      await sleep(1500);
+      await run(() => window.__FEVER_DEBUG__.skip(66.5));
+      await sleep(1100);
+      await snap('house-ahead');
+      expect(await until((d) => (d.game.cinema?.t ?? 0) > 5, 40000), 'the car parks and he wakes up');
+      await snap('awake');
+      await skip();
+      await sleep(2400);
+      expect((await screen()) === 'ending' && (await saved()).home === 1, 'the end is counted');
       await snap('credits');
       await page.keyboard.press('Enter');
-      await sleep(1200);
-      expect((await phase()) === 'title' && (await run(() => JSON.parse(localStorage.getItem('fever-road')).home)) === 1, 'and leads back to the title');
+      await sleep(1500);
+      expect((await phase()) === 'title', 'and leads back to a morning');
       await snap('title-after');
-      await page.keyboard.press('ArrowDown');
       all.push(...names);
     }, {
-      width: 1440, height: 810, limit: 100,
-      init: `window.__last='origami';`,
-      save: { memories: ['jelly', 'iris', 'canyon', 'piano', 'cereal', 'drowned', 'wax', 'clocks', 'storm', 'market', 'parlour', 'office', 'molar', 'pulse', 'knit', 'pinball', 'library', 'fungus', 'suburb', 'voxel', 'ink', 'balloons', 'gears'], heard: [1, 3, 6, 9, 12, 15, 18, 21], runs: 31, shards: 80, seen: Object.fromEntries(['jelly', 'iris', 'canyon', 'piano'].map((k) => [k, 3])) },
+      width: 1440, height: 810, limit: 200,
+      save: { memories: ['cereal', 'fort', 'suburb', 'parlour'], checkpoint: { night: 1, stop: 4, score: 900, unders: 3, seconds: 100 }, runs: 3, shards: 20, seen: Object.fromEntries(['cereal', 'fort', 'suburb', 'parlour'].map((k) => [k, 3])) },
     });
     await sheet('story-home', 3, all, 640);
     return errors;

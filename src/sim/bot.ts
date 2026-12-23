@@ -19,6 +19,9 @@ export function sleepwalk(g: Sim): Controls {
   let best = 0;
   let bestCost = Infinity;
   let jump = false;
+  // At the end of a night there is something to hit, not only things to miss.
+  const goal = (e: { kind: string; tag: number }): boolean => e.tag >= 9 && (e.kind === 'ring' || e.kind === 'bounce' || e.kind === 'pad');
+  const bumpy = f.def.bumpers === true;
 
   for (let i = -8; i <= 8; i++) {
     const off = (i / 8) * reach;
@@ -35,10 +38,15 @@ export function sleepwalk(g: Sim): Controls {
       d = Math.abs(d);
       if (isHazard(e.kind)) {
         if (e.kind === 'bar') continue;
+        if (bumpy) {
+          if (d < e.w + 0.5) cost -= 6 / (0.4 + eta);
+          continue;
+        }
         const clear = d - e.w - 1.1;
         if (clear < 0) cost += (60 + 20 * -clear) / (0.25 + eta);
         else if (clear < 1) cost += (1 - clear) * 2;
-      } else if (d < e.w) cost -= e.kind === 'shard' ? 3 : e.kind === 'mote' ? 0.35 : e.kind === 'memory' ? 9 : e.kind === 'door' ? 6 : 1;
+      } else if (goal(e)) cost += Math.min(d, 8) * 3 - 14;
+      else if (d < e.w) cost -= e.kind === 'shard' ? 3 : e.kind === 'mote' ? 0.35 : e.kind === 'memory' ? 9 : e.kind === 'door' ? 6 : 1;
     }
     for (const h of g.holes) {
       if (h.w > 0 && h.s1 > c.s && h.s0 < c.s + speed * 1.2) cost += Math.max(0, Math.abs(x - h.x) - h.w * 0.5) * 9;
@@ -55,7 +63,7 @@ export function sleepwalk(g: Sim): Controls {
     const ds = e.s - c.s;
     if (ds < 0 || ds > lead + 2) continue;
     const blocked = Math.abs(g.dx(e.x)) < e.w + 0.9;
-    if (blocked && e.h < 2.6 && e.y < 1.2) jump = true;
+    if (blocked && e.h < 2.6 && e.y < 1.2 && !(bumpy && e.kind !== 'bar')) jump = true;
   }
   for (const h of g.holes) {
     const ds = h.s0 - c.s;
@@ -64,5 +72,6 @@ export function sleepwalk(g: Sim): Controls {
 
   const steer = clamp((best - c.x) * 0.5 - c.vx * 0.055, -1, 1);
   const edge = jump && c.grounded;
-  return { steer, boost: c.boost > 0.55 || (c.boosting && c.boost > 0.12), jump: jump || c.vy > 0 || f.phys.glide < 1, jumpEdge: edge };
+  const ask = g.entities.some((e) => e.kind === 'pad' && e.tag >= 9 && !e.passed && e.hit < 0 && e.s > c.s && e.s - c.s < 34);
+  return { steer, boost: ask || c.boost > 0.55 || (c.boosting && c.boost > 0.12), jump: jump || c.vy > 0 || f.phys.glide < 1, jumpEdge: edge };
 }

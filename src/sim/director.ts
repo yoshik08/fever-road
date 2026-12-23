@@ -20,6 +20,19 @@ export interface FlipPlan {
   transition: TransitionId;
   /** You dream that you woke up. */
   falseWake: boolean;
+  /** How hard it is. The endless dream simply counts; the story sets it. */
+  level: number;
+}
+
+/** One night of the story, or what is left of it. */
+export interface Route {
+  stops: readonly { flip: Flip; mods: Modifier[]; level: number }[];
+  /** Seconds on the bed before the first dream. */
+  lead: number;
+  /** How many dreams of the night were skipped, so that each keeps its own road wherever the drive began. */
+  offset: number;
+  /** Every dream of the night, also those before the place it was started from. Their windows weaken the boss. */
+  dreams: readonly string[];
 }
 
 /** Flips available at a given dream depth: 12 to start, 3 more per level. */
@@ -45,14 +58,25 @@ export class FlipDirector {
     private flips: readonly Flip[],
     private mods: readonly Modifier[],
     private home: Flip,
+    readonly route: Route | null = null,
   ) {
     this.rng = new Rng(code.seed).fork('director');
   }
 
   at(index: number): FlipPlan {
-    while (this.plans.length <= index) this.plans.push(this.roll(this.plans.length));
-    const plan = this.plans[index] as FlipPlan;
+    const r = this.route;
+    const row = index === 0 ? 0 : index + (r?.offset ?? 0);
+    while (this.plans.length <= row) this.plans.push(this.roll(this.plans.length));
+    const plan = row === index ? (this.plans[row] as FlipPlan) : { ...(this.plans[row] as FlipPlan), index };
     const f = this.forced.get(index);
+    if (r && !f) {
+      if (index === 0) return { ...plan, duration: r.lead, level: r.stops[0]?.level ?? 0 };
+      const stop = r.stops[Math.min(index, r.stops.length) - 1] as Route['stops'][number];
+      const boss = stop.flip.kind === 'boss';
+      const [lo, hi] = stop.flip.duration;
+      // A story boss stays until it is beaten.
+      return { ...plan, flip: stop.flip, mods: stop.mods, level: stop.level, falseWake: false, transition: boss ? 'mask' : plan.transition === 'mask' ? 'slice' : plan.transition, duration: boss ? 1e9 : (lo + (hi - lo) * 0.4) * 0.92 };
+    }
     return f ? { ...plan, flip: f.flip, mods: f.mods, duration: f.duration ?? plan.duration } : plan;
   }
 
@@ -66,13 +90,13 @@ export class FlipDirector {
     const seed = r.int(0, 0x7fffffff);
     const cut = r.pick(CUTS);
     const spread = r.next();
-    if (index === 0) return { index, flip: this.home, mods: [], duration: 14, seed, transition: cut, falseWake: false };
+    if (index === 0) return { index, flip: this.home, mods: [], duration: 14, seed, transition: cut, falseWake: false, level: 0 };
 
     let flip: Flip;
     const secret = r.next();
     const secrets = this.flips.filter((f) => f.kind === 'secret');
     if (index % 6 === 5) {
-      if (this.bossBag.length === 0) this.bossBag = r.shuffle(this.flips.filter((f) => f.kind === 'boss'));
+      if (this.bossBag.length === 0) this.bossBag = r.shuffle(this.flips.filter((f) => f.kind === 'boss' && !f.story));
       flip = this.bossBag.pop() ?? this.draw();
     } else if (index > 3 && secret < 0.05 && secrets.length > 0) {
       flip = r.pick(secrets);
@@ -96,7 +120,7 @@ export class FlipDirector {
     }
     const [lo, hi] = flip.duration;
     const transition = flip.kind === 'boss' ? 'mask' : cut;
-    return { index, flip, mods, duration: lo + (hi - lo) * spread, seed, transition, falseWake };
+    return { index, flip, mods, duration: lo + (hi - lo) * spread, seed, transition, falseWake, level: index };
   }
 
   /** Shuffled bag: every flip is seen before any repeats. */

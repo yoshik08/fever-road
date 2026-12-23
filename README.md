@@ -1,10 +1,10 @@
 # FEVER ROAD
 
-An endless drive through a dream that never stops mutating. Every 20 to 40 seconds reality flips: the world,
-the physics, the music and your car become something else. You steer, you boost, you jump. That is all.
+You have been asleep for five nights, and something would like to keep it that way. It holds you by five strings. Every night is a road
+through six dreams with somebody waiting at the end. Win, and a string is cut and a part of you wakes up: hands, ears, voice, eyes.
 
-Somewhere in every dream there is one lit window. Reach it and somebody tells you something true. Light 24 of the 37 and
-you can find the road home. It takes about half an hour of driving, spread over as many nights as you like.
+Somewhere in every dream there is one lit window. Reach it and your sister tells you something true, and whoever waits at the end gets weaker.
+After the fifth night there is only the road home. There is also an endless dream, for when you just want to drive.
 
 Everything is made at runtime: geometry, textures, skies, lettering, music. There are no asset files.
 
@@ -18,14 +18,16 @@ npm run preview      # then open the address it prints
 
 `npm run dev` starts a development server instead. Neither opens a browser by itself.
 
-The first "Fall asleep" is a lesson: eight small things, one at a time, in your own keys. Enter skips it, Settings brings it back.
+The first "Fall asleep" plays the opening (press twice to skip) and then a lesson: eight small things, one at a time, in your own keys.
+Enter skips it. Settings brings both back.
 
 | | Keyboard and mouse | Gamepad | Touch |
 | --- | --- | --- | --- |
 | Steer | Arrows or A D | Left stick, d-pad | Hold the left or right side |
 | Boost | Shift, right click or Down | Right trigger | Hold both sides |
 | Jump | Space, Up or left click | A | Swipe up |
-| New dream, at any time | R | Y | |
+| Slip, after the first night | E, Ctrl or middle click | X | Flick sideways |
+| This dream again, or a new endless one | R | Y | |
 | Pause | Esc or P | Menu | |
 
 **All of it can be changed** under Settings, Controls: three keys or mouse buttons and one gamepad button for each action,
@@ -36,12 +38,15 @@ Also: T drives the same dream again after waking, F9 takes a photograph, F3 show
 
 ## How it works on you
 
-- **Lit windows** are the point. One per dream, under a tall golden light. It is saved the moment you reach it. The house
-  on the title screen has one window for each. Miss it and it comes round once more in the same dream.
+- **Five nights**, each with a checkpoint at every dream. Finished nights can be driven again for a better rank, S to D.
+- **Lit windows**: one per dream, under a tall golden light, saved the moment you reach it. Every two of a night take a hit off its boss.
+- **Chains**: near misses, rings, smashes and slips add up in a pot that grows with every link. It is paid out when the chain ends by itself.
+  A crash takes it. Lights keep it alive.
+- **Slip** takes you sideways straight through things. Two charges, near misses bring them back faster.
 - **Ramps** carry the car through their rings by themselves. Steering in the air still works.
 - **Momentum**: clean driving slowly makes the car faster, near misses more so, a crash costs most of it. Speed from a boost
   or a hill fades slowly. Fast corners push the car outwards.
-- **Three eyes** are your lucidity. A crash closes one, surviving a flip opens one, and so do 14 seconds of clean driving. Close all three and you wake up.
+- **Three eyes** are your lucidity. A crash closes one, surviving a flip opens one, and so do 14 seconds of clean driving. Close all three and you are pulled under: back to the start of the dream in a story night, out of it in an endless one.
 - **Fever** runs from 37 to 42 degrees and multiplies your score. Near misses, air time and lights raise it.
   At 42 you are delirious: for eight seconds you go straight through everything.
 - **Shards** unlock flips, cars and colour moods by themselves. There is no shop.
@@ -94,7 +99,10 @@ node tests/ride.mjs          # every ramp in every dream, steering and momentum,
 node tests/story.mjs [part]  # lesson, controls, windows and the way home, played through
 node tests/human.mjs         # how far three clumsy driver models get in a night
 node tests/moments.mjs       # frame times around the one-off moments
-node tests/pace.mjs          # how long the story takes
+node tests/pace.mjs [night]  # all five nights, driven by three clumsy models
+node tests/film.mjs <film> 3,8  # stills from an animated scene
+node tests/cuts.mjs [mode]   # the changes between dreams, held still
+node tests/first.mjs --shots # first launch, played through
 node tests/quality.mjs       # presets side by side
 node tests/ui.mjs            # every screen
 node tests/extras.mjs        # secrets, ghosts, photographs

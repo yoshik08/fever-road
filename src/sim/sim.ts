@@ -3,7 +3,8 @@ import { clamp, damp, mod, sat } from '../core/math';
 import { Rng, type DreamCode } from '../core/rng';
 import type { Flip, Modifier } from '../flips/types';
 import { CHALLENGES, type Challenge } from './challenges';
-import { FlipDirector, type FlipPlan } from './director';
+import { NO_POWERS, type Powers } from '../nights';
+import { FlipDirector, type FlipPlan, type Route } from './director';
 import { Course } from './course';
 import { Lesson } from './lesson';
 import { spawnAhead } from './spawner';
@@ -20,6 +21,13 @@ const NEAR = 1.55;
 const FEVER_LOW = 37;
 const FEVER_HIGH = 42;
 export const MAX_LUCIDITY = 3;
+/** Slips that can be saved up, and seconds until one comes back. */
+export const SLIPS = 2;
+const SLIP_BACK = 5;
+const SLIP_TIME = 0.12;
+const SLIP_WIDE = 5.6;
+/** Seconds the car is made of nothing after a slip begins. */
+const GHOST = 0.46;
 /** Seconds without a crash that open an eye again. */
 const CLEAN = 14;
 
@@ -73,6 +81,12 @@ export interface CarState {
   flow: number;
   /** Flight started by a ramp or a trampoline. */
   ride: Ride | null;
+  /** Sideways slip in progress. */
+  slip: { t: number; from: number; to: number; side: number } | null;
+  /** Slips left, with fractions. */
+  charge: number;
+  /** Seconds left of going through things. */
+  ghost: number;
 }
 
 /** A flight is a fixed line over the road, not a throw, so it meets its rings at any speed. */
@@ -133,14 +147,29 @@ export interface RunStats {
   bosses: number;
   sheep: number;
   rings: number;
+  /** Longest chain, and slips through something solid. */
+  chain: number;
+  phases: number;
   /** Flips whose window was reached this run. */
   memories: string[];
   seen: string[];
   mods: string[];
 }
 
-/** An ordinary night, the first drive, or the way home. */
-export type RunMode = 'dream' | 'lesson' | 'homeward';
+/** An endless dream, a night of the story (the very first one explains itself), or the way home. */
+export type RunMode = 'dream' | 'lesson' | 'story' | 'homeward';
+
+/** What a run starts with besides its code. */
+export interface Terms {
+  powers?: Powers;
+  route?: Route;
+  /** Dreams whose window has been lit before. */
+  known?: readonly string[];
+  /** Carried over from a checkpoint. */
+  score?: number;
+  unders?: number;
+  seconds?: number;
+}
 
 export class Sim {
   /** The two root streams. Gameplay code may only touch `play`. */
@@ -175,6 +204,19 @@ export class Sim {
   /** Boss health, or 0 when no boss is around. */
   bossHp = 0;
   bossMax = 0;
+  /** What the freed parts of him can do. */
+  powers: Powers = NO_POWERS;
+  /** Things done in a row without a crash or a pause. The pot is paid out when the chain ends by itself. */
+  chain = 0;
+  pot = 0;
+  chainT = 0;
+  chainMax = 1;
+  /** Story: times pulled under tonight, seconds driven tonight, and whether it has been won. */
+  unders = 0;
+  seconds = 0;
+  won = false;
+  private known: readonly string[] = [];
+  private mark: { score: number; stats: RunStats } | null = null;
   lastInput: Controls = { steer: 0, boost: false, jump: false, jumpEdge: false };
   private ids = 0;
   private pool: Entity[] = [];
@@ -191,22 +233,38 @@ export class Sim {
     private home: Flip,
   ) {}
 
+  get maxLucidity(): number {
+    return MAX_LUCIDITY + (this.powers.eye ? 1 : 0);
+  }
+
+  /** The last dream of a story night. */
+  get final(): boolean {
+    const r = this.director.route;
+    return r !== null && this.flip.plan.index >= r.stops.length;
+  }
+
   /** Starts a run. Everything the simulation owns is rebuilt here, so a restart cannot leak state. */
-  reset(code: DreamCode, mode: RunMode = 'dream'): void {
+  reset(code: DreamCode, mode: RunMode = 'dream', terms: Terms = {}): void {
     this.code = code;
+    this.powers = terms.powers ?? NO_POWERS;
+    this.known = terms.known ?? [];
+    this.unders = terms.unders ?? 0;
+    this.seconds = terms.seconds ?? 0;
+    this.won = false;
+    this.chain = this.pot = this.chainT = 0;
     this.lesson = null;
     this.homeward = mode === 'homeward';
     const root = new Rng(code.seed);
     this.play = root.fork('gameplay');
     this.visual = root.fork('visual');
-    this.director = new FlipDirector(code, this.flips, this.mods, this.home);
+    this.director = new FlipDirector(code, this.flips, this.mods, this.home, terms.route ?? null);
     this.tick = 0;
     this.time = 0;
     this.ids = 0;
-    this.score = 0;
+    this.score = terms.score ?? 0;
     this.fever = FEVER_LOW;
     this.delirium = 0;
-    this.lucidity = MAX_LUCIDITY;
+    this.lucidity = this.maxLucidity;
     this.awake = false;
     this.challenge = null;
     this.events.length = 0;
@@ -217,11 +275,11 @@ export class Sim {
     this.lastInput = { steer: 0, boost: false, jump: false, jumpEdge: false };
     this.stats = {
       distance: 0, nears: 0, airTime: 0, bestAir: 0, flips: 0, smashes: 0, motes: 0, shards: 0, peakFever: FEVER_LOW, topSpeed: 0,
-      challenges: 0, crashes: 0, bosses: 0, sheep: 0, rings: 0, memories: [], seen: [], mods: [],
+      challenges: 0, crashes: 0, bosses: 0, sheep: 0, rings: 0, chain: 0, phases: 0, memories: [], seen: [], mods: [],
     };
     this.car = {
       s: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 34, grounded: true, coyote: 0, buffer: 0, jumpsLeft: 0, boost: 0.6, boosting: false,
-      boostLock: false, punch: 1, rest: 9, airTime: 0, ground: 1, invuln: 2, fell: false, hop: false, wheel: 0, flow: 0, ride: null,
+      boostLock: false, punch: 1, rest: 9, airTime: 0, ground: 1, invuln: 2, fell: false, hop: false, wheel: 0, flow: 0, ride: null, slip: null, charge: SLIPS, ghost: 0,
     };
     this.prev = { s: 0, x: 0, y: 0 };
     if (mode === 'lesson') this.lesson = new Lesson(3.4);
@@ -238,7 +296,8 @@ export class Sim {
 
   // ---------------------------------------------------------------- flips
 
-  enterFlip(index: number): void {
+  /** `again` puts the same dream back to its beginning instead of moving on. */
+  enterFlip(index: number, again = false): void {
     const plan = this.director.at(index);
     const def = plan.flip;
     for (const e of this.entities) this.pool.push(e);
@@ -246,7 +305,7 @@ export class Sim {
     this.holes.length = 0;
     const phys: Physics = { ...BASE_PHYSICS, ...def.physics };
     for (const m of plan.mods) m.physics?.(phys);
-    const nominal = (48 + Math.min(index, 14) * 2.4) * phys.speed;
+    const nominal = (48 + Math.min(plan.level, 14) * 2.4) * phys.speed;
     const old = this.flip as ActiveFlip | undefined;
     const c = this.car;
     // Keep the car where it was across the road, scaled to the new width.
@@ -256,7 +315,7 @@ export class Sim {
       c.x = clamp(wrapped / from, -0.6, 0.6) * def.road.halfWidth;
     }
     this.flip = {
-      plan, def, mods: plan.mods, phys, rng: this.play.fork(plan.seed), t: 0, nominal, difficulty: sat((index - 1) / 14),
+      plan, def, mods: plan.mods, phys, rng: this.play.fork(plan.seed), t: 0, nominal, difficulty: sat((plan.level - 1) / 14),
       nextRow: index === 0 ? 190 : nominal * 3.4, lastPattern: '', mem: {}, timeScale: 1, force: 0, push: 1,
       course: new Course(def.road.shape, plan.seed), windows: [], quiet: null, remembered: false,
     };
@@ -270,21 +329,77 @@ export class Sim {
     this.bossHp = this.bossMax = 0;
     const r = this.flip.rng;
     if (def.kind === 'normal') this.flip.windows = [0.4, 0.74].map((k) => nominal * plan.duration * (k + r.range(-0.05, 0.05)));
-    this.challengeAt = def.kind === 'normal' && index > 1 && r.chance(0.62) ? r.range(5, 8) : Infinity;
-    this.doorAt = def.kind === 'normal' && index > 1 && r.chance(0.14) ? r.range(11, 16) : Infinity;
+    this.challengeAt = def.kind === 'normal' && plan.level > 1 && r.chance(0.62) ? r.range(5, 8) : Infinity;
+    this.doorAt = def.kind === 'normal' && plan.level > 1 && r.chance(0.14) ? r.range(11, 16) : Infinity;
     if (this.challenge) this.endChallenge(false);
-    if (index > 0) {
+    if (index > 0 && !again) {
       this.stats.flips = index;
       this.score += 500 * this.multiplier;
-      if (this.lucidity < MAX_LUCIDITY) this.lucidity++;
+      if (this.lucidity < this.maxLucidity) this.lucidity++;
+      // A chain survives the change of dream.
+      if (this.chain > 0) this.chainT = Math.max(this.chainT, 4.5);
     }
     if (!this.stats.seen.includes(def.id)) this.stats.seen.push(def.id);
     for (const m of plan.mods) if (!this.stats.mods.includes(m.id)) this.stats.mods.push(m.id);
+    c.slip = null;
+    c.ghost = 0;
+    if (!again) this.mark = { score: this.score, stats: { ...this.stats, memories: [...this.stats.memories], seen: [...this.stats.seen], mods: [...this.stats.mods] } };
     def.start?.(this);
-    this.events.push({ type: 'flip', index });
+    this.events.push({ type: again ? 'again' : 'flip', index });
+    if (this.final && this.bossMax > 0) this.weaken();
     this.note(`flip ${index} ${def.id} [${plan.mods.map((m) => m.id).join('+')}] ${plan.duration.toFixed(3)}s ${plan.transition}`);
     if (this.lesson && index === 0) this.flip.plan = { ...plan, duration: 1e9 };
     else spawnAhead(this);
+  }
+
+  /** Every window lit on the way here takes something out of whoever waits at the end. */
+  private weaken(): void {
+    const lit = (this.director.route?.dreams ?? []).filter((id) => this.known.includes(id) || this.stats.memories.includes(id)).length;
+    const off = Math.min(this.bossMax - 2, Math.floor(lit / 2));
+    if (off <= 0) return;
+    this.bossHp = this.bossMax - off;
+    this.events.push({ type: 'weak', lit, off });
+    this.note(`weak ${off}`);
+  }
+
+  /** Pulled under: the same dream from the top, with everything earned since then taken back. */
+  again(): void {
+    const m = this.mark;
+    if (m) {
+      this.score = m.score;
+      // Windows stay lit. Nothing takes those back.
+      const memories = [...new Set([...m.stats.memories, ...this.stats.memories])];
+      this.stats = { ...m.stats, memories, crashes: this.stats.crashes, seen: [...m.stats.seen], mods: [...m.stats.mods] };
+    }
+    this.unders++;
+    this.awake = false;
+    this.lucidity = this.maxLucidity;
+    this.fever = FEVER_LOW;
+    this.feverHold = this.delirium = this.clean = 0;
+    this.chain = this.pot = this.chainT = 0;
+    this.challenge = null;
+    Object.assign(this.car, { x: 0, y: 0, vx: 0, vy: 0, grounded: true, boost: 0.6, boosting: false, boostLock: false, punch: 1, rest: 9, airTime: 0, flow: 0, wheel: 0, ride: null, charge: SLIPS, invuln: 2.4 });
+    this.note('again');
+    this.enterFlip(this.flip.plan.index, true);
+    this.car.speed = this.flip.nominal * 0.75;
+  }
+
+  /** One more thing done well in a row. */
+  link(points: number): void {
+    this.chain++;
+    this.stats.chain = Math.max(this.stats.chain, this.chain);
+    this.pot += points * this.multiplier * (1 + Math.min(this.chain - 1, 40) * 0.08);
+    this.chainMax = 3.6 - Math.min(this.chain, 40) * 0.035;
+    this.chainT = this.chainMax;
+    this.events.push({ type: 'chain', n: this.chain, pot: this.pot });
+  }
+
+  private bank(): void {
+    const points = Math.floor(this.pot);
+    this.score += points;
+    this.events.push({ type: 'bank', n: this.chain, points });
+    this.note(`bank ${this.chain} ${points}`);
+    this.chain = this.pot = this.chainT = 0;
   }
 
   heightAt(x: number, s: number): number {
@@ -360,9 +475,10 @@ export class Sim {
     this.prev.s = c.s;
     this.prev.x = c.x;
     this.prev.y = c.y;
-    if (this.awake) return;
+    if (this.awake || this.won) return;
     this.tick++;
     this.time = this.tick * DT;
+    this.seconds += DT;
     f.t += DT;
     f.force = 0;
     f.push = 1;
@@ -381,7 +497,13 @@ export class Sim {
       this.doorAt = Infinity;
       this.spawn('door', c.s + f.nominal * 2.6, f.rng.range(-0.5, 0.5) * f.def.road.halfWidth);
     }
-    if (f.t >= f.plan.duration) this.enterFlip(f.plan.index + 1);
+    if (f.t < f.plan.duration) return;
+    if (this.final) {
+      if (this.chain > 0) this.bank();
+      this.won = true;
+      this.note('dawn');
+      this.events.push({ type: 'dawn' });
+    } else this.enterFlip(f.plan.index + 1);
   }
 
   private drive(input: Controls): void {
@@ -406,7 +528,8 @@ export class Sim {
     // Corners pull the car outwards, more so the faster it goes.
     if (c.grounded && road.edge !== 'wrap') c.vx += clamp((land.turn * c.speed * c.speed * 0.15) / (1 + (road.shape.bank ?? 0) * 0.4), -10, 10) * DT;
     c.vx += f.force * DT;
-    c.x += c.vx * DT;
+    this.slide(input, hands);
+    if (!c.slip) c.x += c.vx * DT;
 
     // Boost: hold to burn, refills slowly and from near misses, motes and air.
     if (!input.boost) c.boostLock = false;
@@ -518,6 +641,36 @@ export class Sim {
     }
   }
 
+  /** The slip: a sidestep that takes no time and no notice of anything in between. Without a direction it goes straight on. */
+  private slide(input: Controls, hands: number): void {
+    const c = this.car;
+    c.ghost = Math.max(0, c.ghost - DT);
+    if (!this.powers.slip) return;
+    c.charge = Math.min(SLIPS, c.charge + DT / SLIP_BACK);
+    if (input.slipEdge && c.charge >= 1 && !c.slip) {
+      const road = this.flip.def.road;
+      const lim = road.edge === 'wrap' ? Infinity : road.halfWidth - 1.1;
+      let side = Math.abs(hands) > 0.2 ? Math.sign(hands) : 0;
+      const to = clamp(c.x + side * SLIP_WIDE, -lim, lim);
+      if (Math.abs(to - c.x) < 1) side = 0;
+      c.slip = { t: 0, from: c.x, to: side ? to : c.x, side };
+      c.charge -= 1;
+      c.ghost = GHOST;
+      if (!side) c.speed += 14;
+      if (!c.grounded) c.vy = Math.max(c.vy, 3);
+      this.events.push({ type: 'slip', side });
+      this.note(`slip ${side}`);
+    }
+    const k = c.slip;
+    if (!k) return;
+    k.t += DT / SLIP_TIME;
+    c.x = k.from + (k.to - k.from) * (1 - Math.pow(1 - Math.min(1, k.t), 3));
+    if (k.t >= 1) {
+      c.slip = null;
+      c.vx = k.side * 5;
+    }
+  }
+
   /** One step of a ramp or trampoline flight. Returns false once the car is on its own again. */
   private fly(input: Controls, ground: number, hands: number, onRoad: boolean): boolean {
     const c = this.car;
@@ -566,7 +719,7 @@ export class Sim {
     if (r.kind === 'ramp' && r.ringsOf > 0) {
       this.events.push({ type: 'rings', count: r.rings, of: r.ringsOf });
       if (r.rings === r.ringsOf) {
-        this.score += 600 * this.multiplier;
+        this.link(600);
         c.boost = Math.min(1, c.boost + 0.3);
         c.flow = Math.min(1, c.flow + 0.15);
         this.heat(0.3);
@@ -635,7 +788,7 @@ export class Sim {
     this.events.push({ type: 'land', force, air });
     if (air > 0.95) {
       this.stats.bestAir = Math.max(this.stats.bestAir, air);
-      this.score += air * 120 * this.multiplier;
+      this.link(air * 120);
       this.heat(Math.min(air * 0.12, 0.5));
     }
     if (p.bounce > 0 && force > 7 && c.buffer <= 0) {
@@ -682,21 +835,38 @@ export class Sim {
     this.prev = { s: c.s, x: c.x, y: c.y };
   }
 
-  private hurt(): void {
+  /** An eye closes. Flips may call this for dangers that are not on the road. */
+  hurt(): void {
     this.stats.crashes++;
     this.clean = 0;
+    if (this.chain > 0) {
+      this.events.push({ type: 'broken', n: this.chain, pot: this.pot });
+      this.chain = this.pot = this.chainT = 0;
+    }
     this.car.flow *= 0.25;
     if (this.homeward || (this.lesson && this.flip.plan.index === 0)) return;
     this.fever = Math.max(FEVER_LOW, this.fever - 1.6);
     if (this.immortal) return;
     // Nobody wakes from the very first dream of a night: the last eye stays open until the second.
-    if (this.lucidity === 1 && this.flip.plan.index < 2) return;
+    if (this.lucidity === 1 && this.flip.plan.level < 2) return;
     this.lucidity--;
     if (this.lucidity <= 0) {
       this.awake = true;
       this.note('wake');
       this.events.push({ type: 'wake' });
+    } else if (this.powers.shout) this.shout();
+  }
+
+  /** Everything solid on the next stretch hears about it. */
+  private shout(): void {
+    let count = 0;
+    for (const e of this.entities) {
+      if (e.hit >= 0 || e.passed || !isHazard(e.kind) || e.s < this.car.s || e.s > this.car.s + 120) continue;
+      e.hit = this.time;
+      count++;
     }
+    this.events.push({ type: 'shout', count });
+    this.note(`shout ${count}`);
   }
 
   heat(amount: number): void {
@@ -715,7 +885,11 @@ export class Sim {
     const c = this.car;
     const d = c.speed * DT;
     this.stats.distance += d;
-    this.clean = this.lucidity < MAX_LUCIDITY ? this.clean + DT : 0;
+    if (this.chain > 0) {
+      this.chainT -= DT;
+      if (this.chainT <= 0) this.bank();
+    }
+    this.clean = this.lucidity < this.maxLucidity ? this.clean + DT : 0;
     if (this.clean > CLEAN) {
       this.clean = 0;
       this.lucidity++;
@@ -752,6 +926,15 @@ export class Sim {
       list[n++] = e;
       if (e.hit >= 0) continue;
       if (e.vs !== 0 && e.s - this.car.s < 260) e.s += e.vs * DT;
+      // With his ears free the lights come by themselves.
+      if (this.powers.magnet && (e.kind === 'mote' || e.kind === 'shard')) {
+        const ds = e.s - this.car.s;
+        if (ds > -3 && ds < 46) {
+          const k = Math.min(1, DT * 7 * (1 - ds / 46));
+          e.x += this.dx(e.x) * -k;
+          e.y += (this.car.y - this.heightAt(e.x, e.s) + 0.4 - e.y) * k;
+        }
+      }
       if (e.kind === 'mover') e.x = e.x0 + Math.sin(t * e.freq + e.phase) * e.amp;
       else if (e.kind === 'slam') {
         // Hangs, trembles, drops, rests, rises.
@@ -788,6 +971,15 @@ export class Sim {
           this.smash(e);
           continue;
         }
+        if (c.ghost > 0) {
+          e.passed = true;
+          this.stats.phases++;
+          this.link(250);
+          this.heat(0.3);
+          this.note(`phase ${e.kind} #${e.id}`);
+          this.events.push({ type: 'phase', s: e.s, x: e.x, y: base });
+          continue;
+        }
         if (c.invuln > 0) continue;
         if (this.flip.def.bumpers) {
           this.bump(e, base);
@@ -814,7 +1006,8 @@ export class Sim {
           this.stats.nears++;
           c.boost = Math.min(1, c.boost + 0.13);
           c.flow = Math.min(1, c.flow + 0.05);
-          this.score += 100 * this.multiplier;
+          c.charge = Math.min(SLIPS, c.charge + 0.2);
+          this.link(100);
           this.heat(0.34);
           this.note(`near ${e.kind} #${e.id}`);
           this.events.push({ type: 'near', s: e.s, x: beside ? (e.x + c.x) / 2 : c.x, y: c.y + 0.6, side: Math.sign(this.dx(e.x)), over: !beside });
@@ -832,7 +1025,7 @@ export class Sim {
     c.airTime = 0;
     c.invuln = 0.28;
     e.phase = this.flip.t;
-    this.score += 200 * this.multiplier;
+    this.link(120);
     this.heat(0.22);
     c.boost = Math.min(1, c.boost + 0.08);
     this.note(`bump #${e.id}`);
@@ -843,7 +1036,7 @@ export class Sim {
   smash(e: Entity): void {
     e.hit = this.time;
     this.stats.smashes++;
-    this.score += 250 * this.multiplier;
+    this.link(250);
     this.events.push({ type: 'smash', s: e.s, x: e.x, y: e.y, kind: e.kind });
   }
 
@@ -874,22 +1067,24 @@ export class Sim {
         this.stats.motes++;
         c.boost = Math.min(1, c.boost + 0.035);
         this.score += 10 * this.multiplier;
+        // Lights keep a chain alive without adding to it.
+        if (this.chain > 0) this.chainT = Math.min(this.chainMax, this.chainT + 0.3);
         this.heat(0.025);
       } else if (e.kind === 'shard') {
         this.stats.shards++;
-        this.score += 500 * this.multiplier;
+        this.link(500);
         this.heat(0.3);
       } else if (e.kind === 'ring') {
         this.stats.rings++;
         if (c.ride) c.ride.rings++;
-        this.score += 150 * this.multiplier;
+        this.link(150);
         c.boost = Math.min(1, c.boost + 0.1);
         this.heat(0.16);
       } else if (e.kind === 'memory') {
         this.flip.remembered = true;
         if (!this.stats.memories.includes(this.flip.def.id)) this.stats.memories.push(this.flip.def.id);
-        this.score += 1000 * this.multiplier;
-        if (this.lucidity < MAX_LUCIDITY) this.lucidity++;
+        this.link(1000);
+        if (this.lucidity < this.maxLucidity) this.lucidity++;
         c.invuln = Math.max(c.invuln, 1.2);
         this.note(`memory ${this.flip.def.id}`);
       } else if (e.kind === 'pad') {
@@ -952,7 +1147,7 @@ export class Sim {
   hurtBoss(): void {
     if (this.bossHp <= 0) return;
     this.bossHp--;
-    this.score += 2000 * this.multiplier;
+    this.link(2000);
     this.heat(0.8);
     this.note(`boss ${this.bossHp}`);
     if (this.bossHp === 0) {

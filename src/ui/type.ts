@@ -88,13 +88,13 @@ const shape = (path: string): Path2D => {
 export class FeverText {
   readonly el = document.createElement('canvas');
   private text = '';
-  private color: string;
+  private ink: string;
 
   constructor(
     public size: number,
     opts: { color?: string; weight?: number; align?: 'left' | 'right' | 'center'; mono?: boolean; className?: string } = {},
   ) {
-    this.color = opts.color ?? '#fff';
+    this.ink = opts.color ?? '#fff';
     this.weight = opts.weight ?? 1.7;
     this.align = opts.align ?? 'left';
     this.mono = opts.mono ?? false;
@@ -120,10 +120,15 @@ export class FeverText {
   }
   private pave = 1;
 
-  set(text: string, color = this.color): void {
-    if (text === this.text && color === this.color) return;
+  /** Repaints what is there in another colour. */
+  color(color: string): void {
+    if (this.text) this.set(this.text, color);
+  }
+
+  set(text: string, color = this.ink): void {
+    if (text === this.text && color === this.ink) return;
     this.text = text;
-    this.color = color;
+    this.ink = color;
     const k = this.size / 10;
     const dpr = Math.min(devicePixelRatio || 1, 2);
     const pad = this.weight + 0.6;

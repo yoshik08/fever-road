@@ -117,7 +117,7 @@ const { errors, warnings } = await session(
         d.sim.stats.shards = 4;
         d.sim.lucidity = 0;
         d.sim.hurt();
-        await d.until(() => d.game.phase === 'over', 5000);
+        await d.until(() => d.game.phase === 'rest', 5000);
         return JSON.parse(localStorage.getItem('fever-road'));
       });
       expect(banked.shards === 4 && banked.best.code === 'BANK:0' && banked.runs === 1, 'a finished run is banked in localStorage');

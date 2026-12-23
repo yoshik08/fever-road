@@ -43,7 +43,7 @@ export class Phantom {
   private h = 4;
 
   constructor(quality: Quality) {
-    this.world = new World(NOWHERE, { index: 0, flip: NOWHERE, mods: [], duration: 1e9, seed: 5, transition: 'bleed', falseWake: false }, quality, false, null);
+    this.world = new World(NOWHERE, { index: 0, flip: NOWHERE, mods: [], duration: 1e9, seed: 5, transition: 'bleed', falseWake: false, level: 0 }, quality, false, null);
     this.actor = actors.get(this.world) as Lull;
     this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: quality.msaa, depthBuffer: true });
   }

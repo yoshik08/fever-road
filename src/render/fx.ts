@@ -82,7 +82,7 @@ void main(){float r=length(vQ);
         `${vertexHead(w.mat)}attribute vec4 iA;varying vec2 vQ;varying float vK;
 void main(){
   float s=iA.x+(floor((uCar.z-12.-iA.x)/260.)+1.)*260.;
-  float k=sat((uDrive.x-52.)/70.)+uDrive.y*.35;
+  float k=sat((uDrive.x-48.)/64.)+uDrive.y*.45;
   float len=(2.+uDrive.x*.12)*(.5+iA.w);
   vec3 r=vec3(iA.y,iA.z+uCar.y*.6,s+position.y*len);
   vec4 v=viewMatrix*vec4(bend(r),1.);

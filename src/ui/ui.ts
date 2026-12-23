@@ -1,27 +1,35 @@
-import type { Game } from '../game';
+import { titleCode, type Game } from '../game';
 import type { Command } from '../core/input';
 import { dailyCode, parseCode } from '../core/rng';
 import { ACTIONS, ACTION_NAMES, defaultBindings, labelOf, PAD_SLOT, RESERVED, type Action } from '../core/bindings';
 import { DREAMS, HOME, WINDOWS } from '../flips';
-import { BEDSIDE, ENDING, ENOUGH, MEMORY, SURFACE, TRUTH } from '../story';
+import { MEMORY, SURFACE, TRUTH } from '../story';
+import { next, nightOf, nightRun } from '../campaign';
+import { awake, LAST, LENGTH, NIGHTS, rankOf, type Rank } from '../nights';
+import { BEDSIDES, LAST_STRING } from '../scenes/bedside';
+import { FINALE } from '../scenes/finale';
+import { asleep, type RoomState } from '../scenes/room';
 import type { Film, Line } from '../scenes/film';
 import { OPENING } from '../scenes/opening';
 import { MODS } from '../flips/mods';
-import { bank, depthOf, describe, freshCode, hasCar, hasMood, loadPolaroids, MOODS, nextUnlock, snap, type Mood, type Result } from '../meta';
+import { bank, depthOf, describe, unlockedSince, freshCode, hasCar, hasMood, loadPolaroids, MOODS, nextUnlock, snap, type Mood, type Result } from '../meta';
 import { CARS, CAR_IDS, type CarId } from '../render/cars';
 import type { QualityId } from '../render/quality';
 import type { FlipPlan } from '../sim/director';
 import type { SimEvent } from '../sim/types';
 import { hear, SPELLS, type Spell } from '../secrets';
 import { h } from './dom';
-import { Hud, pane } from './hud';
+import { grouped, Hud, pane } from './hud';
 import { journal } from './journal';
+import { clock, countUp, rankLine, sleeper, strip, wakeBar, type NightReport } from './result';
 import { roadSign, strokeWord } from './type';
 
-type Screen = 'none' | 'film' | 'photo' | 'controls' | 'ending' | 'notice' | 'title' | 'pause' | 'over' | 'codex' | 'settings' | 'code';
+type Screen = 'none' | 'film' | 'photo' | 'controls' | 'ending' | 'notice' | 'title' | 'pause' | 'over' | 'night' | 'nights' | 'endless' | 'codex' | 'settings' | 'code';
+/** Screens that lie on top of another one and close with Escape. */
+const SHEETS: readonly Screen[] = ['controls', 'codex', 'settings', 'code', 'nights', 'endless'];
 
 export interface Sounds {
-  ui(kind: 'move' | 'ok' | 'back'): void;
+  ui(kind: 'move' | 'ok' | 'back' | 'tick' | 'stamp'): void;
   volumes(): void;
 }
 
@@ -43,7 +51,9 @@ export class Ui {
   private news: string[] = [];
   /** Shards owned when the night began. */
   private before = 0;
-  private bedside = '';
+  private report: NightReport | null = null;
+  /** What has already been written into the save from the run in progress. */
+  private paid = { shards: 0, distance: 0, nears: 0, smashes: 0, bosses: 0, sheep: 0 };
   private typed = '';
   private whisper = h('div', { class: 'whisper', role: 'status' });
   private idleAt = performance.now() + 25000;
@@ -71,7 +81,9 @@ export class Ui {
     const warm = h('div', { class: 'prepaint' },
       h('div', { class: 'flipname on' }, strokeWord('Sleep', 1.7), h('p', {}, 'sleep'), h('p', { class: 'mods' }, '+')),
       h('div', { class: 'quest on' }, 'sleep'), h('div', { class: 'boss on' }, 'sleep', h('div', { class: 'bar' }, h('i'))), h('div', { class: 'pops' }, h('div', { class: 'pop huge go' }, '42')), h('div', { class: 'caption on' }, 'sleep'), h('div', { class: 'caption on memory' }, 'sleep'), h('div', { class: 'caption on plain' }, 'sleep'), h('div', { class: 'teach on' }, h('b', {}, 'sleep'), h('p', {}, 'sleep')),
-      h('div', { class: 'layer over fake break' }, h('div', { class: 'card' }, strokeWord('Woke', 1.7, 'head'), h('div', { class: 'big' }, '6', h('em', {}, 'six')))));
+      h('div', { class: 'caption on lull' }, 'sleep'), h('div', { class: 'under on' }, h('b', {}, 'sleep'), h('span', {}, 'sleep')),
+      ...['kick', 'paid', 'lost'].map((c) => h('div', { class: `chain on ${c}` }, h('div', {}, h('b', {}, '4 200'), h('span', {}, 'sleep')), h('div', {}), h('div', { class: 'bar' }, h('i')))),
+      h('div', { class: 'layer over fake break' }, h('div', { class: 'result' }, strokeWord('Woke', 1.7, 'head'), h('div', { class: 'big' }, '6', h('em', {}, 'six')))));
     root.append(warm);
     this.logo.classList.add('warming');
     this.hud.el.classList.add('warming');
@@ -80,14 +92,18 @@ export class Ui {
       this.logo.classList.remove('warming');
       this.hud.el.classList.remove('warming');
     }, 2500);
+    game.roomState = () => this.bedroom();
+    game.onUnder = (n) => this.hud.sunk(n);
     game.onPhase = (p) => {
       this.hud.show(p === 'drive' || p === 'pause');
       this.host.classList.toggle('driving', p === 'drive');
       if (p === 'film') this.open('film');
       else if (p === 'drive') this.open('none');
       else if (p === 'pause') this.open('pause');
-      else if (p === 'over') this.over();
-      else if (p === 'ending') this.arrive();
+      // These arrive in the middle of a frame, and what they lead to swaps the world. One breath later it is safe.
+      else if (p === 'over') setTimeout(() => this.over());
+      else if (p === 'ending') setTimeout(() => this.arrive());
+      else if (p === 'rest' && !game.lounge) setTimeout(() => this.won());
       else if (p === 'title') this.open(game.save.noticed ? 'title' : 'notice');
     };
     game.onFlip = (plan) => this.flipped(plan);
@@ -131,7 +147,7 @@ export class Ui {
     setTimeout(() => this.logo.classList.remove('on'), 2900);
   }
 
-  private touchHint = h('div', { class: 'touch' }, h('span', {}, 'hold a side to steer'), h('span', {}, 'both to boost, swipe up to jump'));
+  private touchHint = h('div', { class: 'touch' }, h('span', {}, 'hold a side to steer'), h('span', {}, 'both to boost, swipe up to jump, flick to slip'));
 
   /** The door listens. Say the right word to it. */
   private type(ch: string): void {
@@ -169,7 +185,7 @@ export class Ui {
     if (on) {
       const row = (k: string, v: string): HTMLElement => h('div', {}, h('dt', {}, k), h('dd', {}, v));
       this.fake.replaceChildren(
-        h('div', { class: 'card over-card' }, strokeWord('Almost awake', 1.7, 'head'), h('div', { class: 'big' }, 'about six', h('em', {}, 'longest teeth yet')),
+        h('div', { class: 'result' }, strokeWord('Almost awake', 1.7, 'head'), h('div', { class: 'big' }, 'about six', h('em', {}, 'longest teeth yet')),
           h('dl', {}, row('Distance', 'yes'), row('Flips survived', 'some of them'), row('Peak fever', 'blue'), row('Near misses', 'your mother'), row('Longest air', 'still going'), row('Shards', 'in the kitchen')),
           h('nav', { class: 'menu' }, h('button', { type: 'button', tabindex: -1 }, 'Fall back asleep'), h('button', { type: 'button', tabindex: -1 }, 'Same bed again'), h('button', { type: 'button', tabindex: -1 }, 'Look behind you'))),
       );
@@ -186,7 +202,18 @@ export class Ui {
   /** Any input wakes the menus after the title has been left alone. */
   stir(): void {
     this.idleAt = performance.now() + 25000;
+    if (!this.host.classList.contains('idle')) return;
     this.host.classList.remove('idle');
+    if (this.screen === 'title') this.game.rest('title');
+  }
+
+  /** The room as the story has left it. */
+  private bedroom(): RoomState {
+    const s = this.game.save;
+    if (s.home === 0) return asleep(s.nights);
+    // Afterwards: a late morning, and two people with thirty-one years to catch up on.
+    const t = this.game.time % 13;
+    return { ...asleep(LAST), lull: 0, dawn: 0.85, lids: 0.14, fever: 0, smile: 1, turn: 0.75, care: 1, talk: t > 1 && t < 4.2 ? 1 : 0, mouth: t > 5.4 && t < 7.5 ? 0.3 + 0.3 * Math.abs(Math.sin(t * 8)) : 0.05 };
   }
 
   /** Accent colour everywhere, plus the grade of the home world. */
@@ -198,23 +225,50 @@ export class Ui {
   }
 
   private flipped(plan: FlipPlan): void {
-    if (this.game.attract) return;
+    const g = this.game;
+    if (g.attract) return;
     if (plan.index === 0) {
       this.hud.reset();
       this.news = [];
-      this.before = this.game.save.shards;
+      this.before = g.save.shards;
+      this.paid = { shards: 0, distance: 0, nears: 0, smashes: 0, bosses: 0, sheep: 0 };
     }
     this.hud.flip(plan);
-    if (plan.index > 0 && this.game.mode === 'lesson') this.taught();
+    if (plan.index > 0 && g.mode === 'lesson') this.taught();
+    if (g.night && plan.index > 0) this.arriveAt(g.night.n);
     const s = this.game.save;
     if (plan.flip.kind !== 'home' && plan.flip.kind !== 'finale') s.seen[plan.flip.id] = (s.seen[plan.flip.id] ?? 0) + 1;
     if (plan.flip.kind === 'finale') return;
     // The first two visits, and every boss, come with the rule in plain words.
-    if (plan.index > 0 && (plan.flip.kind === 'boss' || (s.seen[plan.flip.id] ?? 0) <= 2)) this.hud.explain(plan.flip.twist);
+    if (plan.index > 0 && (plan.flip.kind === 'boss' || (s.seen[plan.flip.id] ?? 0) <= 2)) this.hud.explain(plan.flip.twist, plan.flip.kind === 'boss' && g.night ? 4.4 : 1.9);
     for (const m of plan.mods) s.mods[m.id] = (s.mods[m.id] ?? 0) + 1;
     if (!this.album[plan.flip.id]) {
       this.snapId = plan.flip.id;
       this.snapAt = this.game.sim.time + 5;
+    }
+  }
+
+  /** The next dream of a night: everything so far is safe, and the Lull has an opinion. */
+  private arriveAt(n: number): void {
+    const g = this.game;
+    const s = g.save;
+    this.tally();
+    if (n === s.nights + 1) s.checkpoint = { night: n, stop: g.stop, score: Math.floor(g.sim.score), unders: g.sim.unders, seconds: g.sim.seconds };
+    g.persist();
+    if (g.sim.final) this.hud.taunt(nightOf(n).taunt, 1.1, 3);
+    else if (g.stop > 0) this.hud.whisper(n, 9);
+  }
+
+  /** Adds what the run has earned since the last time to the save. */
+  private tally(): void {
+    const save = this.game.save;
+    const st = this.game.sim.stats;
+    const p = this.paid;
+    save.shards += Math.max(0, st.shards - p.shards);
+    p.shards = Math.max(p.shards, st.shards);
+    for (const k of ['distance', 'nears', 'smashes', 'bosses', 'sheep'] as const) {
+      save.totals[k] += Math.max(0, st[k] - p[k]);
+      p[k] = Math.max(p[k], st[k]);
     }
   }
 
@@ -265,8 +319,12 @@ export class Ui {
     }
     if (this.game.phase === 'film') return;
     if (!this.game.attract) this.hud.update(now);
-    else if (this.screen === 'title' && now > this.idleAt) this.host.classList.add('idle');
-    const guest = this.game.world.guest;
+    else if (this.screen === 'title' && now > this.idleAt && this.game.lounge) {
+      // Left alone, the camera goes to see what he is dreaming.
+      this.host.classList.add('idle');
+      this.game.start(titleCode(), true);
+    }
+    const guest = this.game.lounge ? null : this.game.world.guest;
     if (guest && !guest.announced && !this.game.attract && this.game.world.view.flipTime > guest.at + 1.4) {
       guest.announced = true;
       this.hud.say(guest.line);
@@ -283,11 +341,6 @@ export class Ui {
       if (c === 'confirm' || c === 'pause' || c === 'back') this.skip();
       return;
     }
-    if (this.screen === 'ending') {
-      if (performance.now() < this.toldAt) this.hurry();
-      else if (c === 'confirm') this.press();
-      return;
-    }
     if (c === 'photo') {
       this.photo(g.rig.photo === null);
       return;
@@ -302,12 +355,14 @@ export class Ui {
       else if (c === 'right' || c === 'down') this.move(1);
       return;
     }
-    if (c === 'restart' && (this.screen === 'none' || this.screen === 'pause' || this.screen === 'over') && (g.phase === 'drive' || g.phase === 'pause' || g.phase === 'over') && g.mode !== 'homeward') {
-      if (g.mode === 'lesson' && g.sim.lesson && !g.sim.lesson.over) this.learn();
+    if (c === 'restart' && (this.screen === 'none' || this.screen === 'pause' || this.screen === 'over') && g.mode !== 'homeward') {
+      const teaching = g.mode === 'lesson' && g.sim.lesson && !g.sim.lesson.over;
+      if (this.screen !== 'over' && teaching) g.night ? this.sleep(g.night.n, 0) : this.learn();
+      else if (this.screen !== 'over' && g.night) this.again();
       else this.drive();
       return;
     }
-    if (c === 'retry' && g.phase === 'over') {
+    if (c === 'retry' && this.screen === 'over') {
       this.begin(g.sim.code.text);
       return;
     }
@@ -317,10 +372,10 @@ export class Ui {
       return;
     }
     if (c === 'pause') {
-      if (this.screen === 'controls' || this.screen === 'codex' || this.screen === 'settings' || this.screen === 'code') this.back();
+      if (SHEETS.includes(this.screen)) this.back();
       else if (g.phase === 'drive') g.pause(true);
       else if (g.phase === 'pause') g.pause(false);
-      else if (g.phase === 'over') this.toTitle();
+      else if (this.screen === 'over' || this.screen === 'night') this.toTitle();
       return;
     }
     if (this.screen === 'none') return;
@@ -446,7 +501,10 @@ export class Ui {
       case 'code': return this.codeScreen();
       case 'photo': return this.photoScreen();
       case 'film': return [];
-      case 'ending': return this.tellScreen(ENDING, 'Get up', () => this.credits());
+      case 'ending': return this.creditsScreen();
+      case 'night': return this.nightScreen();
+      case 'nights': return this.nightsScreen();
+      case 'endless': return this.endlessScreen();
       case 'controls': return this.controlsScreen();
       case 'none': return [];
     }
@@ -454,21 +512,74 @@ export class Ui {
 
   // ---------------------------------------------------------------- actions
 
-  /** The first time, the reason comes before the road. */
+  /** On with the story, wherever it stopped. The very first time it begins with how he got here. */
   private fallAsleep(): void {
-    const s = this.game.save;
-    if (s.opened) {
-      if (s.taught) this.drive();
-      else this.learn();
-      return;
-    }
-    this.game.roll(OPENING, () => {
+    const g = this.game;
+    const s = g.save;
+    // Somebody who said a word to the door wants to see what it does, not a chapter.
+    if (g.spells.size > 0 || g.conjure) return this.drive();
+    const at = next(s);
+    if (s.opened) return this.sleep(at.night, at.stop);
+    g.roll(OPENING, () => {
       s.opened = true;
-      this.game.persist();
-      if (s.taught) this.drive();
-      else this.learn();
+      g.persist();
+      this.sleep(at.night, at.stop);
       this.slam();
     });
+  }
+
+  /** Night `n` from dream `stop` on. The first one explains the car as it goes. */
+  private sleep(n: number, stop: number): void {
+    const s = this.game.save;
+    const { code, terms } = nightRun(s, n, stop);
+    this.report = null;
+    this.hintTouch();
+    this.game.start(code, false, s.taught || n > 1 || stop > 0 ? 'story' : 'lesson', terms, nightOf(n));
+    this.open('none');
+  }
+
+  /** The same dream from the top, because he wants to. */
+  private again(): void {
+    const g = this.game;
+    if (g.phase === 'pause') g.pause(false);
+    g.redo();
+  }
+
+  /** The boss of a night is down. */
+  private won(): void {
+    const g = this.game;
+    const night = g.night;
+    if (!night) return;
+    const s = g.save;
+    const st = g.sim.stats;
+    this.tally();
+    s.runs++;
+    const windows = night.stops.filter((x) => s.memories.includes(x.id)).length;
+    const rank = rankOf(g.sim.unders, windows, night.stops.length, st.chain);
+    const fresh = night.n > s.nights;
+    const from = awake(s.nights, fresh ? LENGTH - 1 : 0);
+    if (fresh) {
+      s.nights = night.n;
+      s.checkpoint = null;
+    }
+    const score = Math.floor(g.sim.score);
+    const old = s.results[night.n];
+    const order = 'DCBAS';
+    const better = !old || order.indexOf(rank) > order.indexOf(old.rank) || (rank === old.rank && score > old.score);
+    if (better) s.results[night.n] = { score, rank, unders: g.sim.unders, seconds: Math.round(g.sim.seconds), windows };
+    g.persist();
+    this.report = {
+      night, score, rank, unders: g.sim.unders, seconds: g.sim.seconds, windows, of: night.stops.length, chain: st.chain, nears: st.nears, record: better && old !== undefined, fresh,
+      from: fresh ? from : awake(s.nights, 0), to: awake(s.nights, 0), unlocked: unlockedSince(s, this.before),
+    };
+    const show = (): void => {
+      g.rest('rest', 'wide');
+      this.overSince = performance.now();
+      this.open('night');
+    };
+    if (!fresh) return show();
+    if (night.n < LAST) g.roll(BEDSIDES[night.n - 1] as Film, show);
+    else g.roll(LAST_STRING, () => this.goHome());
   }
 
   /** The first drive, one thing at a time. */
@@ -486,74 +597,80 @@ export class Ui {
   private goHome(): void {
     this.result = null;
     this.game.start(parseCode('THE-WAY-HOME', 99), false, 'homeward');
+    // The last scene has a set of its own. There is more than a minute of road to weave it in.
+    this.game.preload(FINALE);
     this.open('none');
   }
 
   private arrive(): void {
-    this.game.save.home++;
-    this.game.persist();
-    this.hud.show(false);
-    this.open('ending');
+    const g = this.game;
+    g.roll(FINALE, () => {
+      g.save.home++;
+      g.persist();
+      g.rest('rest', 'title');
+      this.open('ending');
+    });
   }
 
-  /** Text that arrives line by line. Any key hurries it. */
-  private tellScreen(lines: readonly string[], button: string, then: () => void): Node[] {
-    const go = this.btn(button, () => (performance.now() < this.toldAt ? this.hurry() : then()), { first: true });
-    go.classList.add('late');
-    const box = h('div', { class: 'tell', onclick: () => performance.now() < this.toldAt && this.hurry() }, ...lines.map((l, i) => h('p', { style: `--n:${i}` }, l)), go);
-    go.style.setProperty('--n', String(lines.length));
-    this.toldAt = performance.now() + (lines.length * 2.1 - 1) * 1000;
-    this.hurry = () => {
-      this.toldAt = 0;
-      box.classList.add('all');
-      go.focus({ preventScroll: true });
-    };
-    return [box];
-  }
-  private toldAt = 0;
-  private hurry: () => void = () => {};
-
-  private credits(): void {
+  /** The end, with everything it took. */
+  private creditsScreen(): Node[] {
     const s = this.game.save;
     const lit = s.memories.length;
-    this.layer.className = 'layer ending';
-    this.layer.replaceChildren(
-      h('div', { class: 'tell all end' }, roadSign(['FEVER', 'ROAD'], { label: 'Fever Road' }),
-        h('p', {}, `${s.runs} ${s.runs === 1 ? 'night' : 'nights'}, ${km(s.totals.distance)}, ${lit} of ${WINDOWS.length} windows lit.`),
-        h('p', {}, lit < WINDOWS.length ? `She has ${WINDOWS.length - lit} more to tell you, if you would like to hear them.` : 'That is every single one she had.'),
-        this.btn('Lie down again', () => this.toTitle(), { first: true })),
-    );
-    this.items()[0]?.focus({ preventScroll: true });
+    const total = Object.values(s.results).reduce((a, r) => a + r.score, 0);
+    const unders = Object.values(s.results).reduce((a, r) => a + r.unders, 0);
+    const secs = Object.values(s.results).reduce((a, r) => a + r.seconds, 0);
+    return [
+      h('div', { class: 'result credits' },
+        h('section', {},
+          roadSign(['FEVER', 'ROAD'], { label: 'Fever Road' }),
+          h('p', { class: 'say' }, lit < WINDOWS.length ? `Wren has ${WINDOWS.length - lit} more stories, if you would like to hear them.` : 'That was every single story she had.'),
+          this.house()),
+        h('section', {},
+          h('small', {}, 'Five nights'),
+          h('div', { class: 'huge-score' }, countUp(total, 76, () => this.sounds.ui('tick'), () => this.sounds.ui('stamp'))),
+          h('div', { class: 'ranks' }, ...NIGHTS.map((n) => h('b', { class: `rank small ${s.results[n.n]?.rank ?? ''}` }, s.results[n.n]?.rank ?? ''))),
+          this.facts([['Driven', km(s.totals.distance)], ['Asleep for', clock(secs)], ['Pulled under', String(unders)], ['Near misses', num(s.totals.nears)], ['Windows', `${lit} of ${WINDOWS.length}`], ['Sheep', num(s.totals.sheep)]]),
+          h('nav', { class: 'menu' }, this.btn('Get up', () => this.toTitle(), { first: true })))),
+    ];
+  }
+
+  private facts(list: readonly (readonly [string, string])[]): HTMLElement {
+    return h('dl', {}, ...list.map(([k, v], i) => h('div', { style: `--n:${i}` }, h('dt', {}, k), h('dd', {}, v))));
   }
 
   drive(): void {
     this.begin(freshCode(this.game.save).text);
   }
 
+  private hintTouch(): void {
+    if (!this.game.input.usingTouch) return;
+    this.touchHint.classList.add('on');
+    setTimeout(() => this.touchHint.classList.remove('on'), 5000);
+  }
+
   begin(code: string): void {
     this.result = null;
-    if (this.game.input.usingTouch) {
-      this.touchHint.classList.add('on');
-      setTimeout(() => this.touchHint.classList.remove('on'), 5000);
-    }
+    this.hintTouch();
     this.game.start(parseCode(code, depthOf(this.game.save)));
     this.open('none');
   }
 
   toTitle(): void {
-    this.game.start(parseCode(`TITLE-${Math.floor(Math.random() * 1e6)}`, 99), true);
+    if (this.game.night && !this.game.sim.won) this.tally();
+    this.game.persist();
+    this.game.rest('title');
     this.open('title');
   }
 
+  /** An endless dream is over. Nothing lost, he only surfaced for a moment. */
   private over(): void {
-    const save = this.game.save;
-    const lit = save.memories.length;
-    const beat = [...BEDSIDE].reverse().find(([n]) => n <= lit && !save.heard.includes(n));
-    if (beat) save.heard.push(...BEDSIDE.map(([n]) => n).filter((n) => n <= beat[0] && !save.heard.includes(n)));
-    this.bedside = beat ? beat[1] : (SURFACE[(save.runs * 7 + lit) % SURFACE.length] as string);
+    const g = this.game;
+    const save = g.save;
     this.taught();
-    this.result = this.game.counts || this.game.mode === 'lesson' ? bank(save, this.game.sim, this.before) : null;
-    this.game.persist();
+    this.result = g.counts || g.mode === 'lesson' ? bank(save, g.sim, this.before) : null;
+    this.lastCar = g.world.carId;
+    g.persist();
+    g.rest('rest', 'wide');
     this.overSince = performance.now();
     this.open('over');
   }
@@ -601,46 +718,135 @@ export class Ui {
 
   private titleScreen(): Node[] {
     const s = this.game.save;
+    const seen = DREAMS.filter((f) => s.seen[f.id]).length;
+    const at = next(s);
+    const night = nightOf(at.night);
+    const done = s.nights >= LAST;
+    const left = LAST - s.nights;
+    const goal = s.home > 0 ? 'You are awake. You can still visit.'
+      : done ? 'Nothing is holding you any more. The window is on.'
+      : !s.opened ? 'You have been asleep for five nights. Something would like to keep it that way.'
+      : left === 1 ? 'One string left.' : `It holds you by ${['', '', 'two', 'three', 'four', 'five'][left]} strings.`;
+    const story = done
+      ? this.btn(s.home > 0 ? 'Drive home again' : 'Drive home', () => this.goHome(), { first: s.home === 0, hint: 'the last road' })
+      : this.btn('Fall asleep', () => this.fallAsleep(), { first: true, hint: !s.opened ? 'the first night' : at.stop > 0 ? `night ${at.night}, dream ${at.stop + 1} of ${LENGTH}` : `night ${at.night}, ${night.title.toLowerCase()}` });
+    const progress = awake(s.nights, s.checkpoint?.night === s.nights + 1 ? s.checkpoint.stop : 0);
+    return [
+      h('div', { class: 'brand' }, roadSign(['FEVER', 'ROAD'], { label: 'Fever Road' }), h('p', { class: 'goal' }, goal), s.opened ? wakeBar(progress, progress) : null),
+      h('nav', { class: 'menu' },
+        story,
+        this.btn('Five nights', () => this.open('nights', true), { first: s.home > 0 }),
+        this.btn('Just dream', () => this.open('endless', true), { hint: 'no story, no end' }),
+        this.btn('Windows and dreams', () => this.open('codex', true), { hint: `${s.memories.length} of ${WINDOWS.length} lit, ${seen} of ${DREAMS.length} seen` }),
+        this.btn('Settings and controls', () => this.open('settings', true))),
+    ];
+  }
+
+  /** Dreams without a story: as far as three eyes will go. */
+  private endlessScreen(): Node[] {
+    const s = this.game.save;
     const today = dailyCode(new Date());
     const nightly = s.daily[today.words];
-    const seen = DREAMS.filter((f) => s.seen[f.id]).length;
-    const lit = s.memories.length;
-    const open = lit >= ENOUGH;
-    const goal = s.home > 0 ? 'You are home. She leaves the window on anyway.'
-      : open ? 'You know the way now. The window is on.'
-      : lit === 0 ? `Somebody has left a window on for you. Light ${ENOUGH} in your dreams to find the way home.`
-      : `${ENOUGH - lit} more ${ENOUGH - lit === 1 ? 'window' : 'windows'} and you can find the way home.`;
     return [
-      h('div', { class: 'brand' }, roadSign(['FEVER', 'ROAD'], { label: 'Fever Road' }), h('p', { class: 'goal' }, goal)),
-      this.house(),
-      h('nav', { class: 'menu' },
-        open ? this.btn(s.home > 0 ? 'Drive home again' : 'Drive home', () => this.goHome(), { first: s.home === 0, hint: 'the last road' }) : null,
-        this.btn('Fall asleep', () => this.fallAsleep(), { first: !open || s.home > 0, hint: s.taught ? '' : 'your first night' }),
-        this.btn("Tonight's dream", () => this.begin(today.text), { hint: nightly ? `your best ${num(nightly.score)}` : 'one road, the same for everyone' }),
-        this.btn('Dream code', () => this.open('code', true)),
-        this.btn('Windows and dreams', () => this.open('codex', true), { hint: `${seen} of ${DREAMS.length} seen` }),
-        this.btn('Settings and controls', () => this.open('settings', true))),
-      s.best ? h('footer', {}, h('span', { class: 'dim' }, `Best night ${num(s.best.score)}, ${km(s.best.distance)}`)) : h('footer'),
+      h('div', { class: 'card' },
+        strokeWord('Just dream', 1.7, 'head'),
+        h('p', {}, 'One world after another, harder and harder, until all your eyes are shut.'),
+        s.best ? h('div', { class: 'best' }, h('small', {}, 'Furthest'), h('b', {}, grouped(s.best.score)), h('span', {}, `${s.best.flips} dreams, ${km(s.best.distance)}`)) : null,
+        h('nav', { class: 'menu' },
+          this.btn('Drift off', () => this.drive(), { first: true }),
+          this.btn("Tonight's dream", () => this.begin(today.text), { hint: nightly ? `your best ${num(nightly.score)}` : 'one road, the same for everyone' }),
+          this.btn('Dream code', () => this.open('code', true)),
+          this.btn('Back', () => this.back(), { key: 'Esc' }))),
+    ];
+  }
+
+  /** The way up: five nights, the first at the bottom, morning at the top. */
+  private nightsScreen(): Node[] {
+    const s = this.game.save;
+    const at = next(s);
+    const seen = (id: string): boolean => (s.seen[id] ?? 0) > 0;
+    const rows = [...NIGHTS].reverse().map((n) => {
+      const open = n.n <= s.nights + 1;
+      const best = s.results[n.n];
+      const here = n.n === s.nights + 1;
+      const text = h('span', { class: 'what' }, h('b', {}, open ? n.title : 'Too deep to see'), h('small', {}, !open ? '' : here && at.stop > 0 ? `dream ${at.stop + 1} of ${LENGTH}` : best ? `${grouped(best.score)}, ${clock(best.seconds)}, under ${best.unders} times` : n.line));
+      const body = [h('span', { class: 'no' }, String(n.n)), text, strip(n, this.album, s.memories, (id) => open && seen(id)), h('b', { class: `rank small ${best?.rank ?? ''}` }, best?.rank ?? '')];
+      if (!open) return h('div', { class: 'rung locked' }, ...body);
+      const b = h('button', { type: 'button', class: `rung ${here ? 'here' : ''}`, 'data-first': here || (s.nights >= LAST && n.n === 1), onclick: () => {
+        this.sounds.ui('ok');
+        if (here && !s.opened) this.fallAsleep();
+        else this.sleep(n.n, here ? at.stop : 0);
+      } }, ...body);
+      return b;
+    });
+    const morning = s.nights >= LAST
+      ? h('button', { type: 'button', class: 'rung morning', onclick: () => { this.sounds.ui('ok'); this.goHome(); } }, h('span', { class: 'no' }, ''), h('span', { class: 'what' }, h('b', {}, 'Morning'), h('small', {}, 'the way home')))
+      : h('div', { class: 'rung morning locked' }, h('span', { class: 'no' }, ''), h('span', { class: 'what' }, h('b', {}, 'Morning')));
+    const share = awake(s.nights, s.checkpoint?.night === s.nights + 1 ? s.checkpoint.stop : 0);
+    return [
+      h('div', { class: 'wide climb' },
+        h('header', {}, strokeWord('Five nights', 1.7, 'head'), this.btn('Back', () => this.back(), { key: 'Esc' })),
+        h('div', { class: 'climb-body' }, h('div', { class: 'rungs' }, morning, ...rows), h('aside', {}, sleeper(s.nights), wakeBar(share, share)))),
+    ];
+  }
+
+  /** After a night: how it went, and what he can do now. */
+  private nightScreen(): Node[] {
+    const r = this.report;
+    if (!r) return [];
+    const s = this.game.save;
+    const n = r.night;
+    const stamp = h('b', { class: `rank ${r.rank}` }, r.rank);
+    const score = countUp(r.score, 92, () => this.sounds.ui('tick'), () => {
+      stamp.classList.add('on');
+      this.sounds.ui('stamp');
+    });
+    const gift = n.gift && r.fresh ? h('div', { class: 'gift' }, h('small', {}, `${n.title} ${n.part === 'voice' ? 'is' : 'are'} yours again`), h('b', {}, n.gift.name), h('p', {}, n.gift.text.replace('{slip}', this.keyFor('slip')))) : null;
+    const more = s.nights < LAST && n.n === s.nights;
+    const found = this.news.slice(-2).map((id) => {
+      const w = h('span', { class: 'pane on lit' });
+      w.innerHTML = pane();
+      return h('li', {}, w, h('p', {}, MEMORY[id] as string));
+    });
+    return [
+      h('div', { class: 'result' },
+        h('section', {},
+          h('small', {}, `Night ${n.n}`), strokeWord(n.title, 1.7, 'head'),
+          h('div', { class: 'huge-score' }, score, stamp),
+          h('p', { class: 'say' }, rankLine(r.rank as Rank)),
+          this.facts([['Windows', `${r.windows} of ${r.of}`], ['Longest chain', `×${r.chain}`], ['Pulled under', r.unders === 0 ? 'never' : String(r.unders)], ['Time', clock(r.seconds)], ['Near misses', String(r.nears)], ['Best', r.record ? 'new' : grouped(s.results[n.n]?.score ?? r.score)]]),
+          found.length ? h('ul', { class: 'lit' }, ...found) : null),
+        h('section', {},
+          gift,
+          wakeBar(r.from, r.to),
+          r.unlocked.length ? h('ul', { class: 'unlocks' }, ...r.unlocked.slice(0, 4).map((u) => h('li', {}, describe(u)))) : null,
+          h('nav', { class: 'menu' },
+            more ? this.btn(`Night ${s.nights + 1}`, () => this.sleep(s.nights + 1, 0), { first: true, hint: nightOf(s.nights + 1).title.toLowerCase() }) : s.nights >= LAST ? this.btn('Drive home', () => this.goHome(), { first: true }) : this.btn('Go on', () => this.fallAsleep(), { first: true }),
+            this.btn('This night again', () => this.sleep(n.n, 0)),
+            this.btn('Five nights', () => this.open('nights', true)),
+            this.btn('Rest', () => this.toTitle(), { key: 'Esc' })))),
     ];
   }
 
   private pauseScreen(): Node[] {
-    const g = this.game.sim;
+    const game = this.game;
+    const g = game.sim;
     const teaching = g.lesson !== null && !g.lesson.over;
+    const night = game.night;
     return [
       h('div', { class: 'card' },
         strokeWord('Held breath', 1.7, 'head'),
-        h('p', { class: 'dim' }, `${g.flip.def.name}. ${this.game.save.memories.length} of ${WINDOWS.length} windows lit.`),
+        h('p', { class: 'dim' }, night ? `Night ${night.n}, dream ${game.stop + 1} of ${LENGTH}. ${g.flip.def.name}.` : `${g.flip.def.name}. ${game.save.memories.length} of ${WINDOWS.length} windows lit.`),
         h('nav', { class: 'menu' },
-          this.btn('Exhale', () => this.game.pause(false), { first: true, key: 'Esc' }),
+          this.btn('Exhale', () => game.pause(false), { first: true, key: 'Esc' }),
           teaching ? this.btn('Skip the lesson', () => {
-            this.game.pause(false);
-            this.game.sim.lesson?.finish(this.game.sim);
-          }, { key: 'Enter' }) : this.btn('New dream', () => this.drive(), { key: this.keyFor('restart') }),
+            game.pause(false);
+            game.sim.lesson?.finish(game.sim);
+          }, { key: 'Enter' }) : game.mode === 'homeward' ? null : night ? this.btn('This dream from the start', () => this.again(), { key: this.keyFor('restart') }) : this.btn('New dream', () => this.drive(), { key: this.keyFor('restart') }),
           this.btn('Take a photograph', () => this.photo(true), { key: this.keyFor('photo') }),
           this.btn('Settings', () => this.open('settings', true)),
           this.btn('Controls', () => this.open('controls', true)),
-          this.btn('Wake up', () => this.toTitle()))),
+          this.btn(night ? 'Leave for now' : 'Wake up', () => this.toTitle(), { hint: night ? 'this dream will wait for you' : '' }))),
     ];
   }
 
@@ -649,35 +855,35 @@ export class Ui {
     const r = this.result;
     const s = g.stats;
     const save = this.game.save;
-    const row = (k: string, v: string): HTMLElement => h('div', {}, h('dt', {}, k), h('dd', {}, v));
-    const next = nextUnlock(save);
+    const upcoming = nextUnlock(save);
     const code = h('button', { type: 'button', class: 'copy', onclick: () => {
       void navigator.clipboard?.writeText(g.code.text).then(() => (code.dataset['done'] = 'copied'), () => undefined);
     } }, g.code.text);
-    const lit = save.memories.length;
-    const found = this.news.map((id) => {
+    const found = this.news.slice(-2).map((id) => {
       const w = h('span', { class: 'pane on lit' });
       w.innerHTML = pane();
       return h('li', {}, w, h('p', {}, MEMORY[id] as string));
     });
-    const left = h('section', {},
-      strokeWord('Almost awake', 1.7, 'head'),
-      h('p', { class: 'bedside' }, this.bedside),
-      found.length ? h('ul', { class: 'lit' }, ...found.slice(-3)) : h('p', { class: 'journal' }, journal(s, this.game.world.carId, Math.max(37, s.peakFever), g.code.seed)),
-      h('p', {}, lit >= ENOUGH ? h('b', {}, 'You know the way home now.') : `${lit} of ${ENOUGH} windows lit.`, found.length ? '' : ' None tonight. Look for the tall golden light.'));
-    const right = h('section', {},
-      h('div', { class: 'big' }, num(r?.score ?? g.score), !r ? h('em', { class: 'dim' }, 'off the record') : r.dailyRecord ? h('em', {}, 'best of the night') : r.record ? h('em', {}, 'best night yet') : h('em', { class: 'dim' }, `best ${num(r.best.score)}`)),
-      h('dl', {},
-        row('Distance', km(s.distance)), row('Dreams', String(s.flips)), row('Peak fever', `${s.peakFever.toFixed(1)}°`), row('Near misses', String(s.nears)), row('Rings', String(s.rings)), row('Shards', `+${s.shards + this.news.length * 2}`)),
-      r?.unlocked.length ? h('ul', { class: 'unlocks' }, ...r.unlocked.map((u) => h('li', {}, describe(u)))) : next ? h('p', { class: 'dim' }, `${Math.max(0, next.at - save.shards)} shards until something new`) : null,
-      h('nav', { class: 'menu' },
-        lit >= ENOUGH && save.home === 0 ? this.btn('Drive home', () => this.goHome(), { first: true, hint: 'she left the window on' }) : null,
-        this.btn('Fall back asleep', () => this.drive(), { first: lit < ENOUGH || save.home > 0, key: this.keyFor('restart') }),
-        this.btn('Same dream again', () => this.begin(g.code.text), { key: 'T' }),
-        this.btn('Back to the title', () => this.toTitle(), { key: 'Esc' })),
-      h('p', { class: 'dim' }, 'Dream code ', code));
-    return [h('div', { class: 'night' }, left, right)];
+    const note = !r ? 'off the record' : r.dailyRecord ? 'best of the night' : r.record ? 'further than ever' : `best ${grouped(r.best.score)}`;
+    return [
+      h('div', { class: 'result' },
+        h('section', {},
+          strokeWord('Almost awake', 1.7, 'head'),
+          h('div', { class: 'huge-score' }, countUp(Math.floor(r?.score ?? g.score), 92, () => this.sounds.ui('tick'), () => this.sounds.ui('stamp')), h('em', { class: r?.record || r?.dailyRecord ? 'hot' : '' }, note)),
+          h('p', { class: 'say' }, SURFACE[(save.runs * 7 + save.memories.length) % SURFACE.length] as string),
+          this.facts([['Dreams', String(s.flips)], ['Distance', km(s.distance)], ['Longest chain', `×${s.chain}`], ['Peak fever', `${s.peakFever.toFixed(1)}°`], ['Near misses', String(s.nears)], ['Shards', `+${s.shards + this.news.length * 2}`]])),
+        h('section', {},
+          found.length ? h('ul', { class: 'lit' }, ...found) : h('p', { class: 'journal' }, journal(s, this.lastCar, Math.max(37, s.peakFever), g.code.seed)),
+          r?.unlocked.length ? h('ul', { class: 'unlocks' }, ...r.unlocked.slice(0, 4).map((u) => h('li', {}, describe(u)))) : upcoming ? h('p', { class: 'dim' }, `${Math.max(0, upcoming.at - save.shards)} shards until something new`) : null,
+          h('nav', { class: 'menu' },
+            this.btn('Drift off again', () => this.drive(), { first: true, key: this.keyFor('restart') }),
+            this.btn('Same dream again', () => this.begin(g.code.text), { key: 'T' }),
+            this.btn('Back to bed', () => this.toTitle(), { key: 'Esc' })),
+          h('p', { class: 'dim' }, 'Dream code ', code))),
+    ];
   }
+  /** The car of the last endless dream; by the time it is told, the world it drove in is gone. */
+  private lastCar: CarId = 'dreamer';
 
   private keyFor(a: Action): string {
     return labelOf(this.game.input.map[a].find(Boolean) ?? '');
@@ -685,7 +891,7 @@ export class Ui {
 
   /** Keys mashed at the moment of the crash must not skip the result. */
   get overIsFresh(): boolean {
-    return this.screen === 'over' && performance.now() - this.overSince < 900;
+    return (this.screen === 'over' || this.screen === 'night') && performance.now() - this.overSince < 700;
   }
 
   private codeScreen(): Node[] {
@@ -698,6 +904,8 @@ export class Ui {
     input.addEventListener('focus', () => (this.game.input.typing = true));
     input.addEventListener('blur', () => (this.game.input.typing = false));
     input.addEventListener('keydown', (e) => {
+      // The menus must not hear the same key once more.
+      if (e.key === 'Enter' || e.key === 'Escape') e.stopPropagation();
       if (e.key === 'Enter') go();
       else if (e.key === 'Escape') this.back();
     });
@@ -782,11 +990,13 @@ export class Ui {
           step('Picture', () => names[s.quality] ?? 'High', (d) => { s.quality = cycle(['auto', 'low', 'high', 'ultra'] as const, s.quality, d); this.onQuality(s.quality); }),
           this.btn('Controls', () => this.open('controls', true), { hint: 'every key, and a spare for each' }),
           step('Steering', () => ({ soft: 'soft', normal: 'normal', sharp: 'sharp' })[s.steering], (d) => { s.steering = cycle(['soft', 'normal', 'sharp'] as const, s.steering, d); this.game.applyControls(); }),
+          step('Rumble', () => (s.rumble ? 'on' : 'off'), () => { s.rumble = !s.rumble; this.game.applyControls(); this.game.input.buzz(0.6, 0.6, 160); }),
           step('Music', () => pct(s.music), (d) => { s.music = vol(s.music, d); this.sounds.volumes(); }),
           step('Effects', () => pct(s.sfx), (d) => { s.sfx = vol(s.sfx, d); this.sounds.volumes(); }),
           step('Captions', () => (s.captions ? 'on' : 'off'), () => { s.captions = !s.captions; }),
           step('Car', () => (s.costume === 'dream' ? 'the dream decides' : CARS[s.costume].name), (d) => { s.costume = cycle(costumes, s.costume, d); this.game.recostume(); }),
           step('Colour mood', () => (MOODS[s.mood] as Mood).name, (d) => { s.mood = cycle(moods, s.mood, d); this.mood(); this.game.redress(); }),
+          this.game.attract ? this.btn('Watch the opening', () => { this.stack.length = 0; this.game.roll(OPENING, () => this.toTitle()); }, { hint: 'how it started' }) : null,
           this.btn('Learn to drive', () => { this.stack.length = 0; this.learn(); }, { hint: 'the first lesson again' }),
           this.btn('Back', () => this.back(), { key: 'Esc' }))),
     ];
@@ -858,7 +1068,7 @@ export class Ui {
       h('div', { class: 'card controls-card' },
         strokeWord('Controls', 1.7, 'head'), said,
         h('div', { class: 'binds' }, h('div', { class: 'bind top' }, h('span', {}, ''), h('span', {}, 'Key'), h('span', {}, 'Spare'), h('span', {}, 'Spare'), h('span', {}, 'Gamepad')), ...rows),
-        h('p', { class: 'dim' }, 'The left stick always steers. On a phone: hold a side to steer, both to boost, swipe up to jump.'),
+        h('p', { class: 'dim' }, 'The left stick always steers. On a phone: hold a side to steer, both to boost, swipe up to jump, flick sideways to slip.'),
         h('nav', { class: 'menu' },
           this.btn('Put everything back', () => { s.controls = defaultBindings(); store(); said.textContent = 'Back to how it was.'; }),
           this.btn('Back', () => this.back(), { key: 'Esc' }))),

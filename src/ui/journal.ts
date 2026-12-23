@@ -12,7 +12,10 @@ const DID: Record<string, string> = {
   theatre: 'got a standing ovation from gloves', lava: 'surfed a carpet from 1974', powercut: 'was watched in the dark by everyone', fall: 'drove down a building',
   train: 'lost my train of thought, and was on it', circuit: 'migrated with the capacitors', choir: 'interrupted a very old song', tide: 'surfed four in the afternoon with a dog',
   hen: 'was involved in an egg situation', channel: 'was on every channel', globe: 'lived in a souvenir and got shaken', horizon: 'parked too close to a black hole',
+  fort: 'defended a blanket fort from the floor', fair: 'rode a roller coaster nobody had switched off', bones: 'was chased through a museum by the exhibit', stars: 'drove along my own bedroom ceiling',
+  lantern: 'followed a dragon into next year', kites: 'was flown, briefly, by a kite',
   bossalarm: 'fought my alarm clock', bossmoon: 'headbutted the moon', bossexam: 'sat an exam in no trousers', bosssheep: 'counted sheep by hitting them',
+  bosslull: 'had a disagreement with the quiet',
   commute: 'drove to work, which was the frightening part', backstage: 'saw the bit where they keep the sky',
 };
 

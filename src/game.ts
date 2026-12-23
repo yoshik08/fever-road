@@ -13,17 +13,19 @@ import { CameraRig, SHOTS } from './render/camera';
 import { CarRig } from './render/carrig';
 import { Loom } from './render/loom';
 import { Phantom } from './render/phantom';
-import { Post } from './render/post';
+import { HIT, Post } from './render/post';
 import { QUALITIES, type Quality, type QualityId } from './render/quality';
 import { colorOf, World } from './render/world';
 import { Cinema } from './scenes/cinema';
-import type { Film, Line } from './scenes/film';
+import type { Film, Frame, Line } from './scenes/film';
+import { asleep, FRAMES, pose, ROOM, type RoomState } from './scenes/room';
+import { NO_POWERS, powersAfter, type Night } from './nights';
 import { sleepwalk } from './sim/bot';
 import type { FlipPlan, TransitionId } from './sim/director';
-import { Sim, type RunMode } from './sim/sim';
+import { Sim, type RunMode, type Terms } from './sim/sim';
 import { DT, type SimEvent } from './sim/types';
 
-export type Phase = 'boot' | 'title' | 'drive' | 'pause' | 'over' | 'ending' | 'film';
+export type Phase = 'boot' | 'title' | 'drive' | 'pause' | 'over' | 'ending' | 'film' | 'rest';
 
 /** Length of the change between two dreams. */
 export const FLIP_SECONDS = 1.3;
@@ -54,6 +56,10 @@ export class Game {
   world!: World;
   home!: World;
   phantom: Phantom | null = null;
+  /** The bedroom. Always there, like the bed in the dream. */
+  room!: World;
+  /** The bedroom is on screen instead of a road. */
+  lounge = false;
   next: World | null = null;
   phase: Phase = 'boot';
   quality: Quality = QUALITIES.high;
@@ -94,7 +100,7 @@ export class Game {
   private weaveSoon = false;
   private losing = false;
   /** A start asked for while the renderer was being rebuilt. */
-  private queued: [DreamCode, boolean, RunMode] | null = null;
+  private queued: [DreamCode, boolean, RunMode, Terms, Night | null] | null = null;
   mode: RunMode = 'dream';
   /** Seconds since the car stopped at the house, or -1. */
   private parked = -1;
@@ -151,6 +157,7 @@ export class Game {
   /** Takes over the key map and steering feel from the settings. */
   applyControls(): void {
     this.input.rebind(this.save.settings.controls);
+    this.input.rumble = this.save.settings.rumble;
     this.input.feel = { soft: 0.62, normal: 1, sharp: 1.6 }[this.save.settings.steering] ?? 1;
   }
 
@@ -194,7 +201,7 @@ export class Game {
     this.loom?.dispose();
     this.post?.dispose();
     this.phantom?.dispose();
-    for (const w of new Set([this.world, this.home, this.next, ...(this.reel?.worlds ?? [])])) w?.dispose();
+    for (const w of new Set([this.world, this.home, this.room, this.next, ...(this.reel?.worlds ?? [])])) w?.dispose();
     const reel = this.reel?.film;
     this.reel = null;
     for (const g of this.graveyard) g.world.dispose();
@@ -203,9 +210,11 @@ export class Game {
     if (code) this.sim.reset(code);
     this.loom = new Loom(this.renderer, this.rig.camera, this.quality);
     this.home = this.world = this.weave(this.sim.director.at(0));
-    this.loom.start(this.home);
+    this.room = this.stage(ROOM, 0);
+    this.loom.start(this.home, [this.room]);
     await this.loom.finish();
-    if (this.sim.flip.plan.index > 0) {
+    if (this.lounge) this.world = this.room;
+    else if (this.sim.flip.plan.index > 0) {
       this.world = this.weave(this.sim.flip.plan);
       this.loom.start(this.world);
       await this.loom.finish();
@@ -217,17 +226,20 @@ export class Game {
     this.loom.start(this.phantom.world);
     await this.loom.finish();
     this.resize();
-    this.dress(true);
-    this.present(1 / 60);
+    if (this.lounge) this.costume(this.room);
+    else this.dress(true);
+    if (!this.lounge) this.present(1 / 60);
     this.post.prime();
-    this.prepareNext();
+    if (!this.lounge) this.prepareNext();
     if (reel) this.preload(reel);
     this.last = 0;
     this.phase = was;
     this.building = false;
     const q = this.queued;
-    this.queued = null;
-    if (q) this.start(...q);
+    const f = this.queuedFilm;
+    this.queued = this.queuedFilm = null;
+    if (f) this.roll(...f);
+    else if (q) this.start(...q);
   }
 
   private weave(plan: FlipPlan): World {
@@ -242,6 +254,7 @@ export class Game {
 
   /** Sets of a film that will be wanted soon, woven while nobody is looking. */
   private reel: { film: Film; worlds: World[] } | null = null;
+  private queuedFilm: [Film, () => void] | null = null;
 
   preload(film: Film): void {
     if (this.reel?.film === film) return;
@@ -252,6 +265,11 @@ export class Game {
 
   /** Plays an animated scene, then calls `then`, which has to start a run or another film. */
   roll(film: Film, then: () => void): void {
+    if (this.building) {
+      this.queuedFilm = [film, then];
+      return;
+    }
+    this.attract = false;
     this.preload(film);
     const worlds = this.reel!.worlds;
     this.reel = null;
@@ -270,7 +288,8 @@ export class Game {
   }
 
   private stage(def: Flip, i: number): World {
-    return new World(def, { index: 0, flip: def, mods: [], duration: 1e9, seed: 1009 + i * 77, transition: 'bleed', falseWake: false }, this.quality, this.calm, null);
+    if (def === ROOM && this.room && !this.building) return this.room;
+    return new World(def, { index: 0, flip: def, mods: [], duration: 1e9, seed: 1009 + i * 77, transition: 'bleed', falseWake: false, level: 0 }, this.quality, this.calm, null);
   }
 
   /** Leaves the film early or at its end. */
@@ -281,10 +300,6 @@ export class Game {
     this.loom.cancel();
     // The set on screen is still needed for the way out; `start` buries it.
     for (const w of c.worlds) if (w !== this.world) this.bury(w);
-    const cam = this.rig.camera;
-    cam.near = 0.25;
-    cam.far = 3000;
-    cam.up.set(0, 1, 0);
     this.leaving = c.part >= 0 ? (c.film.out ?? null) : null;
     this.post.dark = 0;
     this.onFilm(null);
@@ -293,6 +308,82 @@ export class Game {
   }
   private leaving: { how: TransitionId; secs: number } | null = null;
 
+  /** Films and the bedroom are shot from close up; roads need to be seen from far away. */
+  private restoreLens(): void {
+    const cam = this.rig.camera;
+    cam.near = 0.25;
+    cam.far = 3000;
+    cam.up.set(0, 1, 0);
+  }
+
+  // ---------------------------------------------------------------- the bedroom
+
+  private view: Frame = FRAMES.title;
+  private seat = new Cinema({ id: '', seconds: 1e9, sets: [], splices: [], lines: [], cues: [], play: () => {} }, { line: () => {}, cue: () => {} });
+  /** What the room looks like at this point of the story. */
+  roomState: () => RoomState = () => asleep(0);
+
+  /** Back to the bedside, behind a menu. `view` picks the framing. */
+  rest(phase: 'title' | 'rest', view: keyof typeof FRAMES = 'title'): void {
+    this.loom.cancel();
+    if (this.next) this.bury(this.next);
+    this.next = null;
+    this.weaveSoon = false;
+    this.cinema = null;
+    const boot = this.phase === 'boot';
+    const near = this.lounge || this.world === this.room;
+    this.view = FRAMES[view];
+    if (!near) this.post.begin('bleed', 0.9, new THREE.Vector3(1.2, 0.7, 0.3), 5);
+    if (!this.lounge || boot) {
+      const s = this.seat.shot;
+      s.hold(this.view);
+      if (near && !boot) {
+        // Coming out of a film: let the camera travel from where the film left it.
+        s.pos.copy(this.rig.camera.position);
+        s.look.copy(this.rig.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(2).add(this.rig.camera.position));
+        s.fov = this.rig.camera.fov;
+      }
+    }
+    this.bury(this.world);
+    this.world = this.room;
+    this.attract = true;
+    this.lounge = true;
+    this.spells.clear();
+    this.conjure = null;
+    this.canvas.style.transform = '';
+    this.sinking = -1;
+    this.costume(this.room);
+    this.input.clear();
+    this.setPhase(phase);
+  }
+
+  private lie(dt: number): void {
+    const p = this.post;
+    const s = this.seat.shot;
+    this.time += dt;
+    const v = this.view;
+    const k = 1 - Math.exp(-dt * 1.6);
+    s.pos.lerp(TMP.set(...v[0]), k);
+    s.look.lerp(TMP.set(...v[1]), k);
+    s.fov = lerp(s.fov, v[2] ?? 40, k);
+    s.roll = damp(s.roll, 0, 1.6, dt);
+    s.hand = 2.2;
+    s.shake = 0;
+    s.calm = this.calm;
+    const w = this.room;
+    pose(w, this.time, this.roomState(), [], this.calm);
+    w.follow({ s: 0, x: 0, y: 0, height: 0, speed: 0, boost: 0, steer: 0, fever: 0, flipTime: this.time, beat: [0, 0, 0, 0] }, this.time, dt);
+    this.seat.aim(this.rig.camera, s, this.time);
+    w.setCamera(this.rig.camera.position);
+    this.projectSun(w);
+    for (const key of ['lids', 'white', 'flash', 'cracks', 'delirium', 'speed', 'swim', 'fever', 'dark', 'drift'] as const) p[key] = damp(p[key], 0, 5, dt);
+    p.punch = 0;
+    p.bars = damp(p.bars, 0, 5, dt);
+    w.probe(this.renderer);
+    p.render(Math.max(dt, 1e-4), this.time);
+    if (!p.tearing) this.loom.work(2.5);
+  }
+
   /** One frame of a film. */
   private screen(dt: number): void {
     const c = this.cinema as Cinema;
@@ -300,17 +391,21 @@ export class Game {
     if (c.part < 0) {
       // Black until the first set stands. The driver works on it in the background.
       const first = c.worlds[c.film.splices[0]?.set ?? 0] as World;
-      p.dark = Math.min(1, p.dark + dt * 4);
-      p.lids = p.white = p.flash = 0;
+      const bright = c.film.fromWhite === true && first.ready;
+      if (!bright) {
+        p.dark = Math.min(1, p.dark + dt * 4);
+        p.lids = p.white = p.flash = 0;
+      }
       if (p.dark >= 1) this.loom.work(first.ready ? 0 : 30);
-      if (!first.ready || p.dark < 1) {
+      if (!bright && (!first.ready || p.dark < 1)) {
         p.render(Math.max(dt, 1e-4), this.time);
         return;
       }
       c.part = 0;
       const from = this.world;
       this.world = first;
-      if (from !== this.home) this.bury(from);
+      this.lounge = false;
+      this.bury(from);
       this.costume(first);
     } else if (!c.world.ready) return;
     const wait = c.waitsFor(c.t + dt);
@@ -364,6 +459,8 @@ export class Game {
   /** Starts building the flip after the current one. */
   prepareNext(): void {
     this.weaveSoon = false;
+    // After the last dream of a story night comes the bedroom, and that is always ready.
+    if (this.sim.final) return;
     const plan = this.sim.director.at(this.sim.flip.plan.index + 1);
     if (this.next) this.bury(this.next);
     this.next = this.weave(plan);
@@ -371,7 +468,8 @@ export class Game {
   }
 
   private bury(w: World): void {
-    if (w === this.home) return;
+    if (w === this.home || w === this.room) return;
+    w.dropped = true;
     this.graveyard.push({ world: w, at: performance.now() + 1500 });
   }
 
@@ -390,12 +488,14 @@ export class Game {
   // ---------------------------------------------------------------- run control
 
   /** One key, no loading: the home world never leaves memory. */
-  start(code: DreamCode, attract = false, mode: RunMode = 'dream'): void {
+  start(code: DreamCode, attract = false, mode: RunMode = 'dream', terms: Terms = {}, night: Night | null = null): void {
     this.attract = attract;
     if (this.building) {
-      this.queued = [code, attract, mode];
+      this.queued = [code, attract, mode, terms, night];
       return;
     }
+    this.lounge = false;
+    this.night = night;
     const from = this.world;
     const ink = colorOf(this.world.def.palette.accent, 1.5);
     const out = this.leaving;
@@ -405,7 +505,7 @@ export class Game {
     this.next = null;
     this.mode = mode;
     this.parked = -1;
-    this.sim.reset(code, mode);
+    this.sim.reset(code, mode, { powers: attract ? NO_POWERS : powersAfter(this.save.nights), known: this.save.memories, ...terms });
     if (mode !== 'dream') {
       this.spells.clear();
       this.conjure = null;
@@ -421,6 +521,7 @@ export class Game {
       this.spells.clear();
       this.conjure = null;
     }
+    this.sinking = -1;
     this.sim.immortal = this.spells.has('lucid') || this.testing;
     if (this.spells.has('feverish')) this.sim.fever = 41.5;
     if (this.conjure) this.sim.director.force(1, this.conjure, []);
@@ -431,7 +532,8 @@ export class Game {
     this.falseWake = 0;
     this.home.rewind(this.sim.flip.plan.seed);
     this.world = this.home;
-    if (from !== this.home) this.bury(from);
+    this.bury(from);
+    this.restoreLens();
     this.acc = 0;
     this.slow = 1;
     this.slowHold = 0;
@@ -450,6 +552,12 @@ export class Game {
   }
 
   testing = false;
+  /** The night of the story being driven, or null in an endless dream. */
+  night: Night | null = null;
+  /** Which dream of the night, counted from 0. The bed belongs to the first. */
+  get stop(): number {
+    return (this.sim.director.route?.offset ?? 0) + Math.max(0, this.sim.flip.plan.index - 1);
+  }
 
   /** Runs bent by a spell are fun, not records. */
   get counts(): boolean {
@@ -504,7 +612,7 @@ export class Game {
     this.car.become();
     this.rig.reset(this.sim.car.x, this.sim.car.y);
     const r = this.world.rng;
-    this.rig.play(r.pick(SHOTS), 2.1, r.sign());
+    this.rig.play(r.pick(SHOTS), 1.5, r.sign(), Math.min(1, HIT[plan.transition]) * FLIP_SECONDS * 0.8);
     this.weaveSoon = true;
     if (!this.calm) this.slowMo(0.32, 0.75);
     if (plan.falseWake && !this.attract) {
@@ -523,6 +631,7 @@ export class Game {
     this.rig.surge(130);
     this.rig.kick(0, -9);
     this.car.land(26);
+    this.input.buzz(0.9, 0.5, 190);
     this.post.punch = 1;
     fx.ring(c.x, c.y + 0.05, c.s, 13, 0x7a6cff, 0.6, 3);
     fx.ring(c.x, c.y + 0.05, c.s, 22, p.accent, 0.8, 1.6);
@@ -532,8 +641,9 @@ export class Game {
 
   setCalm(on: boolean): void {
     this.save.settings.calm = on;
-    for (const w of [this.world, this.home, this.next]) if (w) w.u['uCalm']!.value = on ? 1 : 0;
-    this.dress(false);
+    for (const w of [this.world, this.home, this.room, this.next, ...(this.reel?.worlds ?? [])]) if (w) w.u['uCalm']!.value = on ? 1 : 0;
+    if (this.lounge) this.costume(this.room);
+    else this.dress(false);
   }
 
   /** The home world outlives every run, so a new car has to be handed to it. */
@@ -545,7 +655,7 @@ export class Game {
 
   /** Applies look changes made in the menus. */
   redress(): void {
-    this.dress(false);
+    if (!this.lounge) this.dress(false);
   }
 
   slowMo(scale: number, seconds: number): void {
@@ -585,6 +695,16 @@ export class Game {
       this.stats.calls = this.renderer.info.render.calls;
       this.stats.triangles = this.renderer.info.render.triangles;
       if (this.trace) this.doing = `film ${this.cinema?.film.id} t=${this.cinema?.t.toFixed(2)} ${this.loom.label}`;
+      return;
+    }
+    if (this.lounge) {
+      this.lie(dt);
+      this.onDrawn();
+      this.sweep();
+      this.wasTearing = this.post.tearing;
+      this.stats.calls = this.renderer.info.render.calls;
+      this.stats.triangles = this.renderer.info.render.triangles;
+      if (this.trace) this.doing = `room ${this.loom.label}`;
       return;
     }
     const running = this.phase !== 'pause';
@@ -643,7 +763,7 @@ export class Game {
       scale = 0.02;
     }
     // Never flip into a dream that is still being woven: time waits instead.
-    const due = g.flip.t + 0.1 >= g.flip.plan.duration;
+    const due = g.flip.t + 0.1 >= g.flip.plan.duration && !g.final && !g.won;
     if (due && !this.next?.ready) {
       if (!this.next) this.prepareNext();
       this.loom.work(14);
@@ -659,7 +779,7 @@ export class Game {
       g.step(bot ? sleepwalk(g) : this.steered());
       if (!this.attract) this.haunting.record(g);
       if (g.events.length > 0) this.drain();
-      if (g.awake) break;
+      if (g.awake || g.won) break;
     }
     if (n === 16) this.acc = 0;
   }
@@ -705,9 +825,13 @@ export class Game {
         break;
       case 'near':
         fx.burst(26, e.x, e.y, e.s, { color: 0xffe0a0, speed: 9, life: 0.45, size: 0.11, along: c.speed * 0.72, up: 2, power: 5 });
-        this.rig.kick(-e.side * 9, e.over ? 7 : 2);
-        this.car.kick(-e.side * 1.6, 0);
-        this.post.punch = Math.max(this.post.punch, 0.25);
+        // The longer the chain, the harder each one hits.
+        this.rig.kick(-e.side * (10 + this.warmth * 12), e.over ? 8 : 2);
+        this.car.kick(-e.side * (1.8 + this.warmth * 2), 0);
+        this.rig.surge(18 + this.warmth * 34);
+        this.post.punch = Math.max(this.post.punch, 0.35 + this.warmth * 0.35);
+        this.slowMo(0.7 - this.warmth * 0.2, 0.05);
+        this.input.buzz(0.15, 0.55 + this.warmth * 0.4, 70);
         break;
       case 'crash':
       case 'smash': {
@@ -719,7 +843,9 @@ export class Game {
         this.rig.kick(0, big ? 14 : 5);
         this.post.punch = Math.max(this.post.punch, big ? 1 : 0.4);
         if (big) {
-          this.hitstop = this.calm ? 0.04 : 0.095;
+          this.hitstop = this.calm ? 0.04 : 0.11;
+          this.post.impact = 1;
+          this.input.buzz(1, 1, 300);
           this.car.kick(Math.sign(c.vx) * 7, 3.5);
           this.post.flashColor = colorOf(p.hazard, 1);
           this.post.flash = 0.5;
@@ -785,6 +911,46 @@ export class Game {
         break;
       case 'arrived':
         this.parked = 0;
+        break;
+      case 'slip': {
+        this.car.kick(-e.side * 9, 0);
+        this.rig.kick(-e.side * 16, 0);
+        this.rig.surge(e.side ? 55 : 110);
+        this.post.punch = Math.max(this.post.punch, 0.55);
+        this.post.drift = 1;
+        this.input.buzz(0.2, 0.9, 90);
+        this.car.echo(e.side);
+        fx.ring(c.x, c.y + 0.1, c.s, 4.5, 0x7a6cff, 0.35, 3);
+        fx.burst(16, c.x, c.y + 0.6, c.s, { color: 0x8f86ff, speed: 6, life: 0.4, size: 0.1, along: c.speed * 0.6, power: 3 });
+        break;
+      }
+      case 'phase':
+        this.post.drift = 1;
+        this.slowMo(0.45, 0.1);
+        this.rig.shake(0.18);
+        fx.burst(30, e.x, e.y + 1, e.s, { color: 0x9fd8ff, speed: 10, life: 0.5, size: 0.11, along: c.speed * 0.8, up: 2, power: 4 });
+        fx.ring(e.x, 0.1, e.s, 7, 0x8f86ff, 0.45, 3);
+        break;
+      case 'shout':
+        fx.ring(c.x, 0.2, c.s + 4, 60, 0xffe0a0, 0.9, 4);
+        fx.ring(c.x, 0.2, c.s + 4, 38, 0xffffff, 0.7, 2);
+        this.rig.surge(120);
+        break;
+      case 'bank':
+        if (e.n >= 5) {
+          fx.ring(c.x, c.y + 0.1, c.s, 5 + Math.min(e.n, 30) * 0.5, p.accent, 0.5, 3);
+          fx.burst(10 + Math.min(e.n, 30), c.x, c.y + 0.8, c.s, { color: 0xffe08a, speed: 8, life: 0.7, size: 0.1, along: c.speed * 0.9, up: 5, power: 3 });
+        }
+        break;
+      case 'again':
+        this.world.rewind(g.flip.plan.seed);
+        this.world.def.enter(this.world);
+        this.car.reset();
+        this.rig.reset(c.x, c.y);
+        this.rig.play('dive', 0.9, 1);
+        break;
+      case 'dawn':
+        this.setPhase('rest');
         break;
       case 'wake':
         this.hitstop = 0.16;
@@ -887,6 +1053,10 @@ export class Game {
     const left = f.plan.duration - f.t;
     const due = left < 2.6 && this.next && this.phase === 'drive' && !this.post.tearing ? 1 - left / 2.6 : 0;
     if (p.landed && this.phase === 'drive' && !this.attract) this.slam();
+    p.drift = damp(p.drift, 0, 5, Math.max(dt, 0.001));
+    p.impact = Math.max(0, p.impact - dt * 11);
+    this.warmth = damp(this.warmth, this.attract ? 0 : clamp(g.chain / 25, 0, 1), g.chain > 0 ? 4 : 7, Math.max(dt, 0.001));
+    p.heat = this.warmth;
     p.weave = f.plan.seed % 97;
     if (due > 0 && this.next) p.nextColor = colorOf(this.next.def.palette.accent, 1);
     p.cracks = damp(p.cracks, due, due > 0 ? 9 : 14, Math.max(dt, 0.001));
@@ -903,6 +1073,10 @@ export class Game {
   /** Waking up: the eyes open onto a bright bedroom. */
   private wake(dt: number): void {
     if (!this.sim.awake || this.hitstop > 0) return;
+    if (this.night) {
+      this.sink(dt);
+      return;
+    }
     this.wakeT += dt;
     const t = this.wakeT;
     const p = this.post;
@@ -913,6 +1087,45 @@ export class Game {
       this.setPhase('over');
     }
   }
+
+  /**
+   * Story nights do not end with a crash. The strings go tight, the car is pulled through the road, and the same dream
+   * begins again, a second and a half after the last eye closed.
+   */
+  private sink(dt: number): void {
+    const p = this.post;
+    if (this.sinking < 0) {
+      this.sinking = 0;
+      this.onUnder(this.sim.unders + 1);
+      this.rig.shake(0.7);
+    }
+    this.sinking += dt;
+    const t = this.sinking;
+    p.cracks = clamp(t / 0.25, 0, 1);
+    p.drift = 1;
+    p.punch = Math.max(p.punch, clamp(t / 0.6, 0, 1) * 0.8);
+    this.car.under = Math.pow(clamp((t - 0.12) / 0.5, 0, 1), 2) * 3.2;
+    if (t < 0.62 || this.phase !== 'drive') return;
+    this.sinking = -1;
+    p.begin(this.calm ? 'bleed' : 'collapse', this.calm ? 1.1 : 0.95, new THREE.Vector3(0.3, 0.2, 1.2), this.sim.unders * 13 + 7);
+    this.car.under = 0;
+    this.sim.again();
+    this.acc = 0;
+    this.drain();
+  }
+  private sinking = -1;
+  /** 0..1, how far the chain has come. Everything on screen leans into it. */
+  warmth = 0;
+
+  /** A dream of the story once more, because the player asked for it. */
+  redo(): void {
+    if (!this.night || this.phase !== 'drive' || this.sim.awake || this.sim.won || this.post.tearing) return;
+    this.sim.awake = true;
+    this.hitstop = 0;
+    this.sinking = 0.5;
+  }
+  /** The Lull has him. Counted from 1. */
+  onUnder: (times: number) => void = () => {};
 
   private projectSun(w: World): void {
     const cam = this.rig.camera;

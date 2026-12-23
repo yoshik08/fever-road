@@ -116,6 +116,22 @@ export type SimEvent =
   | { type: 'rings'; count: number; of: number }
   | { type: 'lesson'; step: string; phase: 'start' | 'done' }
   | { type: 'arrived' }
+  /** One more link in the chain; `pot` is what it is worth so far. */
+  | { type: 'chain'; n: number; pot: number }
+  /** The chain ended by itself and was paid out. */
+  | { type: 'bank'; n: number; points: number }
+  /** A crash took it. */
+  | { type: 'broken'; n: number; pot: number }
+  | { type: 'slip'; side: number }
+  /** Went through something that is usually solid. */
+  | { type: 'phase'; s: number; x: number; y: number }
+  | { type: 'shout'; count: number }
+  /** Pulled under and set back to the start of the same dream. */
+  | { type: 'again'; index: number }
+  /** The boss of a story night starts with fewer hits, thanks to the windows. */
+  | { type: 'weak'; lit: number; off: number }
+  /** A story night has been won. */
+  | { type: 'dawn' }
   | { type: 'wake' }
   /** An eye opened again after a stretch of clean driving. */
   | { type: 'eye' };

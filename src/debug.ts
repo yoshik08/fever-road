@@ -6,7 +6,9 @@ import type { Modifier } from './flips/types';
 import type { QualityId } from './render/quality';
 import { CARS, CAR_IDS, type CarId } from './render/cars';
 import { sleepwalk } from './sim/bot';
+import { nightOf, nightRun } from './campaign';
 import { freshCode } from './meta';
+import { NIGHTS } from './nights';
 import { TRANSITIONS, type TransitionId } from './sim/director';
 import { FILMS } from './scenes';
 import type { RunMode } from './sim/sim';
@@ -118,6 +120,15 @@ export function installDebug(game: Game, audio: (reset?: boolean) => unknown, ta
     tail,
     setQuality: (id: QualityId) => game.setup(id, null),
     start: (seed: string, depth = 99, mode: RunMode = 'dream') => game.start(seed.includes(':') ? parseCode(seed, depth) : makeCode(seed, depth), false, mode),
+    /** A night of the story, from any of its dreams. */
+    night: (n: number, stop = 0) => {
+      const { code, terms } = nightRun(game.save, n, stop);
+      game.start(code, false, 'story', terms, nightOf(n));
+    },
+    rest: () => game.rest('title'),
+    /** What a night would start with, for simulations without a screen. */
+    terms: (n: number, stop: number, save: typeof game.save) => nightRun(save, n, stop),
+    nights: () => NIGHTS.map((x) => ({ n: x.n, stops: x.stops.map((s) => s.id), boss: x.boss })),
     autopilot: (on: boolean) => {
       game.autopilot = on;
     },

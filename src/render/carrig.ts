@@ -37,12 +37,18 @@ export class CarRig {
   private trick: { axis: 'x' | 'y' | 'z'; dir: number; t: number; len: number } | null = null;
   private morph = 1;
   scale = 1;
+  /** Metres the car has been pulled into the road. */
+  under = 0;
+  /** Seconds since the last slip, for the echoes it leaves. */
+  private echoT = 9;
   readonly pos = new THREE.Vector3();
 
   reset(): void {
     for (const s of [this.sink, this.roll, this.pitch, this.yaw, this.squash]) s.reset();
     this.trick = null;
     this.morph = 1;
+    this.under = 0;
+    this.echoT = 9;
   }
 
   land(force: number): void {
@@ -63,6 +69,13 @@ export class CarRig {
 
   spin(axis: 'x' | 'y' | 'z', dir: number, len: number): void {
     this.trick = { axis, dir, t: 0, len };
+  }
+
+  /** A slip leaves copies of the car behind. */
+  echo(side: number): void {
+    this.echoT = 0;
+    this.squash.v -= 3;
+    this.yaw.v -= side * 7;
   }
 
   /** The new form springs out of the old one. */
@@ -94,7 +107,7 @@ export class CarRig {
 
     const car = w.car;
     const frame = new THREE.Quaternion();
-    w.path.toWorld(m.x, m.y + sink * 0.5, m.s, w.curl, this.pos, frame);
+    w.path.toWorld(m.x, m.y + sink * 0.5 - this.under, m.s, w.curl, this.pos, frame);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(frame);
     // Sit on slopes when the road has a height of its own.
     const h = w.def.road.height;
@@ -125,6 +138,8 @@ export class CarRig {
     const off = new THREE.Vector3(0, -mid, 0).applyQuaternion(frame);
     car.matrix.compose(this.pos.clone().add(lift).add(off), frame, new THREE.Vector3(sx, sy, sx));
     car.matrixWorldNeedsUpdate = true;
+    this.echoT += dt;
+    w.echoes(this.echoT, m);
     w.carUniforms.parts.value.set(this.wheel % 6283.185, clamp(-m.steer * 0.45, -0.5, 0.5), m.grounded ? 0 : 1, this.boost);
     w.carUniforms.morph.value = calm ? 1 : this.morph;
     w.carUniforms.ghost.value = m.delirium > 0 ? 0 : m.invuln > 0 ? Math.min(1, m.invuln) : 0;
