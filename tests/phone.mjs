@@ -49,8 +49,13 @@ await session(async (page, { browser }) => {
   let p = await phone(ANDROID);
   await p.pose(6);
   await p.tap('.notice-card .choice button:last-child');
+  await sleep(350);
+  say(await p.evaluate(() => document.fullscreenElement !== null), 'the very first tap takes the whole screen');
+  await p.evaluate(() => document.exitFullscreen());
+  await sleep(250);
   await p.tap('.layer.title .menu button');
   await sleep(300);
+  say(await p.evaluate(() => document.fullscreenElement !== null), 'and after swiping out of it the next tap takes it back');
   say((await state(p)).screen === 'hold', 'before the first drive it says how to hold it');
   await snap(p, 'hold');
   await p.tap('.hold-card .choice button');

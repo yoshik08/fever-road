@@ -60,7 +60,9 @@ export interface Save {
   /** Best result per night, by number from 1. */
   results: Record<string, NightResult>;
   noticed: boolean;
+  /** What the automatic preset has settled on, and whether that was measured. A guess is made anew at every launch. */
   autoQuality: QualityId | null;
+  measured: boolean;
   settings: Settings;
   shards: number;
   runs: number;
@@ -92,6 +94,7 @@ export function freshSave(): Save {
     results: {},
     noticed: false,
     autoQuality: null,
+    measured: false,
     settings: { quality: 'auto', calm: false, music: 0.8, sfx: 0.9, captions: true, costume: 'dream', mood: 'fever', steering: 'normal', rumble: true, tilt: true, held: false, fps: 0, controls: defaultBindings() },
     shards: 0,
     runs: 0,

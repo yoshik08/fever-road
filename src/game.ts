@@ -206,7 +206,11 @@ export class Game {
     this.gauge.clear();
     if (this.save.settings.quality !== 'auto' || this.fixedSize || n < 90) return;
     const ms = sum / n;
-    this.save.autoQuality = learnQuality(this.quality.id, gpu, this.renderScale);
+    const next = learnQuality(this.quality.id, gpu, this.renderScale);
+    if (gpu > 0 || next !== this.quality.id) {
+      this.save.autoQuality = next;
+      this.save.measured = true;
+    }
     const now = this.renderScale;
     // Aim for 11.5 ms of work on the card. A slow frame with an idle card is the processor's fault, and fewer pixels do not help it.
     // Without the card's clock only the pace is left, and that has a floor: the screen, or the limit in the settings. So a size that was
@@ -600,7 +604,9 @@ export class Game {
     if (!this.post) return;
     const [w, h] = this.fixedSize ?? [innerWidth, innerHeight];
     const device = Math.min(this.fixedSize ? 1 : devicePixelRatio || 1, 2);
-    const ratio = this.quality.pixelRatio <= 1 ? Math.min(device, 1.25) * this.quality.pixelRatio : Math.min(device, this.quality.pixelRatio);
+    // A phone packs three pixels into every one the page knows about, so what is plenty on a desk is a mosaic there.
+    const most = this.fixedSize === null && Math.min(w, h) < 560 ? (this.quality.level === 0 ? 2 : 1.6) : 1.25;
+    const ratio = this.quality.pixelRatio <= 1 ? Math.min(device, most) * this.quality.pixelRatio : Math.min(device, Math.max(most, this.quality.pixelRatio));
     this.renderer.setPixelRatio(ratio * this.renderScale);
     this.post.setSize(w, h);
     this.toys.resize(w, h, this.renderer.getDrawingBufferSize(new THREE.Vector2()));

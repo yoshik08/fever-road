@@ -44,13 +44,18 @@ export interface Sounds {
 const km = (m: number): string => (m >= 1000 ? `${(m / 1000).toFixed(m >= 10000 ? 0 : 1)} km` : `${Math.floor(m)} m`);
 const num = (n: number): string => Math.floor(n).toLocaleString('en-US');
 
-/** Android: the whole screen, and the picture stays lying down however far it is leaned. Apple has neither, and does not need it. */
+/** Phones and tablets play on the whole screen unless the player has said no in the settings. */
+let whole = true;
+
+/**
+ * The whole screen, and lying down however far it is leaned. Has to be the answer to a tap, so every tap that finds the browser's
+ * bars on the screen asks again. An iPhone has no such thing; there the page has to be put on the home screen.
+ */
 async function sideways(): Promise<void> {
-  const o = screen.orientation as ScreenOrientation & { lock?: (to: string) => Promise<void> };
-  if (!o?.lock || !/Android/.test(navigator.userAgent)) return;
+  if (!whole || !handheld() || !document.fullscreenEnabled) return;
   try {
     if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-    await o.lock('landscape');
+    await (screen.orientation as ScreenOrientation & { lock?: (to: string) => Promise<void> }).lock?.('landscape');
   } catch {
     // Some browsers and some frames forbid it. It plays without.
   }
@@ -115,6 +120,7 @@ export class Ui {
       h('div', { class: 'caption on lull' }, 'sleep'), h('div', { class: 'under on' }, strokeWord('Sleep', 1.7), h('span', {}, 'sleep')),
       h('div', { class: 'layer over' }, h('div', { class: 'result' }, strokeWord('Woke', 1.7, 'head'), h('div', { class: 'big' }, '6', h('em', {}, 'six')))));
     root.append(warm);
+    addEventListener('pointerup', (e) => e.pointerType === 'touch' && void sideways(), { capture: true });
     document.addEventListener('visibilitychange', () => (this.idleAt = performance.now() + 25000));
     document.addEventListener('fullscreenchange', () => {
       const o = this.layer.querySelector('.full output');
@@ -634,7 +640,6 @@ export class Ui {
   private hands(run: () => void): boolean {
     if (!handheld()) return false;
     const s = this.game.save.settings;
-    void sideways();
     if (s.held) {
       if (s.tilt) void this.game.input.tilt.allow();
       return false;
@@ -669,6 +674,8 @@ export class Ui {
         h('div', { class: 'phone', 'aria-hidden': 'true' }, h('i')),
         h('h2', {}, 'Hold it like a steering wheel'),
         h('p', {}, 'Lean it to steer. The right thumb boosts: hold it, or hammer it. The left thumb jumps. However you lie when it begins is straight ahead.'),
+        // An iPhone gives the whole screen only to pages that live among the apps.
+        document.fullscreenEnabled || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches ? null : h('p', { class: 'dim' }, 'For the whole screen: Share, then Add to Home Screen, and start it from there.'),
         h('div', { class: 'choice' },
           this.btn('I am holding it', go(true), { first: true, hint: 'it may ask to use motion' }),
           this.btn('Thumbs only', go(false), { hint: 'hold a side to steer' }))),
@@ -1258,7 +1265,7 @@ export class Ui {
         h('nav', { class: 'menu steps two' },
           step('Calm mode', () => (s.calm ? 'on' : 'off'), () => { s.calm = !s.calm; this.game.setCalm(s.calm); }),
           step('Picture', () => names[s.quality] ?? 'High', (d) => { s.quality = cycle(['auto', 'low', 'high', 'ultra'] as const, s.quality, d); this.onQuality(s.quality); }),
-          document.fullscreenEnabled ? step('Full screen', () => (document.fullscreenElement ? 'on' : 'off'), () => void fullScreen(), 'full') : null,
+          document.fullscreenEnabled ? step('Full screen', () => (document.fullscreenElement ? 'on' : 'off'), () => { whole = !document.fullscreenElement; void fullScreen(); }, 'full') : null,
           step('Frame rate', () => (s.fps ? `${s.fps} at most` : 'same as the screen'), (d) => { s.fps = cycle([0, 30, 60, 90, 120, 144], s.fps, d); }),
           this.btn('Controls', () => this.open('controls', true), { hint: 'every key, and a spare for each' }),
           step('Steering', () => ({ soft: 'soft', normal: 'normal', sharp: 'sharp' })[s.steering], (d) => { s.steering = cycle(['soft', 'normal', 'sharp'] as const, s.steering, d); this.game.applyControls(); }),

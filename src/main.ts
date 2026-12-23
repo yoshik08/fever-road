@@ -85,7 +85,7 @@ game.onFrame = () => {
   doze(now);
 };
 
-const wanted = (): QualityId => (save.settings.quality === 'auto' ? (save.autoQuality ??= guessQuality(game.rendererName)) : save.settings.quality);
+const wanted = (): QualityId => (save.settings.quality === 'auto' ? ((save.measured && save.autoQuality) || (save.autoQuality = guessQuality(game.rendererName))) : save.settings.quality);
 let target: QualityId = 'high';
 let building: Promise<void> | null = null;
 /** Presets can be flicked through faster than they can be built; only the last one counts. */
