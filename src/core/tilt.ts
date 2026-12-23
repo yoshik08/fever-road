@@ -70,6 +70,8 @@ export class Tilt {
     const lean = leanOf(upOf(e.beta, e.gamma, old.orientation ?? screen.orientation?.angle ?? 0));
     const now = performance.now();
     // Sensors tremble. Sixty times a second this is smooth and still under two frames late.
+    // A phone at rest says nothing for up to ten seconds, so its first word may come long after the start: that is straight ahead then.
+    if (this.heard === 0) this.rest = clamp(lean, -REST_MOST, REST_MOST);
     this.lean = this.heard === 0 ? lean : this.lean + (lean - this.lean) * 0.55;
     this.heard = now;
     if (now < this.settling) this.rest += (clamp(lean, -REST_MOST, REST_MOST) - this.rest) * 0.3;
