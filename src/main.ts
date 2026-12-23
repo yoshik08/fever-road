@@ -6,6 +6,7 @@ import { Game, titleCode } from './game';
 import type { QualityId } from './render/quality';
 import { avgTail, guessQuality } from './render/pick';
 import { OPENING } from './scenes/opening';
+import { shelf } from './scenes/room';
 import { Ui } from './ui/ui';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -16,13 +17,14 @@ const game = ((): Game => {
   try {
     return new Game(canvas, surface, save);
   } catch (e) {
+    document.querySelector('#boot')?.remove();
     surface.innerHTML = '<p class="sorry">This dream needs WebGL 2, and this browser would not give it one. Check that hardware acceleration is switched on.</p>';
     throw e;
   }
 })();
 const ui = new Ui(surface, game);
 const sound = new Sound(game, save);
-const overlay = new DebugOverlay(game);
+const overlay = __WORKSHOP__ ? new DebugOverlay(game) : null;
 ui.sounds = { ui: (k) => sound.ui(k), volumes: () => sound.volumes() };
 game.input.onAnyKey = () => {
   sound.wake();
@@ -32,7 +34,7 @@ ui.onSecret = () => sound.say('secret');
 ui.onGuest = (s) => sound.say(s);
 
 game.input.onCommand = (c) => {
-  if (c === 'debug') overlay.toggle();
+  if (c === 'debug') overlay?.toggle();
   else if (c !== 'confirm' || !ui.overIsFresh) ui.command(c);
 };
 game.onEvent = (e) => {
@@ -62,13 +64,25 @@ game.onFalseWake = (on) => {
   woken(on);
   sound.curtain(on);
 };
+shelf.onLand = () => sound.film('thud');
 game.onDrawn = () => {
   ui.afterFrame();
-  overlay.update(performance.now());
+  overlay?.update(performance.now());
+};
+/** The sleeping eye: there before the first script, and again whenever the dark would last longer than a blink. */
+const eye = document.querySelector<HTMLElement>('#boot');
+let awakeAt = 0;
+const doze = (now: number): void => {
+  if (!eye) return;
+  if (!game.curtained) awakeAt = now;
+  const shut = eye.classList.contains('gone');
+  if (game.curtained ? shut && now - awakeAt > 350 : !shut) eye.classList.toggle('gone', !shut);
 };
 game.onFrame = () => {
-  ui.update(performance.now());
+  const now = performance.now();
+  ui.update(now);
   sound.update();
+  doze(now);
 };
 
 const wanted = (): QualityId => (save.settings.quality === 'auto' ? (save.autoQuality ??= guessQuality(game.rendererName)) : save.settings.quality);
@@ -83,14 +97,12 @@ const rebuild = (q: QualityId): Promise<void> => {
   })();
   return building;
 };
-ui.onQuality = () => void rebuild(wanted());
+let standing = false;
+ui.onQuality = () => void (standing && rebuild(wanted()));
 
-// The question about flashing lights needs no graphics. Whoever reads it does not notice that a bedroom is being built.
 game.lounge = true;
-if (!save.noticed) ui.notice();
-const boot = document.querySelector<HTMLElement>('#boot');
 const sorry = (text: string): void => {
-  boot?.remove();
+  eye?.remove();
   const p = document.createElement('div');
   p.className = 'sorry';
   p.textContent = text;
@@ -101,17 +113,19 @@ const sorry = (text: string): void => {
   surface.replaceChildren(p);
 };
 game.onBroken = () => sorry('The dream has come apart, and it is not your fault. Everything up to your last dream is saved.');
-if (params.get('debug') === '1') installDebug(game, (reset) => sound.measure(reset), avgTail);
+if (__WORKSHOP__ && params.get('debug') === '1') installDebug(game, (reset) => sound.measure(reset), avgTail);
 try {
-  await game.setup(wanted(), titleCode());
+  const first = game.setup(wanted(), titleCode());
+  // Question and menu need no graphics, and whoever reads them does not notice that a bedroom is being built behind them.
+  ui.first();
+  await first;
 } catch (e) {
   sorry('The bedroom would not stand up. Closing other tabs with games or videos often helps.');
   throw e;
 }
+standing = true;
 requestAnimationFrame(game.frame);
-game.rest('title');
-if (boot) {
-  boot.classList.add('gone');
-  setTimeout(() => boot.remove(), 600);
-}
+// Unless something has been chosen already: that has begun by itself.
+if (game.phase === 'boot') game.rest('title');
+if (game.quality.id !== wanted()) void rebuild(wanted());
 if (!save.opened) game.preload(OPENING);

@@ -207,6 +207,18 @@ button.rung:focus { background: var(--hot); color: #120608; }
 @keyframes slam { 0% { opacity: 0; transform: scale(2.6); } 7% { opacity: 1; transform: scale(.97); } 11% { transform: scale(1.015); } 15% { transform: scale(1); } 84% { opacity: 1; transform: scale(1.03); } 100% { opacity: 0; transform: scale(1.06); } }
 .card.controls-card { width: min(880px, 96vw); }
 .said { min-height: 2.9em; }
+.card.about { width: min(680px, 94vw); }
+.card.shelf-card { width: min(980px, 95vw); }
+.keepsakes { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 8px 22px; }
+.keepsakes li { display: grid; align-content: start; gap: 1px; padding: 7px 0 7px 13px; border-left: 3px solid #f6efe42e; }
+.keepsakes b { font-size: 17px; font-weight: 600; opacity: .74; }
+.keepsakes span { font-size: 15px; line-height: 1.35; opacity: .74; }
+.keepsakes .here { border-color: #ffcf8a; }
+.keepsakes .here b { color: #ffcf8a; opacity: 1; }
+.about p { font-size: 18px; }
+.about a { color: #ffcf8a; text-underline-offset: 3px; }
+.about a:focus-visible { outline: 2px solid var(--hot); outline-offset: 4px; }
+.links { display: flex; flex-wrap: wrap; gap: 6px 20px; }
 .binds { display: grid; gap: 4px; }
 .bind { display: grid; grid-template-columns: 1.25fr repeat(4, 1fr); gap: 4px; align-items: center; font-size: 20px; }
 .bind.top { font-size: 15px; opacity: .74; }

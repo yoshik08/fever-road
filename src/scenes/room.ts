@@ -1,6 +1,7 @@
+import { KEEPSAKES } from '../keepsakes';
 import * as THREE from 'three';
 import { defineFlip } from '../flips/types';
-import { CARS, type CarId } from '../render/cars';
+import { CARS } from '../render/cars';
 import { M, type Kit, type Mat } from '../render/kit';
 import { lull, strings, type Lull, type Strings } from '../render/lull';
 import type { World } from '../render/world';
@@ -102,6 +103,9 @@ function furniture(k: Kit): void {
       for (const s of [-1, 1]) c.dome(0.02, { p: [s * 0.028, 0.055, 0], r: [0, 0, s * -0.5], c: 0xd8b45a, m: M.gold }, 12, 6);
     });
   });
+  // The long shelf over the bed, for what Wren finds
+  k.rbox(2.12, 0.035, 0.24, 0.01, { ...wood, p: [1.44, 2.06, -1.26] });
+  for (const x of [0.5, 1.44, 2.38]) k.box(0.03, 0.13, 0.19, { ...wood, p: [x, 1.985, -1.27] });
   // Shelf over his feet
   k.rbox(1.5, 0.035, 0.24, 0.01, { ...wood, p: [-1.75, 1.5, -1.25] });
   for (const x of [-2.3, -1.2]) k.box(0.03, 0.14, 0.2, { ...wood, p: [x, 1.42, -1.26] });
@@ -126,10 +130,41 @@ function furniture(k: Kit): void {
   }
 }
 
-/** Little versions of what he drives in his sleep. */
-const TOYS: readonly (readonly [CarId, number, number, number, number, number])[] = [
-  ['duck', -1.95, 1.52, -1.24, 0.075, 2.6], ['teapot', -1.68, 1.52, -1.25, 0.06, 0.5], ['telly', -1.4, 1.52, -1.24, 0.07, 3.0], ['gramophone', -2.62, 0.81, -1.1, 0.11, 2.6], ['toaster', -1.17, 1.52, -1.25, 0.05, 2.4],
-];
+/** Which keepsakes are there, and when they arrived by the clock of the room. A new one drops in; `null` has not been seen yet. */
+const arrived = new Map<string, number | null>();
+export const shelf = {
+  /** Only the bedroom behind the menus shows a toy arriving. Films are about something else. */
+  live: false,
+  onLand: (): void => {},
+  /** `fresh` ones will fall into place the next time somebody looks. */
+  put(ids: readonly string[], fresh = false): void {
+    for (const id of ids) if (!arrived.has(id)) arrived.set(id, fresh ? null : -1e9);
+  },
+};
+
+/** Height over its place, `age` seconds after it was let go. */
+const drop = (age: number): number => (age < 0.32 ? Math.max(0, 0.5 - 4.9 * age * age) : 0.085 * Math.exp(-(age - 0.32) * 5) * Math.abs(Math.sin((age - 0.32) * 13)));
+
+function setShelf(w: World, t: number): void {
+  let wait = 0;
+  for (const k of KEEPSAKES) {
+    const name = `toy-${k.id}`;
+    let at = arrived.get(k.id);
+    if (at === null && shelf.live) arrived.set(k.id, (at = t + 0.7 + wait++ * 0.45));
+    // Films have a clock of their own, far behind this one: what has arrived once is simply there.
+    const age = at === undefined || at === null ? -1 : t < at - 8 ? 1e9 : t - at;
+    w.show(name, age >= 0);
+    if (age < 0) continue;
+    const [x, y, z, size, yaw] = k.at;
+    const before = landed.get(k.id) ?? false;
+    if (!before && age > 0.32) {
+      landed.set(k.id, true);
+      if (age < 0.6) shelf.onLand();
+    }
+    w.place(name, x, y + (age < 3 ? drop(age) : 0), z, yaw + (age < 0.32 ? (0.32 - age) * 5 : 0), 0, 0, size);
+  }
+}
+const landed = new Map<string, boolean>();
 
 export const ROOM = defineFlip({
   id: 'film-room', name: '', tagline: '', twist: '', kind: 'scene', order: 902, car: 'dreamer',
@@ -208,7 +243,7 @@ export const ROOM = defineFlip({
     });
     w.prop('chair', { geo: armchair, at: [1.72, 0, 0.42, -2.2], frag: 'if(vM.y>.9){vec2 q=o.l.xy*9.+o.l.zy*5.;float f=smoothstep(.12,.05,length(fract(q)-.5)-.12);o.alb=mix(o.alb,o.alb*1.5,f*.35)*(.82+.3*vn(o.l*90.));}' });
     w.prop('book', { geo: (k) => { for (const s of [-1, 1]) { k.rbox(0.15, 0.012, 0.21, 0.004, { p: [s * 0.072, 0, 0], r: [0, 0, s * 0.2], c: 0x7a2f2a, m: M.satin }); k.rbox(0.138, 0.018, 0.195, 0.004, { p: [s * 0.07, 0.014, 0], r: [0, 0, s * 0.2], c: 0xf2e8d2, m: M.matte }); } }, frag: 'if(o.alb.b>.6){float ln=step(.5,fract(o.l.z*62.))*step(abs(abs(o.l.x)-.07),.052)*step(abs(o.l.z),.082)*step(.25,h21(floor(vec2(o.l.x*160.,o.l.z*62.))));o.alb*=1.-.55*ln;}' });
-    for (const [id, x, y, z, s, yaw] of TOYS) w.prop(`toy-${id}`, { geo: (k) => k.at([0, 0, 0], [0, 0, 0], s, (q) => CARS[id].geo(q)), at: [x, y, z, yaw], double: true, frag: 'o.emi*=.25;o.irid*=.4;' });
+    for (const k of KEEPSAKES) w.prop(`toy-${k.id}`, { geo: (g) => CARS[k.id].geo(g), at: [k.at[0], k.at[1], k.at[2], k.at[4]], double: true, frag: 'o.emi*=.25;o.irid*=.4;' });
     // Paper planes on threads, and dust in the lamplight
     w.prop('planes', {
       double: true, geo: (k) => { for (const [x, y, z, r] of [[-1.1, 2.15, -0.5, 0.6], [-1.9, 2.3, 0.1, 2.2], [0.75, 2.28, -0.2, 4.0]] as const) { k.cyl(0.0012, 0.0012, 2.7 - y, { p: [x, (2.7 + y) / 2, z], c: 0xe8e0d0 }, 4); k.at([x, y, z], [0.15, r, 0.1], 0.13, (q) => { for (const s of [-1, 1]) q.ext([[0, -1], [0.75 * s, 0.8], [0, 0.55]], 0.02, 0, { r: [-Math.PI / 2, 0, s * 0.12], c: 0xfffaf0, m: M.matte }); }); } },
@@ -288,6 +323,8 @@ export function pose(w: World, t: number, s: RoomState, cut: readonly number[] =
   W.stand(1.60, -0.36, 0.34, -2.2, 0, 0, 0.96).pose();
   const lap = W.at('handR', 0.13, 0.02, 0.1, A);
   w.place('book', lap.x + 0.02, lap.y + 0.02 - reach * 0.05, lap.z, -2.2, 0.62, 0);
+
+  setShelf(w, t);
 
   // ---- light
   const flick = 1 + 0.02 * Math.sin(t * 9) + 0.015 * Math.sin(t * 23);

@@ -68,6 +68,8 @@ export interface Save {
   secrets: string[];
   /** Flips whose lit window has been reached. The point of it all. */
   memories: string[];
+  /** What stands on the shelf in the bedroom, by car, in the order it came. */
+  shelf: string[];
   /** Things said at the bedside that have been heard, by number of memories. */
   heard: number[];
   /** The first drive has been taken or skipped. */
@@ -95,6 +97,7 @@ export function freshSave(): Save {
     mods: {},
     secrets: [],
     memories: [],
+    shelf: [],
     heard: [],
     taught: false,
     home: 0,
@@ -151,7 +154,20 @@ export function loadSave(): Save {
   }
 }
 
+let forgotten = false;
+
+/** Save, ghost and pictures: everything the game has ever kept. Nothing is written again until the page is loaded anew. */
+export function forgetAll(): void {
+  forgotten = true;
+  try {
+    for (const k of Object.keys(localStorage)) if (k === KEY || k.startsWith(`${KEY}-`)) localStorage.removeItem(k);
+  } catch {
+    // There was nothing to forget.
+  }
+}
+
 export function storeSave(s: Save): void {
+  if (forgotten) return;
   try {
     // Only the last 14 nights are worth remembering.
     const nights = Object.keys(s.daily).sort();

@@ -21,7 +21,7 @@ import { QUALITIES, type Quality, type QualityId } from './render/quality';
 import { colorOf, World } from './render/world';
 import { Cinema } from './scenes/cinema';
 import type { Film, Frame, Line } from './scenes/film';
-import { asleep, FRAMES, pose, ROOM, type RoomState } from './scenes/room';
+import { asleep, FRAMES, pose, ROOM, shelf, type RoomState } from './scenes/room';
 import { NO_POWERS, powersAfter, type Night } from './nights';
 import { sleepwalk } from './sim/bot';
 import type { FlipPlan, TransitionId } from './sim/director';
@@ -293,10 +293,20 @@ export class Game {
     this.loom.later(this.reel.worlds);
   }
 
+  /** Something was started before the game stands. It begins by itself as soon as it can. */
+  onWait: () => void = () => {};
+
+  /** A film has been asked for and its first set is still being built. */
+  get curtained(): boolean {
+    return this.phase === 'film' && this.cinema !== null && this.cinema.part < 0;
+  }
+
   /** Plays an animated scene, then calls `then`, which has to start a run or another film. */
   roll(film: Film, then: () => void): void {
     if (this.building) {
       this.queuedFilm = [film, then];
+      this.queued = null;
+      this.onWait();
       return;
     }
     this.attract = false;
@@ -434,7 +444,9 @@ export class Game {
     s.shake = 0;
     s.calm = this.calm;
     const w = this.room;
+    shelf.live = this.lounge;
     pose(w, this.time, state, [], this.calm);
+    shelf.live = false;
     w.follow({ s: 0, x: 0, y: 0, height: 0, speed: 0, boost: 0, steer: 0, fever: 0, flipTime: this.time, beat: [0, 0, 0, 0] }, this.time, dt);
     this.seat.aim(this.rig.camera, s, this.time);
     w.setCamera(this.rig.camera.position);
@@ -557,11 +569,13 @@ export class Game {
     this.attract = attract;
     if (this.building) {
       this.queued = [code, attract, mode, terms, night];
+      this.queuedFilm = null;
+      this.onWait();
       return;
     }
     if (!this.home.ready) {
       // Somebody is quicker than the weaving. The bedroom stays until the road is there.
-      if (!this.lounge) this.rest('rest', 'wide');
+      if (!this.lounge || this.phase === 'boot') this.rest('rest', 'wide');
       this.urge = [code, attract, mode, terms, night];
       this.hurry();
       return;

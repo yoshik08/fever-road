@@ -15,8 +15,14 @@
     <title>FEVER ROAD</title>
     <style>
       html, body { margin: 0; height: 100%; background: #05040a; }
-      #boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 26px; background: #05040a; color: #f6efe4; font: 20px Bahnschrift, 'DIN Alternate', 'Roboto Condensed', system-ui, sans-serif; transition: opacity .5s; pointer-events: none; }
-      #boot.gone { opacity: 0; }
+      #boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 26px; background: #05040a; color: #f6efe4; font: 20px Bahnschrift, 'DIN Alternate', 'Roboto Condensed', system-ui, sans-serif; transition: opacity .5s, visibility .5s; pointer-events: none; }
+      #boot.gone { opacity: 0; visibility: hidden; }
+      #boot.gone i::before, #boot.gone i::after { animation-play-state: paused; }
+      /* With the menu on the left the eye watches from the other side. */
+      body:is([data-screen='title'], [data-screen='settings'], [data-screen='controls'], [data-screen='nights'], [data-screen='endless'], [data-screen='codex'], [data-screen='code']) #boot { place-content: center end; padding-right: 17vw; }
+      body[data-screen] #boot i { width: 330px; height: 160px; }
+      body[data-screen] #boot i::before { width: 116px; height: 116px; margin: -58px; box-shadow: 0 0 0 22px #ff5a2a; }
+      @media (max-aspect-ratio: 1 / 1) { body[data-screen] #boot { place-content: start center; padding: 12vh 0 0; } }
       #boot i { position: relative; width: 190px; height: 92px; overflow: hidden; border-radius: 50%; background: #f6efe4; }
       #boot i::before { content: ''; position: absolute; left: 50%; top: 50%; width: 66px; height: 66px; margin: -33px; border-radius: 50%; background: #05040a; box-shadow: 0 0 0 13px #ff5a2a; animation: look 5.2s ease-in-out infinite; }
       #boot i::after { content: ''; position: absolute; inset: -4px; background: #2a1140; border-bottom: 5px solid #05040a; transform: translateY(-100%); animation: doze 5.2s ease-in-out infinite; }

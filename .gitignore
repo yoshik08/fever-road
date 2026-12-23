@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-web/
+fever-road-web.zip
 test-shots/
 *.log
 .vite/

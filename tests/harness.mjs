@@ -31,7 +31,7 @@ export function gpuLoad() {
 }
 
 /** Runs `fn(page, ctx)` and always closes browser and server. Resolves to the collected problems. */
-export async function session(fn, { width = 1920, height = 1080, query = 'debug=1', save = {}, args = [], init, limit = 50 } = {}) {
+export async function session(fn, { width = 1920, height = 1080, query = 'debug=1', save = {}, args = [], init, limit = 50, dir = 'dist' } = {}) {
   if (soft) {
     const k = Math.min(1, 640 / Math.max(width, height));
     [width, height] = [Math.round(width * k), Math.round(height * k)];
@@ -52,7 +52,7 @@ export async function session(fn, { width = 1920, height = 1080, query = 'debug=
     void browser?.close();
   }, limit * PATIENCE * 1000);
   try {
-    server = await preview({ root, logLevel: 'error', preview: { open: false, port: 0, host: '127.0.0.1' } });
+    server = await preview({ root, logLevel: 'error', build: { outDir: dir }, preview: { open: false, port: 0, host: '127.0.0.1' } });
     const url = server.resolvedUrls.local[0];
     browser = await chromium.launch({ headless: true, channel: 'chromium', args: [...FLAGS, ...args] });
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });

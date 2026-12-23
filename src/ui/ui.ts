@@ -23,12 +23,16 @@ import { hear, SPELLS, type Spell } from '../secrets';
 import { h } from './dom';
 import { grouped, Hud, pane } from './hud';
 import { journal } from './journal';
+import { COMPANY } from '../company';
+import { forgetAll } from '../core/save';
+import { gather, KEEPSAKES, type Keepsake } from '../keepsakes';
+import { shelf } from '../scenes/room';
 import { clock, countUp, rankLine, sleeper, strip, wakeBar, type NightReport } from './result';
 import { roadSign, strokeWord } from './type';
 
-type Screen = 'none' | 'film' | 'photo' | 'controls' | 'ending' | 'notice' | 'title' | 'pause' | 'over' | 'night' | 'nights' | 'endless' | 'codex' | 'settings' | 'code';
+type Screen = 'none' | 'film' | 'photo' | 'controls' | 'ending' | 'notice' | 'title' | 'pause' | 'over' | 'night' | 'nights' | 'endless' | 'codex' | 'settings' | 'code' | 'about' | 'shelf';
 /** Screens that lie on top of another one and close with Escape. */
-const SHEETS: readonly Screen[] = ['controls', 'codex', 'settings', 'code', 'nights', 'endless'];
+const SHEETS: readonly Screen[] = ['controls', 'codex', 'settings', 'code', 'nights', 'endless', 'about', 'shelf'];
 
 export interface Sounds {
   ui(kind: 'move' | 'ok' | 'back' | 'tick' | 'stamp'): void;
@@ -120,9 +124,23 @@ export class Ui {
       else if (p === 'over') setTimeout(() => this.over());
       else if (p === 'ending') setTimeout(() => this.arrive());
       else if (p === 'rest' && !game.lounge) setTimeout(() => this.won());
-      else if (p === 'title' && (game.save.noticed || this.screen !== 'notice')) this.open(game.save.noticed ? 'title' : 'notice');
+      else if (p === 'title') {
+        // The bedroom has arrived behind whatever is being read.
+        const early = this.early && this.screen !== 'none';
+        this.early = false;
+        if (!early) this.open(game.save.noticed ? 'title' : 'notice');
+      }
     };
     game.onFlip = (plan) => this.flipped(plan);
+    game.onWait = () => this.open('none');
+    shelf.put(game.save.shelf);
+  }
+
+  private early = false;
+  /** The first screen. It needs no graphics, so it does not wait for any. */
+  first(): void {
+    this.early = true;
+    this.open(this.game.save.noticed ? 'title' : 'notice');
   }
 
   // ---------------------------------------------------------------- films
@@ -263,6 +281,7 @@ export class Ui {
     if (plan.index === 0) {
       this.hud.reset();
       this.news = [];
+      this.found = [];
       this.before = g.save.shards;
       this.paid = { shards: 0, distance: 0, nears: 0, smashes: 0, bosses: 0, sheep: 0 };
     }
@@ -309,6 +328,41 @@ export class Ui {
     if (this.game.attract) return;
     this.hud.event(e);
     if (e.type === 'pickup' && e.kind === 'memory') this.light(this.game.sim.flip.def.id);
+    for (const k of this.collect(e)) this.hud.say(k.said, 5.4, 'plain');
+  }
+
+  /** Things Wren has put on the shelf during this drive. */
+  private found: Keepsake[] = [];
+
+  private collect(e: SimEvent | null = null): Keepsake[] {
+    const [st, p] = [this.game.sim.stats, this.paid];
+    const run = e ? { distance: st.distance - p.distance, smashes: st.smashes - p.smashes, sheep: st.sheep - p.sheep } : { distance: 0, smashes: 0, sheep: 0 };
+    const fresh = gather(this.game.save, run, e);
+    if (fresh.length === 0) return fresh;
+    shelf.put(fresh.map((k) => k.id), true);
+    this.found.push(...fresh);
+    this.game.persist();
+    return fresh;
+  }
+
+  /** Sixteen places, and what to do for the ones that are still empty. */
+  private shelfScreen(): Node[] {
+    const has = this.game.save.shelf;
+    return [
+      h('div', { class: 'card shelf-card' },
+        strokeWord('The shelf', 1.7, 'head'),
+        h('p', {}, has.length === KEEPSAKES.length ? 'It is full. She says you may stop now.' : 'Wren finds things about the house while you are asleep, and puts them where you can see them.'),
+        h('ul', { class: 'keepsakes' }, ...KEEPSAKES.map((k) => h('li', { class: has.includes(k.id) ? 'here' : '' }, h('b', {}, has.includes(k.id) ? k.name : k.hint), h('span', {}, has.includes(k.id) ? k.said : 'nothing there yet')))),
+        h('nav', { class: 'menu' }, this.btn('Back', () => this.back(), { first: true, key: 'Esc' }))),
+    ];
+  }
+
+  /** On a result screen: the newest thing on the shelf. */
+  private gifted(): HTMLElement | null {
+    this.collect();
+    const k = this.found.at(-1);
+    const more = this.found.length - 1;
+    return k ? h('div', { class: 'gift' }, h('small', {}, more > 0 ? `On the shelf, with ${more} more` : 'On the shelf'), h('b', {}, k.name), h('p', {}, k.said)) : null;
   }
 
   /** Written down at once. Waking up, giving up or closing the tab cannot shut a door again. */
@@ -375,7 +429,7 @@ export class Ui {
       return;
     }
     if (c === 'photo') {
-      this.photo(g.rig.photo === null);
+      if (g.phase !== 'boot') this.photo(g.rig.photo === null);
       return;
     }
     if (this.screen === 'photo') {
@@ -466,7 +520,7 @@ export class Ui {
   }
 
   private items(): HTMLElement[] {
-    return [...this.layer.querySelectorAll<HTMLElement>('button:not([disabled]),input')];
+    return [...this.layer.querySelectorAll<HTMLElement>('button:not([disabled]),input,a[href]')];
   }
 
   private move(d: number): void {
@@ -507,6 +561,7 @@ export class Ui {
   private show(s: Screen): void {
     if (this.screen === 'controls') this.game.input.capture = null;
     this.screen = s;
+    document.body.dataset['screen'] = s;
     this.game.input.typing = false;
     this.layer.className = `layer ${s}`;
     this.layer.replaceChildren(...this.render(s));
@@ -539,6 +594,8 @@ export class Ui {
       case 'nights': return this.nightsScreen();
       case 'endless': return this.endlessScreen();
       case 'controls': return this.controlsScreen();
+      case 'about': return this.aboutScreen();
+      case 'shelf': return this.shelfScreen();
       case 'none': return [];
     }
   }
@@ -697,7 +754,37 @@ export class Ui {
           h('div', { class: 'huge-score' }, countUp(total, 76, () => this.sounds.ui('tick'), () => this.sounds.ui('stamp'))),
           h('div', { class: 'ranks' }, ...NIGHTS.map((n) => h('b', { class: `rank small ${s.results[n.n]?.rank ?? ''}` }, s.results[n.n]?.rank ?? ''))),
           this.facts([['Driven', km(s.totals.distance)], ['Asleep for', clock(secs)], ['Pulled under', String(unders)], ['Near misses', num(s.totals.nears)], ['Doors', `${open} of ${CHAPTERS.length}`], ['Sheep', num(s.totals.sheep)]]),
-          h('nav', { class: 'menu' }, this.btn('Get up', () => this.toTitle(), { first: true })))),
+          h('nav', { class: 'menu' }, this.btn('Get up', () => this.toTitle(), { first: true }), this.btn('Small print', () => this.open('about', true))))),
+    ];
+  }
+
+  /** Everything a grown-up wants to know, on one page. */
+  private aboutScreen(): Node[] {
+    const link = (text: string, href: string): HTMLElement => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
+    let sure = false;
+    const forget = this.btn('Forget everything', () => {
+      if (sure) {
+        forgetAll();
+        location.reload();
+        return;
+      }
+      sure = true;
+      (forget.firstChild as HTMLElement).textContent = 'Really? Press once more';
+    }, { hint: 'every night, door, picture and setting' });
+    forget.addEventListener('blur', () => {
+      sure = false;
+      (forget.firstChild as HTMLElement).textContent = 'Forget everything';
+    });
+    const who = [COMPANY.name ? `\u00a9 ${COMPANY.year} ${COMPANY.name}` : '', COMPANY.contact].filter(Boolean).join(', ');
+    const more = [COMPANY.site ? link('Website', COMPANY.site) : null, COMPANY.privacy ? link('Privacy', COMPANY.privacy) : null, link('Licences', './THIRD-PARTY-NOTICES.txt')].filter((l) => l !== null);
+    return [
+      h('div', { class: 'card about' },
+        strokeWord('Small print', 1.7, 'head'),
+        h('p', {}, h('b', {}, 'If it sits too close to home. '), 'Talk to somebody, tonight if you can. ', link('findahelpline.com', 'https://findahelpline.com'), ' knows who listens where you live. Robin got there in time. So can somebody else.'),
+        h('p', {}, h('b', {}, 'What it knows about you. '), 'Nothing leaves this computer. Your nights, doors and settings are kept by this browser and nowhere else. No account, no counting, no adverts.'),
+        h('p', {}, h('b', {}, 'What it is made of. '), 'Every road, face, note and noise is made while you play. three.js and postprocessing help with the drawing.'),
+        h('p', { class: 'dim links' }, `Fever Road ${__VERSION__}`, who ? h('span', {}, who) : null, ...more),
+        h('nav', { class: 'menu' }, forget, this.btn('Back', () => this.back(), { first: true, key: 'Esc' }))),
     ];
   }
 
@@ -744,10 +831,6 @@ export class Ui {
 
   // ---------------------------------------------------------------- screens
 
-  notice(): void {
-    this.open('notice');
-  }
-
   private noticeScreen(): Node[] {
     const choose = (calm: boolean) => (): void => {
       const s = this.game.save;
@@ -756,18 +839,19 @@ export class Ui {
       this.game.setCalm(calm);
       this.game.persist();
       this.onNoticeDone();
-      // Quicker than the bedroom: the sleeping eye stays until it is there.
-      this.open(this.game.phase === 'boot' ? 'none' : 'title');
+      this.open('title');
     };
+    // Somebody whose computer already asks for less motion should not have to find the right button.
+    const gentle = matchMedia('(prefers-reduced-motion: reduce)').matches;
     return [
       h('div', { class: 'card notice-card' },
         h('h2', {}, 'Before you fall asleep'),
         h('p', {}, 'This dream contains flashing lights, strobing patterns, fast motion and a camera that misbehaves. A small number of people may have seizures from images like these, even without any history of them.'),
         h('p', {}, 'If you feel dizzy or unwell, stop at once. Calm mode removes flashing, strobing and heavy camera shake. You can switch it in Settings at any time.'),
-        h('p', {}, 'The story behind the doors is a dark one. It is about somebody who disappears.'),
+        h('p', {}, 'The story behind the doors is a dark one: worn-out people who ask to be taken away, and one who changes their mind. It can be read as a story about suicide. Every scene of it can be skipped.'),
         h('div', { class: 'choice' },
-          this.btn('Calm mode', choose(true), { hint: 'soft wipes, no flashes, steady camera' }),
-          this.btn('Full fever', choose(false), { hint: 'everything, all at once', first: true }))),
+          this.btn('Calm mode', choose(true), { hint: 'soft wipes, no flashes, steady camera', first: gentle }),
+          this.btn('Full fever', choose(false), { hint: 'everything, all at once', first: !gentle }))),
     ];
   }
 
@@ -788,6 +872,7 @@ export class Ui {
 
   private titleScreen(): Node[] {
     const s = this.game.save;
+    this.collect();
     const seen = DREAMS.filter((f) => s.seen[f.id]).length;
     const open = CHAPTERS.filter((c) => this.opened(c.id)).length;
     const at = next(s);
@@ -882,6 +967,7 @@ export class Ui {
       this.sounds.ui('stamp');
     });
     const gift = n.gift && r.fresh ? h('div', { class: 'gift' }, h('small', {}, 'From now on'), h('b', {}, n.gift.name), h('p', {}, n.gift.text.replace('{slip}', this.keyFor('slip')))) : null;
+    const kept = this.gifted();
     const more = s.nights < LAST && n.n === s.nights;
     // Woven while he reads the numbers, so that the first door opens at once.
     const tonight = this.tale(n.n);
@@ -901,6 +987,7 @@ export class Ui {
           found.length ? h('ul', { class: 'lit' }, ...found) : null),
         h('section', {},
           gift,
+          kept,
           wakeBar(r.from, r.to),
           r.unlocked.length ? h('ul', { class: 'unlocks' }, ...r.unlocked.slice(0, 4).map((u) => h('li', {}, describe(u)))) : null,
           h('nav', { class: 'menu' },
@@ -950,6 +1037,7 @@ export class Ui {
       w.innerHTML = pane();
       return h('li', {}, w, h('p', {}, MEMORY[id] as string));
     });
+    const kept = this.gifted();
     const note = !r ? 'off the record' : r.dailyRecord ? 'best of the night' : r.record ? 'further than ever' : `best ${grouped(r.best.score)}`;
     return [
       h('div', { class: 'result' },
@@ -960,6 +1048,7 @@ export class Ui {
           this.facts([['Dreams', String(s.flips)], ['Distance', km(s.distance)], ['Longest chain', `×${s.chain}`], ['Peak fever', `${s.peakFever.toFixed(1)}°`], ['Near misses', String(s.nears)], ['Shards', `+${s.shards + this.news.length * 2}`]])),
         h('section', {},
           found.length ? h('ul', { class: 'lit' }, ...found) : h('p', { class: 'journal' }, journal(s, this.lastCar, Math.max(37, s.peakFever), g.code.seed)),
+          kept,
           r?.unlocked.length ? h('ul', { class: 'unlocks' }, ...r.unlocked.slice(0, 4).map((u) => h('li', {}, describe(u)))) : upcoming ? h('p', { class: 'dim' }, `${Math.max(0, upcoming.at - save.shards)} shards until something new`) : null,
           h('nav', { class: 'menu' },
             this.btn('Drift off again', () => this.drive(), { first: true, key: this.keyFor('restart') }),
@@ -1043,7 +1132,7 @@ export class Ui {
     tell(null);
     return [
       h('div', { class: 'wide' },
-        h('header', {}, strokeWord('Doors', 1.7, 'head'), h('span', { class: 'dim' }, `${s.memories.length} of ${WINDOWS.length} open, ${seen} of ${DREAMS.length} dreams seen`), this.btn('Back', () => this.back(), { key: 'Esc' })),
+        h('header', {}, strokeWord('Doors', 1.7, 'head'), h('span', { class: 'dim' }, `${s.memories.length} of ${WINDOWS.length} open, ${seen} of ${DREAMS.length} dreams seen`), this.btn('The shelf', () => this.open('shelf', true), { hint: `${s.shelf.length} of ${KEEPSAKES.length}` }), this.btn('Back', () => this.back(), { key: 'Esc' })),
         h('div', { class: 'grid' }, ...cards),
         info,
         h('div', { class: 'mods' }, h('b', {}, 'Side effects'), ...mods, h('b', {}, words ? `Words the door knows you know: ${words}` : 'The title screen can hear you typing.'))),
@@ -1089,6 +1178,7 @@ export class Ui {
           step('Colour mood', () => (MOODS[s.mood] as Mood).name, (d) => { s.mood = cycle(moods, s.mood, d); this.mood(); this.game.redress(); }),
           this.game.attract ? this.btn('Watch the opening', () => { this.stack.length = 0; this.game.roll(OPENING, () => this.toTitle()); }, { hint: 'how it started' }) : null,
           this.btn('Learn to drive', () => { this.stack.length = 0; this.learn(); }, { hint: 'the first lesson again' }),
+          this.btn('Small print', () => this.open('about', true), { hint: 'who, what, and somebody to talk to' }),
           this.btn('Back', () => this.back(), { key: 'Esc' }))),
     ];
   }

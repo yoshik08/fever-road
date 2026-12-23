@@ -202,7 +202,8 @@ export class Loom {
 
   /** Finishes everything now. Only for boot, before anything is on screen. */
   async finish(): Promise<void> {
-    while (this.busy) {
+    // Not for the spare ones: nobody is waiting for those.
+    while (this.busy && !this.idle) {
       this.lanes = 64;
       this.work(24);
       await new Promise((r) => setTimeout(r, 0));

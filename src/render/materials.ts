@@ -35,7 +35,7 @@ const fragmentHead = (o: MatOptions): string => `${fragHead(o)}${SHADE}${VARY}\n
 const SALT = ((): string => {
   const q = new URLSearchParams(location.search);
   const n = Number(q.get('salt') ?? 0);
-  return q.get('debug') === '1' && n > 0 ? (n % 1e6).toFixed(3) : '';
+  return __WORKSHOP__ && q.get('debug') === '1' && n > 0 ? (n % 1e6).toFixed(3) : '';
 })();
 
 function make(o: MatOptions, vertexShader: string, fragmentShader: string, extra: Uniforms = {}): THREE.ShaderMaterial {
