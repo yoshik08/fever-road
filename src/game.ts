@@ -298,6 +298,8 @@ export class Game {
       this.dozing = null;
       this.falseWake = 0;
       this.onFalseWake(false);
+      this.restoreLens();
+      this.dress(true);
       this.onFlip(plan);
     }
     const [q, f, r] = [this.queued, this.queuedFilm, this.queuedRest];
@@ -831,8 +833,7 @@ export class Game {
     // The question can be answered before the first world stands. Everything built later asks the save.
     if (this.building || !this.post) return;
     for (const w of [this.world, this.home, this.room, this.next, ...(this.reel?.worlds ?? [])]) if (w) w.u['uCalm']!.value = on ? 1 : 0;
-    if (this.lounge) this.costume(this.room);
-    else this.dress(false);
+    this.redress();
   }
 
   /** The home world outlives every run, so a new car has to be handed to it. */
@@ -845,7 +846,10 @@ export class Game {
 
   /** Applies look changes made in the menus. */
   redress(): void {
-    if (!this.lounge) this.dress(false);
+    if (this.building || !this.post) return;
+    // In a false morning the room is on screen as well, though the old dream is still there behind it.
+    if (this.lounge || this.dozing) this.costume(this.room);
+    else this.dress(false);
   }
 
   slowMo(scale: number, seconds: number): void {
