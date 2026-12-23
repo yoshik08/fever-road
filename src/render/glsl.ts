@@ -137,9 +137,9 @@ vec3 light(Surf o,vec3 N,vec3 V){
   float nv=sat(dot(N,V));
   vec3 R=reflect(-V,N);
   vec3 f0=mix(vec3(.045),o.alb,o.metal);
-  vec3 film=pal(nv*1.15+dot(o.l,vec3(.11))+.12*uTime*.3);
-  f0=mix(f0,film*(.55+.45*o.metal),o.irid);
-  vec3 F=f0+(max(vec3(1.-o.rough),f0)-f0)*pow(1.-nv,5.);
+  if(o.irid>0.){vec3 film=pal(nv*1.15+dot(o.l,vec3(.11))+.12*uTime*.3);f0=mix(f0,film*(.55+.45*o.metal),o.irid);}
+  float gr=1.-nv,gr2=gr*gr;
+  vec3 F=f0+(max(vec3(1.-o.rough),f0)-f0)*(gr2*gr2*gr);
   vec3 irr=envL(N,.95)*uAmb;
   float ndl=dot(N,uSunDir);
   float wrap=sat(ndl*.7+.3);wrap*=wrap;
