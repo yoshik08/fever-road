@@ -7,6 +7,7 @@ import { damp, lerp } from '../core/math';
 import type { Look } from '../flips/types';
 import { TRANSITIONS, type TransitionId } from '../sim/director';
 import { NOISE } from './glsl';
+import { REACH } from './camera';
 import { Loom } from './loom';
 import { Phantom } from './phantom';
 import type { Quality } from './quality';
@@ -534,6 +535,10 @@ export class Post {
     const effects: Effect[] = [this.warp];
     if (quality.cinematic) {
       this.dof = new DepthOfFieldEffect(camera, { worldFocusDistance: 14, worldFocusRange: 46, bokehScale: 2.2, resolutionScale: 0.5 });
+      // It asks for the reach of the lens once, now. In the bedroom that is the one for close-ups, and whoever chose Ultra there had a blurred car.
+      const coc = this.dof.cocMaterial.uniforms;
+      coc['cameraNear']!.value = REACH[0];
+      coc['cameraFar']!.value = REACH[1];
       effects.push(this.dof);
     }
     effects.push(this.bloom, this.grade, tone);

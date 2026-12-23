@@ -9,7 +9,7 @@ import type { Spell } from './secrets';
 import type { Flip } from './flips/types';
 import { MODS } from './flips/mods';
 import type { Modifier } from './flips/types';
-import { CameraRig, SHOTS } from './render/camera';
+import { CameraRig, REACH, SHOTS } from './render/camera';
 import { CarRig } from './render/carrig';
 import { Loom } from './render/loom';
 import { Phantom } from './render/phantom';
@@ -395,8 +395,7 @@ export class Game {
   /** Films and the bedroom are shot from close up; roads need to be seen from far away. */
   private restoreLens(): void {
     const cam = this.rig.camera;
-    cam.near = 0.25;
-    cam.far = 3000;
+    [cam.near, cam.far] = REACH;
     cam.up.set(0, 1, 0);
   }
 

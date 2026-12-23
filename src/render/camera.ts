@@ -19,10 +19,12 @@ export interface Subject {
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
+/** Nearest and farthest thing the lens for roads can see. Films and the bedroom have one of their own. */
+export const REACH = [0.25, 3000] as const;
 
 /** Lives in road space, so loops, tubes and vertical drops need no special cases. */
 export class CameraRig {
-  readonly camera = new THREE.PerspectiveCamera(64, 16 / 9, 0.25, 3000);
+  readonly camera = new THREE.PerspectiveCamera(64, 16 / 9, ...REACH);
   private x = 0;
   private y = 0;
   private up = new THREE.Vector3(0, 1, 0);
