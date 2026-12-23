@@ -279,7 +279,8 @@ ${lib}
 void roadF(inout Surf o){${surface}}
 void main(){
   vec2 p=vR.xz;
-  for(int i=0;i<6;i++){vec4 h=uHoles[i];if(p.y>h.x&&p.y<h.y&&abs(p.x-h.z)>h.w)discard;}
+  bool gaps=uHoles[0].y>uHoles[0].x; // The list is filled from the front
+  if(gaps)for(int i=0;i<6;i++){vec4 h=uHoles[i];if(p.y>h.x&&p.y<h.y&&abs(p.x-h.z)>h.w)discard;}
   ${SURF_INIT}
   vec3 N=normalize(vN),T=normalize(vT-N*dot(vT,N)),B=cross(T,N);
   o.n=vec3(0.,1.,0.);o.edge=1.;
@@ -288,7 +289,7 @@ void main(){
     roadF(o);
     vec3 n=normalize(o.n);N=normalize(T*n.x+N*n.y+B*n.z);
     // Holes keep a hot lip so they read at speed.
-    for(int i=0;i<6;i++){vec4 h=uHoles[i];if(h.y>h.x){
+    if(gaps)for(int i=0;i<6;i++){vec4 h=uHoles[i];if(h.y>h.x){
       float q=min(abs(p.y-h.x),abs(p.y-h.y));if(abs(p.x-h.z)<h.w&&p.y>h.x&&p.y<h.y)q=h.w-abs(p.x-h.z);
       else if(p.y>h.x&&p.y<h.y)q=9.;
       o.emi+=uHaz*2.2*smoothstep(.7,.1,q);}}
