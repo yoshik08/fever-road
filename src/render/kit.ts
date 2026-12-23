@@ -347,6 +347,10 @@ export class Kit {
 
 export const kit = (): Kit => new Kit();
 
+/** A triangle without a size. It has a normal, because three.js writes into every shader whether there is one. */
+export const speck = (): THREE.BufferGeometry => new THREE.BufferGeometry()
+  .setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3)).setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(9), 3)).setIndex([0, 1, 2]);
+
 /** Double-sided triangle with a flat normal. */
 export function triangle(a: readonly number[], b: readonly number[], c: readonly number[]): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();

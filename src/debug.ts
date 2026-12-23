@@ -71,6 +71,7 @@ declare global {
 /** Exists only with `?debug=1`. Works in the production build. */
 export function installDebug(game: Game, audio: (reset?: boolean) => unknown, tail: (l: number[], p: number) => number): void {
   Loom.times = [];
+  game.patience = (globalThis as { __patience?: number }).__patience ?? null;
   const sim = game.sim;
   const modsOf = (ids: string[] = []): Modifier[] => ids.map((id) => modById(id)).filter((m): m is Modifier => m !== undefined);
   const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));

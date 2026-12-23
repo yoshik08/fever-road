@@ -20,6 +20,17 @@ const FLAGS = [
   '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
 ];
 
+/** `FEVER_ALONE=1`: like a phone, a browser that cannot translate shaders beside the game. Takes another way through the code: a night is prepared beforehand. */
+export const alone = process.env.FEVER_ALONE === '1';
+/** For tests that are about something else: nobody waits for the night to be prepared. */
+export const hurried = `window.__patience = 0; (${noHelpText()})()`;
+function noHelpText() { return String(noHelp); }
+export function noHelp() {
+  const p = WebGL2RenderingContext.prototype;
+  const ext = p.getExtension;
+  p.getExtension = function (n) { return /parallel_shader_compile/.test(n) ? null : ext.call(this, n); };
+}
+
 /** How busy the GPU is before the test starts. Another program on it makes every timing worthless. */
 export function gpuLoad() {
   try {
@@ -72,6 +83,7 @@ export async function session(fn, { width = 1920, height = 1080, query = 'debug=
       },
       { save },
     );
+    if (alone) await context.addInitScript(hurried);
     if (init) await page.addInitScript(init);
     await page.goto(`${url}?${query}`);
     if (query.includes('debug=1')) {

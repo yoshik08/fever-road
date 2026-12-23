@@ -37,6 +37,8 @@ export class Loom {
     private renderer: THREE.WebGLRenderer,
     private camera: THREE.PerspectiveCamera,
     quality: Quality,
+    /** Worlds that are only wanted for their shaders. */
+    private shells = false,
   ) {
     const gl = renderer.getContext() as WebGL2RenderingContext;
     this.unasked = !canAsk(gl) && !oneThread(gl);
@@ -103,6 +105,17 @@ export class Loom {
     return `${this.world?.def.id ?? '-'}:${this.stage}${this.index}`;
   }
 
+  /** How far the current world is, 0 to 1. */
+  get part(): number {
+    const n = this.world?.drawables.length ?? 0;
+    return this.stage === 'jobs' || n === 0 ? 0 : this.stage === 'draw' ? 0.7 + (0.3 * this.index) / n : Math.min(0.7, (0.7 * (this.index - this.pending)) / n);
+  }
+
+  /** Leaves everything alone that nobody is waiting for. */
+  forget(): void {
+    this.spare.length = 0;
+  }
+
   get busy(): boolean {
     return this.stage !== 'done';
   }
@@ -119,7 +132,7 @@ export class Loom {
     const t0 = performance.now();
     if (this.stage === 'wait' && this.pending <= 0 && this.lanes === 1 && budget < 10 && this.unasked) {
       this.rested ||= t0;
-      if (t0 - this.rested < REST) return;
+      if (t0 - this.rested < (this.shells ? 600 : REST)) return;
     }
     do {
       if ((this.stage === 'compile' && this.pending >= this.lanes) || (this.stage === 'wait' && this.pending > 0)) break;
@@ -141,7 +154,7 @@ export class Loom {
         else {
           this.stage = 'compile';
           this.index = 0;
-          this.textures = [w.path.texture, ...w.textures];
+          this.textures = this.shells ? [] : [w.path.texture, ...w.textures];
         }
         return;
       }
@@ -172,7 +185,7 @@ export class Loom {
       }
       case 'wait':
         if (this.pending <= 0) {
-          this.stage = 'env';
+          this.stage = this.shells ? 'draw' : 'env';
           this.index = 0;
         }
         return;

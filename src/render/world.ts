@@ -7,7 +7,7 @@ import type { Sim } from '../sim/sim';
 import { isHazard, KINDS, type Kind } from '../sim/types';
 import { buildCar, type CarId } from './cars';
 import { Fx } from './fx';
-import { kit, Kit, M } from './kit';
+import { kit, Kit, M, speck } from './kit';
 import {
   entityMaterial, LAMPS, objectMaterial, OCCLUDERS, propMaterial, roadMaterial, skyMaterial, stageMaterial, terrainMaterial, weatherMaterial,
   type Blend, type MatOptions, type Uniforms,
@@ -141,6 +141,9 @@ export interface View {
  * Everything one flip owns on the GPU. Creation is a queue of small jobs so the next dream can be
  * assembled while the current one is still running.
  */
+/** What a shell leaves behind for the dream it was made for. */
+export type Stock = Map<number | string, THREE.BufferGeometry | HTMLCanvasElement>;
+
 export class World {
   readonly scene = new THREE.Scene();
   readonly path: Path;
@@ -197,6 +200,10 @@ export class World {
     costume: CarId | null,
     haunted = false,
     guest?: string,
+    /** Only built for what goes into `stock`: shapes, pictures and shaders. See `pantry.ts`. */
+    readonly shell = false,
+    /** Shapes and pictures by number, in the order they are made. A shell fills it, the dream itself empties it. */
+    private stock: Stock | null = null,
   ) {
     this.rng = new Rng(plan.seed).fork('visual');
     this.path = new Path(def.road.shape, plan.seed);
@@ -243,6 +250,24 @@ export class World {
     this.jobs.push({ name, run });
   }
 
+  private nth = 0;
+
+  /** A shape: from the store if somebody has made it already, which on a phone saves a tenth of a second in the middle of a drive. */
+  private made(shape: (k: Kit) => void, parts = false): THREE.BufferGeometry {
+    const n = this.nth++;
+    const have = this.shell ? undefined : (this.stock?.get(n) as THREE.BufferGeometry | undefined);
+    if (have) {
+      this.stock?.delete(n);
+      return have;
+    }
+    const k = kit();
+    shape(k);
+    const g = k.build(parts);
+    if (!this.shell) return g;
+    this.stock?.set(n, g);
+    return speck();
+  }
+
   /** Adds a mesh that will be compiled and warmed before the flip. */
   addMesh(geo: THREE.BufferGeometry, mat: THREE.Material, order = 0): THREE.Mesh {
     const m = new THREE.Mesh(geo, mat);
@@ -259,10 +284,8 @@ export class World {
   /** Repeating scenery. */
   props(spec: PropSpec): void {
     this.job('props', () => {
-      const k = kit();
-      spec.geo(k);
-      const base = k.build();
-      const count = Math.max(1, Math.round(spec.count * (spec.fixed ? 1 : this.quality.density)));
+      const base = this.made(spec.geo);
+      const count = this.shell ? 1 : Math.max(1, Math.round(spec.count * (spec.fixed ? 1 : this.quality.density)));
       const loop = spec.loop ?? 640;
       const a = new Float32Array(count * 4);
       const b = new Float32Array(count * 4);
@@ -291,9 +314,9 @@ export class World {
 
   terrain(spec: TerrainSpec): void {
     this.job('terrain', () => {
-      const cols = Math.round((spec.columns ?? 84) * (this.quality.level === 0 ? 0.6 : 1));
+      const cols = this.shell ? 1 : Math.round((spec.columns ?? 84) * (this.quality.level === 0 ? 0.6 : 1));
       const step = spec.step ?? 5;
-      const rows = spec.rows ?? 132;
+      const rows = this.shell ? 1 : (spec.rows ?? 132);
       const grid = new Float32Array((cols + 1) * (rows + 1) * 2);
       let n = 0;
       for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
@@ -350,16 +373,26 @@ export class World {
 
   /** Paints a small picture with canvas code: lettering, signs, labels. */
   texture(width: number, height: number, draw: (c: CanvasRenderingContext2D) => void, repeat = false): THREE.IUniform<THREE.Texture> {
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    const n = `picture ${this.textures.length}`;
+    const have = this.shell ? undefined : (this.stock?.get(n) as HTMLCanvasElement | undefined);
+    const canvas = have ?? document.createElement('canvas');
+    if (!have) {
+      canvas.width = width;
+      canvas.height = height;
+    }
     const t = new THREE.CanvasTexture(canvas);
     t.anisotropy = 8;
     t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
     this.textures.push(t);
+    if (have) {
+      this.stock?.delete(n);
+      t.needsUpdate = true;
+      return { value: t };
+    }
     this.job('texture', () => {
       // Drawn by the CPU. The browser's GPU path compiles shaders of its own on first use, a tenth of a second in the middle of a drive.
       draw(canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D);
+      if (this.shell) this.stock?.set(n, canvas);
       t.needsUpdate = true;
     });
     return { value: t };
@@ -368,13 +401,12 @@ export class World {
   /** A single free-standing mesh with its own matrix. */
   object(spec: { geo: (k: Kit) => void; vert?: string; frag?: string; lib?: string; blend?: Blend; double?: boolean; flat?: boolean; uniforms?: Uniforms; order?: number; ready?: (m: THREE.Mesh) => void }): void {
     this.job('object', () => {
-      const k = kit();
-      spec.geo(k);
+      const shape = this.made(spec.geo);
       const mat = objectMaterial(
         { ...this.mat, blend: spec.blend ?? 'opaque', double: spec.double ?? false, flat: spec.flat ?? false }, false,
         spec.vert ?? '', spec.frag ?? '', spec.lib ?? '', spec.uniforms ?? {},
       );
-      const m = this.addMesh(k.build(), mat, spec.order ?? 0);
+      const m = this.addMesh(shape, mat, spec.order ?? 0);
       spec.ready?.(m);
     });
   }
@@ -392,13 +424,12 @@ export class World {
   prop(name: string, spec: StageSpec): void {
     this.rig();
     this.job(`prop ${name}`, () => {
-      const k = kit();
-      spec.geo(k);
+      const shape = this.made(spec.geo);
       const mat = stageMaterial(
         { ...this.mat, blend: spec.blend ?? 'opaque', double: spec.double ?? false, flat: spec.flat ?? false }, false,
         spec.vert ?? '', spec.frag ?? '', spec.lib ?? '', spec.uniforms ?? {},
       );
-      const m = this.addMesh(k.build(), mat, spec.order ?? ((spec.blend ?? 'opaque') === 'opaque' ? 0 : 20));
+      const m = this.addMesh(shape, mat, spec.order ?? ((spec.blend ?? 'opaque') === 'opaque' ? 0 : 20));
       this.refs[name] = m;
       m.name = name;
       const [x, y, z, yaw] = spec.at ?? [0, 0, 0, 0];
@@ -410,10 +441,9 @@ export class World {
     this.rig();
     const p = (this.cast[name] = new Puppet(bones));
     this.job(`puppet ${name}`, () => {
-      const k = kit();
-      spec.geo(k);
+      const shape = this.made(spec.geo);
       const mat = stageMaterial({ ...this.mat, double: spec.double ?? false }, true, spec.vert ?? '', spec.frag ?? '', spec.lib ?? '', { uBones: p.uniform, ...spec.uniforms });
-      p.mesh = this.addMesh(k.build(), mat, spec.order ?? 0);
+      p.mesh = this.addMesh(shape, mat, spec.order ?? 0);
       p.mesh.name = name;
     });
     return p;
@@ -503,7 +533,7 @@ export class World {
   }
 
   private buildCar(): void {
-    const { geo, vert, frag } = buildCar(this.carId);
+    const { geo, vert, frag } = buildCar(this.carId, (shape) => this.made(shape, true));
     const mat = objectMaterial({ ...this.mat, double: true }, true, vert ?? '', frag ?? '', '', {
       uParts: this.carUniforms.parts, uMorph: this.carUniforms.morph, uGhost: this.carUniforms.ghost,
     });
@@ -555,7 +585,7 @@ export class World {
 
   /** The other you: same car, made of outline. */
   private buildGhost(): void {
-    const { geo, vert } = buildCar(this.carId);
+    const { geo, vert } = buildCar(this.carId, (shape) => this.made(shape, true));
     const mat = objectMaterial({ ...this.mat, blend: 'add' }, true, vert ?? '', 'float nv=abs(dot(normalize(o.n),o.v));float l=.6+.4*step(.4,fract(o.w.y*5.-uTime*2.));o.alb=vec3(0.);o.metal=0.;o.rough=1.;o.irid=0.;o.emi=vec3(.45,.85,1.1)*(pow(1.-nv,2.)*1.1+.05)*l;', '', {
       uParts: this.carUniforms.parts, uMorph: { value: 1 }, uGhost: { value: 0 },
     });
@@ -564,10 +594,8 @@ export class World {
 
   private buildBatch(kind: Kind): void {
     const spec = this.skins.get(kind) ?? fallbackSkin(kind, this.skins);
-    const k = kit();
-    spec.geo(k, this.def.road.halfWidth);
     const cap = CAP[kind] ?? 28;
-    const geo = instanced(k.build(), cap);
+    const geo = instanced(this.made((k) => spec.geo(k, this.def.road.halfWidth)), cap);
     const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     const b = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     a.setUsage(THREE.DynamicDrawUsage);
@@ -736,6 +764,14 @@ export class World {
     this.fx.clear();
   }
 
+  /** Throws the shell away and hands over what was wanted from it. A shader lives as long as one material that uses it. */
+  shed(): THREE.Material[] {
+    const kept = this.drawables.map((m) => m.material as THREE.Material);
+    for (const m of this.drawables) m.material = HUSK;
+    this.dispose();
+    return kept;
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -754,6 +790,7 @@ export class World {
   }
 }
 
+const HUSK = new THREE.MeshBasicMaterial();
 const TMP_P = new THREE.Vector3();
 const TMP_Q = new THREE.Quaternion();
 const TMP_Q2 = new THREE.Quaternion();

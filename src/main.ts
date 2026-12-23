@@ -95,9 +95,13 @@ const eye = document.querySelector<HTMLElement>('#boot');
 let awakeAt = 0;
 const doze = (now: number): void => {
   if (!eye) return;
-  if (!game.curtained) awakeAt = now;
+  const dark = game.curtained || game.cooking;
+  if (!dark) awakeAt = now;
   const shut = eye.classList.contains('gone');
-  if (game.curtained ? shut && now - awakeAt > 350 : !shut) eye.classList.toggle('gone', !shut);
+  if (dark ? shut && now - awakeAt > 350 : !shut) eye.classList.toggle('gone', !shut);
+  const words = eye.querySelector('span');
+  const text = game.cooking ? `Falling asleep, ${Math.round((game.pantry?.progress ?? 0) * 100)}%` : 'Falling asleep';
+  if (words && !shut && words.textContent !== text) words.textContent = text;
 };
 game.onFrame = () => {
   const now = performance.now();

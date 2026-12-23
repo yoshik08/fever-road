@@ -1,5 +1,5 @@
 // Things done at the wrong moment, each of which once broke the game: node tests/tangle.mjs
-import { session, sleep } from './harness.mjs';
+import { alone, hurried, session, sleep } from './harness.mjs';
 
 let bad = 0;
 const say = (ok, text) => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); };
@@ -8,6 +8,7 @@ await session(async (page, { browser }) => {
   await page.close();
   const visit = async (save, init) => {
     const context = await browser.newContext({ viewport: { width: 960, height: 540 } });
+    if (alone) await context.addInitScript(hurried);
     const p = await context.newPage();
     p.wrong = [];
     p.on('pageerror', (e) => p.wrong.push(e.message));

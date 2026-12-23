@@ -1,6 +1,6 @@
 import { titleCode, type Game } from '../game';
 import type { Command } from '../core/input';
-import { dailyCode, parseCode } from '../core/rng';
+import { dailyCode, parseCode, type DreamCode } from '../core/rng';
 import { ACTIONS, ACTION_NAMES, defaultBindings, labelOf, PAD_SLOT, RESERVED, type Action } from '../core/bindings';
 import { CHAPTERS, chapterOf, type Chapter } from '../doors';
 import { DREAMS, HOME, WINDOWS } from '../flips';
@@ -164,6 +164,7 @@ export class Ui {
     };
     game.onFlip = (plan) => this.flipped(plan);
     game.onWait = () => this.open('none');
+    game.filmsAfter = (night, mode) => (mode === 'homeward' ? [FINALE] : night ? [...(night.n < LAST ? [BEDSIDES[night.n - 1] as Film] : [LAST_STRING]), this.tale(night.n)] : []);
     shelf.put(game.save.shelf);
   }
 
@@ -444,7 +445,7 @@ export class Ui {
     }
     if (this.game.phase === 'film') return;
     if (!this.game.attract) this.hud.update(now);
-    else if (this.screen === 'title' && now > this.idleAt && this.game.lounge) {
+    else if (this.screen === 'title' && now > this.idleAt && this.game.lounge && !this.game.pantry) {
       // Left alone, the camera goes to see what he is dreaming.
       this.host.classList.add('idle');
       this.game.start(titleCode(), true);
@@ -462,6 +463,8 @@ export class Ui {
   command(c: Command): void {
     const g = this.game;
     this.stir();
+    // One run is on its way. A key now would only ask for another.
+    if (g.waiting && this.screen === 'none') return;
     if (this.screen === 'film') {
       if (c === 'confirm' || c === 'pause' || c === 'back') this.skip(c !== 'confirm');
       return;
@@ -919,7 +922,17 @@ export class Ui {
   }
 
   drive(): void {
-    this.begin(freshCode(this.game.save).text);
+    const code = this.upcoming ?? freshCode(this.game.save);
+    this.upcoming = null;
+    this.begin(code.text);
+  }
+
+  /** The next endless dream, rolled while the last one is still being counted, so that a phone can prepare it. */
+  private upcoming: DreamCode | null = null;
+  private roll(): void {
+    if (!this.game.pantry) return;
+    this.upcoming = freshCode(this.game.save);
+    this.game.expect(this.upcoming, 'dream', {}, null);
   }
 
   private hintTouch(waited = false): void {
@@ -961,6 +974,7 @@ export class Ui {
     g.persist();
     g.rest('rest', 'wide');
     this.overSince = performance.now();
+    this.roll();
     this.open('over');
   }
 
@@ -1014,6 +1028,8 @@ export class Ui {
     const at = next(s);
     const night = nightOf(at.night);
     const done = s.nights >= LAST;
+    const run = nightRun(s, at.night, at.stop);
+    if (!done) this.game.expect(run.code, 'story', run.terms, night);
     const left = LAST - s.nights;
     const goal = s.home > 0 ? 'You are awake. You can still visit.'
       : done ? 'Nothing is holding you any more. The window is on.'
@@ -1045,6 +1061,7 @@ export class Ui {
 
   /** Dreams without a story: as far as three eyes will go. */
   private endlessScreen(): Node[] {
+    this.roll();
     const s = this.game.save;
     const today = dailyCode(new Date());
     const nightly = s.daily[today.words];

@@ -1,5 +1,5 @@
 // A phone in two hands: leaning, thumbs, the question of an iPhone, and what happens without a sensor. node tests/phone.mjs
-import { session, shotDir, sleep } from './harness.mjs';
+import { alone, hurried, session, shotDir, sleep } from './harness.mjs';
 import { sheet } from './sheet.mjs';
 
 let bad = 0;
@@ -13,6 +13,7 @@ await session(async (page, { browser }) => {
   await page.close();
   const phone = async (userAgent, init, [width, height] = [844, 390]) => {
     const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, userAgent, deviceScaleFactor: 2 });
+    if (alone) await context.addInitScript(hurried);
     const p = await context.newPage();
     p.wrong = [];
     p.on('pageerror', (e) => p.wrong.push(e.message));

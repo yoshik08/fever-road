@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { capsuleHalf, kit, Kit, M, petal, SPIN, triangle, type Mat } from './kit';
+import { capsuleHalf, Kit, M, petal, SPIN, triangle, type Mat } from './kit';
 
 export type EngineVoice = 'motor' | 'cart' | 'jet' | 'squeak' | 'hum' | 'clockwork' | 'bubble' | 'paper' | 'organ' | 'purr';
 
@@ -685,9 +685,7 @@ export const CARS = {
 export type CarId = keyof typeof CARS;
 export const CAR_IDS = Object.keys(CARS) as CarId[];
 
-export function buildCar(id: CarId): { geo: THREE.BufferGeometry; vert?: string; frag?: string } {
+export function buildCar(id: CarId, made: (shape: (k: Kit) => void) => THREE.BufferGeometry): { geo: THREE.BufferGeometry; vert?: string; frag?: string } {
   const form: CarForm = CARS[id];
-  const k = kit();
-  form.geo(k);
-  return { geo: k.build(true), ...(form.vert ? { vert: form.vert } : {}), ...(form.frag ? { frag: form.frag } : {}) };
+  return { geo: made((k) => form.geo(k)), ...(form.vert ? { vert: form.vert } : {}), ...(form.frag ? { frag: form.frag } : {}) };
 }

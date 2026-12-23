@@ -1,5 +1,5 @@
 // Everything around the game that a stranger meets first: node tests/shell.mjs [--web] (the build for players, after `npm run build:web`)
-import { session, sleep, shotDir } from './harness.mjs';
+import { alone, noHelp, session, shotDir, sleep } from './harness.mjs';
 import { sheet } from './sheet.mjs';
 
 const web = process.argv.includes('--web');
@@ -14,6 +14,7 @@ await session(async (page, { browser }) => {
   /** A browser that has never been here. */
   const visit = async (init, options = {}) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, ...options });
+    if (alone) await context.addInitScript(noHelp);
     const p = await context.newPage();
     p.said = [];
     p.asked = [];

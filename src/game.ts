@@ -12,25 +12,31 @@ import type { Modifier } from './flips/types';
 import { CameraRig, REACH, SHOTS } from './render/camera';
 import { CarRig } from './render/carrig';
 import { Loom } from './render/loom';
+import { Pantry, type Recipe } from './render/pantry';
 import { Phantom } from './render/phantom';
+import { canAsk } from './render/ready';
 import { Gauge } from './render/gauge';
 import { learnQuality } from './render/pick';
 import { HIT, Post } from './render/post';
 import { Toys } from './render/toys';
 import { QUALITIES, type Quality, type QualityId } from './render/quality';
-import { colorOf, World } from './render/world';
+import { colorOf, World, type Stock } from './render/world';
 import { Cinema } from './scenes/cinema';
 import type { Film, Frame, Line } from './scenes/film';
 import { asleep, FRAMES, pose, ROOM, shelf, type RoomState } from './scenes/room';
 import { NO_POWERS, powersAfter, type Night } from './nights';
 import { sleepwalk } from './sim/bot';
-import type { FlipPlan, TransitionId } from './sim/director';
+import { FlipDirector, type FlipPlan, type TransitionId } from './sim/director';
 import { Sim, type RunMode, type Terms } from './sim/sim';
 import { DT, type SimEvent } from './sim/types';
 
 /** A false awakening, in seconds: how long it lasts, and when the light goes. */
 const SHAM = 4.5;
 const TURN = 2.45;
+/** Longest wait for shaders before a run, in milliseconds. */
+const PATIENCE = 14000;
+/** The same without a story: whoever has just crashed wants to go again. */
+const PATIENCE_ENDLESS = 5000;
 const DARK_CORNER: Frame = [[0.28, 1.5, 0.75], [-0.78, 1.8, -0.66], 34];
 const SHAMS: readonly (readonly Line[])[] = [
   ['There you are.', 'It is over. You can get up now.', 'I do her voice rather well.'],
@@ -260,6 +266,8 @@ export class Game {
     this.next = null;
     if (code) this.sim.reset(code);
     this.loom = new Loom(this.renderer, this.rig.camera, this.quality);
+    this.pantry?.dispose();
+    this.pantry = canAsk(this.renderer.getContext() as WebGL2RenderingContext) ? null : new Pantry(this.renderer, this.rig.camera, this.quality);
     this.home = this.world = this.weave(this.sim.director.at(0));
     this.room = this.stage(ROOM, 0);
     // The menus need the bedroom and nothing else. The road is woven while somebody reads them.
@@ -316,11 +324,36 @@ export class Game {
   private after: Phase = 'boot';
   private queuedRest: [phase: 'title' | 'rest', view: keyof typeof FRAMES] | null = null;
 
-  private weave(plan: FlipPlan): World {
+  /** Shaders in store, on browsers that would otherwise stop for each of them in the middle of a drive. */
+  pantry: Pantry | null = null;
+  /** The films that end a night, or the last road. Their sets are wanted as well. */
+  filmsAfter: (night: Night | null, mode: RunMode) => readonly Film[] = () => [];
+
+  /** Everything a run is going to need, rolled with the same dice. */
+  private recipe(code: DreamCode, mode: RunMode, terms: Terms, night: Night | null): Recipe[] {
+    const d = new FlipDirector(code, FLIPS, MODS, HOME, terms.route ?? null);
+    const morning = flipById('morning');
+    const plans = mode === 'homeward' ? (morning ? [{ ...d.at(1), flip: morning, mods: [] }] : []) : Array.from({ length: terms.route?.stops.length ?? 3 }, (_, i) => d.at(i + 1));
+    const sets = this.filmsAfter(night, mode).flatMap((f) => f.sets).filter((s) => s !== ROOM);
+    return [
+      ...plans.map((p) => ({ key: this.label(p), make: (shelf: Stock) => this.weave(p, shelf) })),
+      ...sets.map((s) => ({ key: s.id, make: (shelf: Stock) => this.stage(s, 0, shelf) })),
+    ];
+  }
+
+  /** What is probably going to be driven next. It is prepared in small bites behind the menu. */
+  expect(code: DreamCode, mode: RunMode, terms: Terms, night: Night | null): void {
+    if (!this.urge) this.pantry?.want(this.recipe(code, mode, terms, night));
+  }
+
+  private label = (p: FlipPlan): string => [p.flip.id, ...p.mods.map((m) => m.id), this.save.settings.costume].join(' ');
+
+  /** Builds a dream, or with a `shelf` only its shell. */
+  private weave(plan: FlipPlan, shelf?: Stock): World {
     const costume = this.save.settings.costume;
     return new World(
       plan.flip, plan, this.quality, this.calm, costume === 'dream' ? null : costume,
-      plan.flip === HOME || (this.haunting.current !== null && !this.attract), this.spells.has('goose') ? 'goose' : undefined,
+      plan.flip === HOME || (this.haunting.current !== null && !this.attract), this.spells.has('goose') ? 'goose' : undefined, shelf !== undefined, shelf ?? this.pantry?.take(this.label(plan)) ?? null,
     );
   }
 
@@ -373,9 +406,9 @@ export class Game {
     this.onFilm(film);
   }
 
-  private stage(def: Flip, i: number): World {
+  private stage(def: Flip, i: number, shelf?: Stock): World {
     if (def === ROOM && this.room && !this.building) return this.room;
-    return new World(def, { index: 0, flip: def, mods: [], duration: 1e9, seed: 1009 + i * 77, transition: 'bleed', falseWake: false, level: 0 }, this.quality, this.calm, null);
+    return new World(def, { index: 0, flip: def, mods: [], duration: 1e9, seed: 1009 + i * 77, transition: 'bleed', falseWake: false, level: 0 }, this.quality, this.calm, null, false, undefined, shelf !== undefined, shelf ?? this.pantry?.take(def.id) ?? null);
   }
 
   /** Leaves the film early or at its end. */
@@ -453,11 +486,39 @@ export class Game {
   }
 
   private lie(dt: number): void {
-    this.showRoom(dt, this.roomState(), 1.6);
+    // Behind the eye nobody sees the bedroom, and everything it costs is missing elsewhere.
+    if (!this.cooking || performance.now() - this.urgedAt < 1100) this.showRoom(dt, this.roomState(), 1.6);
     if (this.urge) {
-      this.loom.work(24);
-      if (this.home.ready) this.start(...this.urge);
-    } else if (!this.post.tearing) this.loom.work(2.5);
+      const more = this.pantry && !this.pantry.full && performance.now() - this.urgedAt < (this.patience ?? (this.urge[4] || this.urge[2] === 'homeward' ? PATIENCE : PATIENCE_ENDLESS));
+      const he = this.phantom as Phantom;
+      if (!this.home.ready || (this.pantry && !he.world.ready)) {
+        if (!this.loom.busy) this.loom.start(this.home.ready ? he.world : this.home, this.home.ready ? [] : [he.world]);
+        this.loom.work(24);
+      }
+      else if (more) this.pantry?.work(true);
+      else {
+        this.enough = true;
+        this.start(...this.urge);
+      }
+    } else if (!this.post.tearing) {
+      this.loom.work(2.5);
+      if (!this.loom.busy) this.pantry?.work(false);
+    }
+  }
+  private urgedAt = 0;
+  /** Tests that are about something else do not wait. */
+  patience: number | null = null;
+  /** What is there has to do. The rest is translated in the drive, as before. */
+  private enough = false;
+
+  /** A run has been chosen and has not begun yet. */
+  get waiting(): boolean {
+    return this.urge !== null;
+  }
+
+  /** A run has been chosen and its shaders are being translated. */
+  get cooking(): boolean {
+    return this.urge !== null && this.pantry !== null && performance.now() - this.urgedAt > 300;
   }
 
   /** A run that begins as soon as the road is woven. */
@@ -516,17 +577,18 @@ export class Game {
     if (c.part < 0) {
       // Black until the first set stands. The driver works on it in the background.
       const first = c.worlds[c.film.splices[0]?.set ?? 0] as World;
-      const bright = c.film.fromWhite === true && first.ready;
+      const there = this.pantry ? c.worlds.every((w) => w.ready) : first.ready;
+      const bright = c.film.fromWhite === true && there;
       if (!bright) {
         p.dark = Math.min(1, p.dark + dt * 4);
         p.lids = p.white = p.flash = 0;
       }
       if (p.dark >= 1) {
         // Nothing is on the screen that could stutter.
-        this.loom.hasty = !first.ready;
-        this.loom.work(first.ready ? 0 : 30);
+        this.loom.hasty = !there;
+        this.loom.work(there ? 0 : 30);
       }
-      if (!bright && (!first.ready || p.dark < 1)) {
+      if (!bright && (!there || p.dark < 1)) {
         p.render(Math.max(dt, 1e-4), this.time);
         return;
       }
@@ -632,15 +694,21 @@ export class Game {
       this.onWait();
       return;
     }
-    if (!this.home.ready) {
+    const store = attract || this.enough || this.patience === 0 ? null : this.pantry;
+    this.enough = false;
+    store?.want(this.recipe(code, mode, terms, night));
+    if (!this.home.ready || (store && !store.full)) {
       // Somebody is quicker than the weaving. The bedroom stays until the road is there.
       if (!this.lounge || this.phase === 'boot') this.rest('rest', 'wide');
       // (`rest` forgets what was waiting, so this comes after it.)
       this.urge = [code, attract, mode, terms, night];
+      this.urgedAt = performance.now();
       this.hurry();
       return;
     }
     this.urge = null;
+    // Sets for a film that was skipped must not be woven under somebody's wheels.
+    if (this.pantry) this.loom.forget();
     this.lounge = false;
     this.night = night;
     const from = this.world;
