@@ -177,6 +177,8 @@ export function installDebug(game: Game, audio: (reset?: boolean) => unknown, ta
     },
     /** What "Fall asleep" would pick for this save. */
     fresh: (save: typeof game.save) => freshCode(save),
+    /** The sleepwalker's opinion, for test drivers that are worse than it. */
+    bot: (g: typeof sim) => sleepwalk(g),
     /** Drives one flip on several seeds without drawing it. Averages for the fairness table. */
     fair: (id: string, runs: number) => {
       const def = flipById(id);

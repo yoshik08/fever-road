@@ -20,6 +20,8 @@ const NEAR = 1.55;
 const FEVER_LOW = 37;
 const FEVER_HIGH = 42;
 export const MAX_LUCIDITY = 3;
+/** Seconds without a crash that open an eye again. */
+const CLEAN = 14;
 
 const SIZE: Record<Kind, [w: number, h: number, d: number]> = {
   block: [1.35, 2, 1.3],
@@ -54,6 +56,10 @@ export interface CarState {
   boost: number;
   boosting: boolean;
   boostLock: boolean;
+  /** 0..1, how hard the boost pushes. It recovers while boost is off, so mashing the key only burns fuel. */
+  punch: number;
+  /** Seconds since the boost was let go. */
+  rest: number;
   airTime: number;
   /** Seconds since the last touchdown. */
   ground: number;
@@ -173,6 +179,8 @@ export class Sim {
   private ids = 0;
   private pool: Entity[] = [];
   private feverHold = 0;
+  /** Seconds since anything went wrong, counted only while an eye is closed. */
+  private clean = 0;
   private groundV = 0;
   private challengeAt = 0;
   private doorAt = 0;
@@ -204,6 +212,7 @@ export class Sim {
     this.events.length = 0;
     this.log.length = 0;
     this.feverHold = 0;
+    this.clean = 0;
     this.groundV = 0;
     this.lastInput = { steer: 0, boost: false, jump: false, jumpEdge: false };
     this.stats = {
@@ -212,7 +221,7 @@ export class Sim {
     };
     this.car = {
       s: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 34, grounded: true, coyote: 0, buffer: 0, jumpsLeft: 0, boost: 0.6, boosting: false,
-      boostLock: false, airTime: 0, ground: 1, invuln: 2, fell: false, hop: false, wheel: 0, flow: 0, ride: null,
+      boostLock: false, punch: 1, rest: 9, airTime: 0, ground: 1, invuln: 2, fell: false, hop: false, wheel: 0, flow: 0, ride: null,
     };
     this.prev = { s: 0, x: 0, y: 0 };
     if (mode === 'lesson') this.lesson = new Lesson();
@@ -404,21 +413,28 @@ export class Sim {
     const want = input.boost && !c.boostLock && c.boost > 0;
     if (want !== c.boosting) {
       c.boosting = want;
-      if (want) c.speed += 5;
+      if (want) c.speed += 5 * Math.max(0, c.punch * 2 - 1);
       this.events.push({ type: 'boost', on: want });
     }
     if (c.boosting) {
       c.boost -= DT * 0.26;
+      c.punch = Math.min(1, c.punch + DT * 2.5);
       if (c.boost <= 0) {
         c.boost = 0;
         c.boostLock = true;
       }
-    } else c.boost = Math.min(1, c.boost + DT * 0.055);
+    } else {
+      // The first moment after letting go refills nothing and forgets the push that was built up.
+      c.rest += DT;
+      if (c.rest > 0.8) c.boost = Math.min(1, c.boost + DT * 0.055);
+      c.punch = c.rest < 0.8 ? 0 : Math.min(1, c.punch + DT * 1.4);
+    }
+    if (c.boosting) c.rest = 0;
 
     // Speed has inertia: it is pulled up steadily, kept when boost ends, gained downhill and lost uphill.
     c.flow = Math.min(1, c.flow + DT * 0.03);
     const cruise = f.nominal * (0.95 + 0.2 * c.flow) * f.push * (this.delirium > 0 ? 1.2 : 1);
-    const gap = cruise * (c.boosting ? p.boost : 1) - c.speed;
+    const gap = cruise * (c.boosting ? 1 + (p.boost - 1) * c.punch : 1) - c.speed;
     c.speed += (gap > 0 ? Math.min(gap * 3, c.boosting ? 40 : 19) : Math.max(gap * 0.8, -26)) * DT;
     if (c.grounded) c.speed = Math.max(12 * Math.min(1, f.push), c.speed - land.climb * 24 * DT);
     c.s += c.speed * DT;
@@ -668,10 +684,13 @@ export class Sim {
 
   private hurt(): void {
     this.stats.crashes++;
+    this.clean = 0;
     this.car.flow *= 0.25;
     if (this.homeward || (this.lesson && this.flip.plan.index === 0)) return;
     this.fever = Math.max(FEVER_LOW, this.fever - 1.6);
     if (this.immortal) return;
+    // Nobody wakes from the very first dream of a night: the last eye stays open until the second.
+    if (this.lucidity === 1 && this.flip.plan.index < 2) return;
     this.lucidity--;
     if (this.lucidity <= 0) {
       this.awake = true;
@@ -696,6 +715,13 @@ export class Sim {
     const c = this.car;
     const d = c.speed * DT;
     this.stats.distance += d;
+    this.clean = this.lucidity < MAX_LUCIDITY ? this.clean + DT : 0;
+    if (this.clean > CLEAN) {
+      this.clean = 0;
+      this.lucidity++;
+      this.note('eye');
+      this.events.push({ type: 'eye' });
+    }
     this.score += d * this.multiplier * 0.5;
     if (!c.grounded && c.airTime > 0.5) this.score += DT * 60 * this.multiplier;
     if (this.delirium > 0) {
@@ -768,7 +794,7 @@ export class Sim {
           continue;
         }
         e.hit = this.time;
-        c.invuln = 1.9;
+        c.invuln = 2.6;
         c.speed *= 0.5;
         c.vx = Math.sign(-this.dx(e.x) || 1) * 9;
         this.hurt();
@@ -824,7 +850,7 @@ export class Sim {
   private collect(e: Entity): void {
     const c = this.car;
     if (e.kind === 'ramp') {
-      if (c.ride || (!c.grounded && c.vy > 4)) return;
+      if (c.ride || (!c.grounded && c.hop && c.vy > 4)) return;
       e.passed = true;
       const { len, rise } = e.len > 0 ? e : this.leap();
       c.ride = { s0: e.s + RAMP_HALF, len, rise, from: RAMP_TOP, aim: e.x, kind: 'ramp', flying: false, rings: 0, ringsOf: e.tag };

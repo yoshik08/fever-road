@@ -49,7 +49,7 @@ export default defineFlip({
       o.emi+=vec3(1.,.12,.2)*smoothstep(.09,.0,abs(y))*.7*(.35+w);`,
   },
   music: { bpm: 104, root: 45, scale: 'dorian', pad: 'choir', bass: 'sub', lead: 'glass', arp: 'pluck', drums: 'half', density: 0.4, reverb: 0.5, chords: [0, 5, 3, 4] },
-  spawn: { weights: { single: 3, pair: 2, hurdle: 1.4, ramp: 2, motes: 3, pads: 1 }, spacing: 1.25 },
+  spawn: { weights: { single: 1.6, pair: 0.8, ramp: 2, motes: 3.4, pads: 1.2 }, spacing: 1.7 },
   captions: ['You are asleep. This is allowed.', 'The road was here before you closed your eyes.', 'Do not read the signs. They are reading you.'],
   build(w) {
     w.terrain({

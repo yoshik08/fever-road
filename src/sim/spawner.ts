@@ -7,6 +7,9 @@ const DEFAULT_WEIGHTS: Partial<Record<PatternId, number>> = {
   single: 2, pair: 3, gate: 3, hurdle: 2.4, slalom: 2, movers: 1.6, ramp: 1.8, motes: 2.2, pads: 1, wall: 1.2,
 };
 
+/** Extra distance between rows in the first dream of a night. */
+const CALM = 0.5;
+
 /** How far ahead of the car the road is populated. */
 export const HORIZON = 460;
 
@@ -28,7 +31,9 @@ export function spawnAhead(g: Sim): void {
     // Stop populating what the car can no longer reach before the flip.
     const custom = f.def.spawn.custom;
     const used = custom ? custom(g, s) : pattern(g, s);
-    f.nextRow = s + Math.max(used, 6);
+    // The first dreams of a night leave more road between things. By the fifth it is all there.
+    const calm = f.def.kind === 'normal' ? clamp((5 - f.plan.index) / 4, 0, 1) : 0;
+    f.nextRow = s + Math.max(used, 6) * (1 + CALM * calm);
   }
 }
 

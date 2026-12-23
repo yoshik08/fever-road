@@ -255,6 +255,9 @@ export class Sound {
       case 'wake':
         this.alarm(t + 0.5);
         break;
+      case 'eye':
+        [0, 4].forEach((k, i) => VOICES['music-box'](c, { f: this.tuned(k), t: t + i * 0.14, dur: 0.3, v: 0.8, out }));
+        break;
       case 'rings':
         if (e.count === e.of) [0, 2, 4, 7, 9].forEach((k, i) => VOICES.bell(c, { f: this.tuned(k) * 2, t: t + 0.12 + i * 0.07, dur: 0.35, v: 0.7, out }));
         break;

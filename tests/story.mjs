@@ -208,7 +208,7 @@ const parts = {
       await run(async () => {
         const d = window.__FEVER_DEBUG__;
         d.immortal(false);
-        d.sim.lucidity = 1;
+        d.sim.lucidity = 0;
         d.sim.hurt();
         await d.until(() => d.game.phase === 'over', 5000);
       });

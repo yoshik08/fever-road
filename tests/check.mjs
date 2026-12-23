@@ -115,7 +115,7 @@ const { errors, warnings } = await session(
         d.start('BANK:0');
         await d.until(() => d.sim.tick > 60);
         d.sim.stats.shards = 4;
-        d.sim.lucidity = 1;
+        d.sim.lucidity = 0;
         d.sim.hurt();
         await d.until(() => d.game.phase === 'over', 5000);
         return JSON.parse(localStorage.getItem('fever-road'));

@@ -41,7 +41,7 @@ Also: T drives the same dream again after waking, F9 takes a photograph, F3 show
 - **Ramps** carry the car through their rings by themselves. Steering in the air still works.
 - **Momentum**: clean driving slowly makes the car faster, near misses more so, a crash costs most of it. Speed from a boost
   or a hill fades slowly. Fast corners push the car outwards.
-- **Three eyes** are your lucidity. A crash closes one, surviving a flip opens one. Close all three and you wake up.
+- **Three eyes** are your lucidity. A crash closes one, surviving a flip opens one, and so do 14 seconds of clean driving. Close all three and you wake up.
 - **Fever** runs from 37 to 42 degrees and multiplies your score. Near misses, air time and lights raise it.
   At 42 you are delirious: for eight seconds you go straight through everything.
 - **Shards** unlock flips, cars and colour moods by themselves. There is no shop.
@@ -92,6 +92,7 @@ node tests/calm.mjs          # flash meter for calm mode
 node tests/fair.mjs          # crash rates per flip, simulated
 node tests/ride.mjs          # every ramp in every dream, steering and momentum, in numbers
 node tests/story.mjs [part]  # lesson, controls, windows and the way home, played through
+node tests/human.mjs         # how far three clumsy driver models get in a night
 node tests/moments.mjs       # frame times around the one-off moments
 node tests/pace.mjs          # how long the story takes
 node tests/quality.mjs       # presets side by side

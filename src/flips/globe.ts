@@ -35,7 +35,7 @@ export default defineFlip({
       g.flip.mem['n'] = n;
       g.flip.mem['dir'] = g.flip.rng.sign();
       g.events.push({ type: 'cue', name: 'shake' });
-      if (g.car.grounded) g.launch(15);
+      if (g.car.grounded && !g.car.ride) g.launch(15);
     }
     if (n > 0 && u < 1.1) g.flip.force = Math.sin(u * 22) * 46 * (1.1 - u) * (g.flip.mem['dir'] ?? 1);
   },

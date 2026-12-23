@@ -116,7 +116,9 @@ export type SimEvent =
   | { type: 'rings'; count: number; of: number }
   | { type: 'lesson'; step: string; phase: 'start' | 'done' }
   | { type: 'arrived' }
-  | { type: 'wake' };
+  | { type: 'wake' }
+  /** An eye opened again after a stretch of clean driving. */
+  | { type: 'eye' };
 
 export interface LogEntry {
   tick: number;

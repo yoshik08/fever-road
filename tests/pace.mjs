@@ -1,4 +1,4 @@
-// How many nights until the way home opens? Dreams per night and the share of windows caught are assumptions.
+// How many nights until the way home opens? Dreams per night and windows caught come from tests/human.mjs.
 import { session } from './harness.mjs';
 await session(async (page) => {
   const rows = await page.evaluate(() => {
@@ -7,7 +7,7 @@ await session(async (page) => {
     const kinds = Object.fromEntries(d.flips().map((f) => [f.id, f.kind]));
     const [flips, mods, home] = [d.sim.director.flips, d.sim.director.mods, d.sim.director.home];
     const out = [];
-    for (const [who, dreams, caught] of [['a beginner', 2.5, 0.55], ['somebody getting the hang of it', 5, 0.7], ['a good driver', 9, 0.85]]) {
+    for (const [who, dreams, caught] of [['a beginner', 2, 0.64], ['an average driver', 3, 0.74], ['a good driver', 6, 0.75]]) {
       let nights = 0;
       let worst = 0;
       let seconds = 0;
@@ -32,7 +32,7 @@ await session(async (page) => {
         nights += n / 12;
         worst = Math.max(worst, n);
       }
-      out.push(`${who} (${dreams} dreams a night, ${caught * 100}% of windows): ${nights.toFixed(0)} nights, ${(seconds / 12 / 60).toFixed(0)} minutes of driving, worst ${worst} nights`);
+      out.push(`${who} (${dreams} dreams a night, ${Math.round(caught * 100)}% of windows): ${nights.toFixed(0)} nights, ${(seconds / 12 / 60).toFixed(0)} minutes of driving, worst ${worst} nights`);
     }
     return out;
   });

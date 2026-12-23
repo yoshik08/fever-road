@@ -198,6 +198,9 @@ export class Hud {
       case 'crash':
         if (!e.fatal) this.react(g.lucidity === 1 ? 'lastEye' : 'crash', g.lucidity === 1 ? 1 : 0.6, 6);
         break;
+      case 'eye':
+        this.pop('an eye opens', 'cool');
+        break;
       case 'rail':
         this.react('rail', 0.12, 50);
         break;

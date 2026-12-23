@@ -267,7 +267,7 @@ export function lesson(step: StepId, b: Bindings, how: 'keys' | 'pad' | 'touch')
     case 'boost': return { do: t ? 'Hold both sides to boost' : `Hold ${spoken(b, 'boost', pad)} to boost`, why: 'The blue bar on the right edge is what you have left. Keep it held for a second.' };
     case 'near': return { do: 'Now pass one of these as close as you dare', why: 'A near miss fills your boost, raises your fever and makes the car faster.' };
     case 'ramp': return { do: 'Take the ramp, then let go of the wheel', why: 'It carries you through the rings by itself. Catch all three for a big refill.' };
-    case 'eyes': return { do: 'Top right: your three eyes', why: 'Every crash closes one. Close all three and you wake up. Each new dream opens one again.' };
+    case 'eyes': return { do: 'Top right: your three eyes', why: 'Every crash closes one. Close all three and you wake up. A new dream opens one again, and so does driving cleanly for a while.' };
     case 'fever': return { do: 'Left edge: your fever', why: 'It multiplies your score. At 42 degrees you go straight through everything for eight seconds.' };
     case 'window': return { do: 'That lit window is what you are here for', why: `Every dream hides one. It is something true. Light ${ENOUGH} of them and you can find the way home.` };
   }

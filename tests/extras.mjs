@@ -58,7 +58,7 @@ const { errors } = await session(
       d.start('GHOST-RUN:5');
       d.autopilot(true);
       await d.until(() => d.sim.time > 6, 12000);
-      d.sim.lucidity = 1;
+      d.sim.lucidity = 0;
       d.sim.hurt();
       await d.until(() => d.game.phase === 'over', 5000);
     });

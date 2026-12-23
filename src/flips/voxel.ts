@@ -33,7 +33,7 @@ export default defineFlip({
       if (roll > 0.72) return run(g, r.pick(['hurdle', 'ramp', 'motes', 'pads'] as const), s) + metres(g, 1);
       // Rows on the grid: one to four lanes blocked, never all five.
       const lanes = r.shuffle([-2, -1, 0, 1, 2]);
-      const n = r.int(2, 4);
+      const n = Math.min(r.int(2, 4), 2 + Math.ceil(g.flip.difficulty * 6));
       for (let i = 0; i < n; i++) g.spawn(r.chance(0.75) ? 'block' : 'tower', s, (lanes[i] as number) * LANE);
       const free = lanes[4] as number;
       for (let i = 0; i < 4; i++) g.spawn('mote', s - 6 + i * 4, free * LANE, 0.8);
