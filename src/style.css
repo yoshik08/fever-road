@@ -347,4 +347,10 @@ dd { margin: 0; font-size: 25px; }
   .sign { width: min(38vw, 60vh); }
   .menu button { font-size: 19px; padding: 5px 12px 6px; }
 }
+/* Thumbs: rows as high as the screen has room for, and no names of keys nobody has. */
+@media (pointer: coarse) {
+  .menu .on-keys, .menu .on-pad { display: none; }
+  .layer.title .menu button, .layer.pause .menu button { padding-block: clamp(5px, 2vh, 11px); }
+}
+@media (pointer: coarse) and (min-height: 420px) { .layer.settings .menu button { padding-block: 8px; } }
 @media (prefers-reduced-motion: reduce) { .sign path, .sign .dash, .rank.on, .gift, .result dl > div, .logo.on { animation: none; } }
