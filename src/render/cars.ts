@@ -570,7 +570,7 @@ export const CARS = {
     },
   },
   suitcase: {
-    name: 'Unclaimed Suitcase', line: 'Contents: unknown. Ticking: yes.', voice: 'cart',
+    name: 'Unclaimed Suitcase', line: 'Contents: unknown. Humming: yes.', voice: 'cart',
     geo: (k) => {
       k.rbox(1.7, 1.15, 2.6, 0.2, { p: [0, 0.98, 0], c: 0xa35a2a, m: LEATHER }, 4);
       for (const z of [-0.75, 0.75]) k.rbox(1.76, 1.2, 0.2, 0.08, { p: [0, 0.98, z], c: 0x5b2c14, m: LEATHER });

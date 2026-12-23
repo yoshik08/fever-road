@@ -980,7 +980,7 @@ export class Ui {
         this.btn('Five nights', () => this.open('nights', true), { first: s.home > 0 }),
         doors,
         this.btn('Just dream', () => this.open('endless', true), { hint: 'no story, no end' }),
-        this.btn('Doors and dreams', () => this.open('codex', true), { hint: `${s.memories.length} of ${WINDOWS.length} open, ${seen} of ${DREAMS.length} seen` }),
+        this.btn('Doors and dreams', () => this.open('codex', true), { hint: `${seen} of ${DREAMS.length} dreams, ${s.shelf.length} of ${KEEPSAKES.length} things on the shelf` }),
         this.btn('Settings and controls', () => this.open('settings', true))),
     ];
   }

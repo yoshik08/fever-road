@@ -6,7 +6,7 @@ const left = (s: number): number => 9 - Math.min(3.6, Math.max(0, (s - 120) * 0.
 
 export default defineFlip({
   id: 'knit',
-  name: 'Grandma Dimension',
+  name: 'Nan Dimension',
   tagline: 'one more row and then bed',
   twist: 'The scarf is unravelling from both edges. It gets narrower the longer you drive on it.',
   order: 16,
@@ -31,7 +31,7 @@ export default defineFlip({
   },
   music: { bpm: 72, root: 53, scale: 'major', pad: 'reed', bass: 'pluck', lead: 'music-box', arp: 'pluck', drums: 'waltz', density: 0.6, reverb: 0.4, chords: [0, 5, 3, 4] },
   spawn: { weights: { rollers: 3, slalom: 2.4, single: 2.4, pair: 2, hurdle: 2, motes: 2, ramp: 1.6, trampolines: 1 }, spacing: 1.05 },
-  captions: ['Knit one, purl one, drive one.', 'She has made you a road. You have to say thank you.', 'It is itchy but it is made with love.'],
+  captions: ['Mind the needles. She is not looking.', 'She has made you a road. You have to say thank you.', 'It is itchy but it is made with love.'],
   build(w) {
     const wool = (k: import('../render/kit').Kit, r: number, c: number, m = M.matte): void => {
       k.ball(r * 0.97, { c, m }, 22, 16);

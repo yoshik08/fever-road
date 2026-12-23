@@ -135,7 +135,7 @@ of them from a small stage of its own (`render/phantom.ts`). Picture, sound and 
 | 13 | **Department of Elsewhere** (`office`) | normal | Stamps fall in triplicate. The red circle on the floor is where the next one lands. | cubicles, cabinet towers, paper storm, stamps | carpet green, putty | filing towers | chair |
 | 14 | **Open Wide** (`molar`) | normal | A bite runs down the jaw towards you. Be in the gaps between teeth when it arrives. | teeth lofts, biting jaw rows, throat tunnel | raspberry, ivory | rows of teeth | skate |
 | 15 | **Inside Joke** (`pulse`) | normal | You are on an X-ray. Every heartbeat shoves you forward and sends a swell down the vessel: leave its crest to fly. | X-ray tube: rib, spine and nerve shader, film-rim props, beating heart | black, bone blue, ember | ribs on film | pill |
-| 16 | **Grandma Dimension** (`knit`) | normal | The scarf is unravelling from both edges. It gets narrower the longer you drive on it. | stitch shader on road and sky, yarn planets, needles, loose threads | nordic red, green, navy, cream | yarn balls, needles | slipper |
+| 16 | **Nan Dimension** (`knit`) | normal | The scarf is unravelling from both edges. It gets narrower the longer you drive on it. | stitch shader on road and sky, yarn planets, needles, loose threads | nordic red, green, navy, cream | yarn balls, needles | slipper |
 | 17 | **Tilt** (`pinball`) | normal | Nothing hurts here. Everything flings. Bounce off as much as you can. | playfield inserts shader, pop bumpers, wire ramps, segment-digit backglass | royal blue, red, yellow | mushroom bumpers | ball |
 | 18 | **The Overdue Library** (`library`) | normal | The page tells you which way to go. Read it: the walls only pop up when it is nearly too late. | printed-page road, leaning shelf canyon, flying books, pop-up walls | parchment, oak, leather | book canyon | pen |
 | 19 | **Spore Cathedral** (`fungus`) | normal | Mushrooms are trampolines, one after another. A clean chain of bounces never touches the moss. | spotted caps with glowing gills, mycelium shader | bottle green, amber, coral | giant mushrooms | nautilus |
@@ -180,7 +180,7 @@ of them from a small stage of its own (`render/phantom.ts`). Picture, sound and 
 | Form | Voice | In its own words |
 | --- | --- | --- |
 | **The Dreamer** (`dreamer`) | motor | You have never owned this car. You know where the dent is. |
-| **Shopping Cart** (`cart`) | cart | One wheel has opinions. |
+| **Shopping Trolley** (`cart`) | cart | One wheel has opinions. |
 | **The Sofa** (`sofa`) | purr | Top speed: nap. |
 | **Rubber Duck** (`duck`) | squeak | Unsinkable. Unthinkable. |
 | **Rocket** (`rocket`) | jet | It is, in fact, rocket science. |
@@ -199,13 +199,13 @@ of them from a small stage of its own (`render/phantom.ts`). Picture, sound and 
 | **Moth** (`moth`) | paper | It only wants to be near the light. |
 | **Snail, Turbocharged** (`nautilus`) | jet | Home is where the boost is. |
 | **Umbrella** (`umbrella`) | paper | Also works the other way up. |
-| **Riding Mower** (`mower`) | motor | The neighbours have started a petition. |
+| **Ride-On Mower** (`mower`) | motor | The neighbours have started a petition. |
 | **Fountain Pen** (`pen`) | paper | Mightier than the guard rail. |
 | **Wind-Up Beetle** (`windup`) | clockwork | Fully wound. Emotionally too. |
 | **Night Sled** (`sled`) | purr | Pulled by something polite. |
 | **Roller Skate** (`skate`) | cart | Size forty-four hundred. |
 | **Anvil** (`anvil`) | hum | Aerodynamics: declined. |
-| **Unclaimed Luggage** (`suitcase`) | cart | Contents: unknown. Ticking: yes. |
+| **Unclaimed Suitcase** (`suitcase`) | cart | Contents: unknown. Ticking: yes. |
 | **Gramophone** (`gramophone`) | organ | Drives in the key of the road. |
 | **Surfboard, Occupied** (`board`) | bubble | The dog has better balance than you. |
 | **Eggcup** (`egg`) | squeak | Came first. |

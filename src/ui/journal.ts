@@ -14,6 +14,7 @@ const DID: Record<string, string> = {
   hen: 'was involved in an egg situation', channel: 'was on every channel', globe: 'lived in a souvenir and got shaken', horizon: 'parked too close to a black hole',
   fort: 'defended a blanket fort from the floor', fair: 'rode a roller coaster nobody had switched off', bones: 'was chased through a museum by the exhibit', stars: 'drove along my own bedroom ceiling',
   lantern: 'followed a dragon into next year', kites: 'was flown, briefly, by a kite',
+  opart: 'leaned on some wallpaper and it leaned back', eyelids: 'drove along the inside of my own eyelids', loading: 'waited for the sea to load, from the top down', magiceye: 'saw a door in the sky where everybody else saw a boat',
   bossalarm: 'fought my alarm clock', bossmoon: 'headbutted the moon', bossexam: 'sat an exam in no trousers', bosssheep: 'counted sheep by hitting them',
   bosslull: 'had a disagreement with the quiet',
   commute: 'drove to work, which was the frightening part', backstage: 'saw the bit where they keep the sky',
@@ -33,6 +34,6 @@ export function journal(s: RunStats, car: CarId, fever: number, seed: number): s
   const lines = chosen.map((id, i) => (i === 0 ? `I ${DID[id as string]}.` : `${pick(LINK, i)} ${DID[id as string]}.`));
   const rest = seen.length - chosen.length;
   if (rest > 0) lines.splice(2, 0, `(${rest} more ${rest === 1 ? 'thing' : 'things'} happened here.)`);
-  const wild = s.sheep > 0 ? ` I counted ${s.sheep} sheep.` : s.nears > 25 ? ` I nearly died ${s.nears} times and liked it.` : '';
+  const wild = s.sheep > 0 ? ` I counted ${s.sheep} sheep.` : s.nears > 25 ? ` I nearly hit ${s.nears} things and they all waved.` : '';
   return `${lines.join(' ')}${wild} I woke at ${fever.toFixed(1)} degrees, as ${an} ${was}. ${pick(END, 2)}`;
 }

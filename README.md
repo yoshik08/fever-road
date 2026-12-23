@@ -45,7 +45,7 @@ Also: T drives the same dream again after waking, F9 takes a photograph, F3 show
 - **Five nights**, each with a checkpoint at every dream. Finished nights can be driven again for a better rank, S to D.
 - **Doors**: one per dream, under a tall golden light, open for good the moment you go through. Every two of a night take a hit off its boss.
   After the night you see what was behind them, tonight's or from the first one on. A door you missed is told by somebody else, and he lies.
-- **Eyes**: some dreams play tricks on them, and above 38.7 degrees all of them do. One hides a real magic eye picture in its sky.
+- **Eyes**: some dreams play tricks on them, and above 38.7 degrees all of them do. One hides a picture in its sky that you only see by looking through it.
 - **Chains**: near misses, rings, smashes and slips add up in a pot that grows with every link. It is paid out when the chain ends by itself.
   A crash takes it. Lights keep it alive.
 - **Slip** takes you sideways straight through things. Two charges, near misses bring them back faster.

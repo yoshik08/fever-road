@@ -4,7 +4,7 @@ import { defineFlip } from './types';
 export default defineFlip({
   id: 'backstage',
   name: 'You Were Not Meant To See This',
-  tagline: 'placeholder tagline, replace before waking',
+  tagline: 'mind the sky, it is still wet',
   twist: 'The dream before anyone decorated it. Obstacles are only as solid as their labels.',
   kind: 'secret',
   order: 201,
