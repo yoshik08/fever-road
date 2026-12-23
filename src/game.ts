@@ -682,7 +682,11 @@ export class Game {
   };
 
   tick(raw: number): void {
-    const dt = clamp(raw, 0.0005, 0.1);
+    // The computer itself can stand still for a second (Windows holding its clock, a virus scan). The road must not
+    // jump ahead when the picture comes back: it goes on from where it was, slowly enough to find it again.
+    const stood = raw > 0.2 && this.phase === 'drive';
+    if (stood) this.slowMo(0.3, 0.25);
+    const dt = stood ? 1 / 60 : clamp(raw, 0.0005, 0.1);
     if (this.trace && raw < 30) {
       this.trace.push(raw * 1000);
       if (this.wasTearing) this.tearTrace.push(raw * 1000);

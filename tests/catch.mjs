@@ -24,7 +24,7 @@ await session(async (page, { browser, context }) => {
       const n = performance.now();
       if (n - last > least && !window.__hit && window.__armed) {
         performance.mark('HIT');
-        window.__hit = `${Math.round(n - last)} ms without a picture at ${g.phase} ${g.sim.flip.def.id} t=${g.sim.flip.t.toFixed(2)} loom ${g.loom.label}; the page itself ran ${beats} timers meanwhile`;
+        window.__hit = `${new Date().toTimeString().slice(0, 8)}.${String(new Date().getMilliseconds()).padStart(3, '0')} ${Math.round(n - last)} ms without a picture at ${g.phase} ${g.sim.flip.def.id} t=${g.sim.flip.t.toFixed(2)} loom ${g.loom.label}; the page itself ran ${beats} timers meanwhile`;
       }
       last = n;
       beats = 0;
@@ -64,7 +64,7 @@ await session(async (page, { browser, context }) => {
   const threads = new Map(ev.filter((e) => e.name === 'thread_name').map((e) => [`${e.pid}:${e.tid}`, e.args.name]));
   const mark = ev.find((e) => e.name === 'HIT');
   if (!mark) return console.log('no mark in the recording');
-  const gap = Number(hit.match(/^\d+/)[0]) * 1000;
+  const gap = Number(hit.match(/(\d+) ms without/)[1]) * 1000;
   const [a, b] = [mark.ts - gap, mark.ts];
   const name = (e) => `${procs.get(e.pid) ?? e.pid}/${threads.get(`${e.pid}:${e.tid}`) ?? e.tid}`;
   const long = ev.filter((e) => e.ph === 'X' && e.dur > 15000 && e.ts < b && e.ts + e.dur > a).sort((x, y) => x.ts - y.ts);
