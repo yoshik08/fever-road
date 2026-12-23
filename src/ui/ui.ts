@@ -924,11 +924,11 @@ export class Ui {
       h('div', { class: 'card notice-card' },
         h('h2', {}, 'Before you fall asleep'),
         h('p', {}, 'This dream contains flashing lights, strobing patterns, fast motion and a camera that misbehaves. A small number of people may have seizures from images like these, even without any history of them.'),
-        h('p', {}, 'If you feel dizzy or unwell, stop at once. Calm mode removes flashing, strobing and heavy camera shake. You can switch it in Settings at any time.'),
+        h('p', {}, 'If you feel dizzy or unwell, stop at once. Calm mode takes out most of the flashing, the strobing and the camera shake. It lowers the risk, it does not remove it. You can switch it in Settings at any time.'),
         h('p', {}, 'The story behind the doors is a dark one: worn-out people who ask to be taken away, and one who changes their mind. It can be read as a story about suicide. Every scene of it can be skipped.'),
         canAsk(this.game.renderer.getContext() as WebGL2RenderingContext) ? null : h('p', { class: 'dim' }, 'This browser builds every new dream while you drive, and you will feel it. Chrome and Edge drive more smoothly.'),
         h('div', { class: 'choice' },
-          this.btn('Calm mode', choose(true), { hint: 'soft wipes, no flashes, steady camera', first: gentle }),
+          this.btn('Calm mode', choose(true), { hint: 'soft wipes, fewer flashes, steadier camera', first: gentle }),
           this.btn('Full fever', choose(false), { hint: 'everything, all at once', first: !gentle }))),
     ];
   }
@@ -1182,7 +1182,7 @@ export class Ui {
         const lit = s.memories.includes(f.id);
         const truth = lit ? MEMORY[f.id] : f.kind !== 'normal' ? TRUTH[f.id] : 'There is a door in this one. You have not been through it yet.';
         const ch = lit ? chapterOf(f.id) : undefined;
-        info.replaceChildren(h('b', {}, ch ? `${f.name}. Door ${ch.n}: ${ch.title}` : f.name), h('p', { class: lit || f.kind !== 'normal' ? 'true' : 'dim' }, truth ?? ''), h('small', {}, `${ch ? 'Enter goes through it again. ' : ''}${f.twist} Dreamt ${s.seen[f.id]} times.`));
+        info.replaceChildren(h('b', {}, ch ? `${f.name}. Door ${ch.n}: ${ch.title}` : f.name), h('p', { class: lit || f.kind !== 'normal' ? 'true' : 'dim' }, truth ?? ''), h('small', {}, `${ch ? 'Enter goes through it again. ' : ''}${f.twist} Dreamt ${s.seen[f.id] === 1 ? 'once' : `${s.seen[f.id]} times`}.`));
       }
     };
     const cards = [...DREAMS].sort((a, b) => a.order - b.order).map((f) => {
@@ -1246,7 +1246,7 @@ export class Ui {
           step('Calm mode', () => (s.calm ? 'on' : 'off'), () => { s.calm = !s.calm; this.game.setCalm(s.calm); }),
           step('Picture', () => names[s.quality] ?? 'High', (d) => { s.quality = cycle(['auto', 'low', 'high', 'ultra'] as const, s.quality, d); this.onQuality(s.quality); }),
           document.fullscreenEnabled ? step('Full screen', () => (document.fullscreenElement ? 'on' : 'off'), () => void fullScreen(), 'full') : null,
-          step('Frame rate', () => (s.fps ? `${s.fps} at most` : 'as the screen'), (d) => { s.fps = cycle([0, 30, 60, 90, 120, 144], s.fps, d); }),
+          step('Frame rate', () => (s.fps ? `${s.fps} at most` : 'same as the screen'), (d) => { s.fps = cycle([0, 30, 60, 90, 120, 144], s.fps, d); }),
           this.btn('Controls', () => this.open('controls', true), { hint: 'every key, and a spare for each' }),
           step('Steering', () => ({ soft: 'soft', normal: 'normal', sharp: 'sharp' })[s.steering], (d) => { s.steering = cycle(['soft', 'normal', 'sharp'] as const, s.steering, d); this.game.applyControls(); }),
           handheld() ? step('Phone', () => (s.tilt ? 'lean to steer' : 'thumbs only'), () => { s.tilt = !s.tilt; s.held = true; this.game.applyControls(); if (s.tilt) void this.game.input.tilt.allow(); }) : null,
@@ -1329,7 +1329,7 @@ export class Ui {
       h('div', { class: 'card controls-card' },
         strokeWord('Controls', 1.7, 'head'), said,
         h('div', { class: 'binds' }, h('div', { class: 'bind top' }, h('span', {}, ''), h('span', {}, 'Key'), h('span', {}, 'Spare'), h('span', {}, 'Spare'), h('span', {}, 'Gamepad')), ...rows),
-        h('p', { class: 'dim' }, 'The left stick always steers. On a phone: hold a side to steer, both to boost, swipe up to jump, flick sideways to slip.'),
+        h('p', { class: 'dim' }, 'The left stick always steers. On a phone: lean it to steer, right thumb to boost, left thumb to jump, flick sideways to slip.'),
         h('nav', { class: 'menu' },
           this.btn('Put everything back', () => { s.controls = defaultBindings(); store(); said.textContent = 'Back to how it was.'; }),
           this.btn('Back', () => this.back(), { key: 'Esc' }))),

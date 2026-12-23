@@ -24,7 +24,7 @@ export const MODS: readonly Modifier[] = [
   { id: 'crow', name: 'Out of Body', line: 'you, from slightly above you', kind: 'camera', camera: { height: 8.5, distance: 1.5, pitch: -1.4, fov: 4 } },
   { id: 'bumper', name: 'Ant Lens', line: 'very close, very fast', kind: 'camera', camera: { height: -1.55, distance: -2.6, fov: 24, pitch: 0.2 } },
   // ---- effects
-  { id: 'echo', name: 'Deja Vu', line: 'this has happened before', kind: 'effects', echo: 0.86 },
+  { id: 'echo', name: 'Déjà Vu', line: 'this has happened before', kind: 'effects', echo: 0.86 },
   { id: 'kaleido', name: 'Kaleidoscope', line: 'too much of everything', kind: 'effects', look: { kaleido: 1 } },
   { id: 'comic', name: 'Inked', line: 'someone is drawing you', kind: 'effects', look: { ink: 1, halftone: 0.45, bloom: 0.3, contrast: 1.2 } },
   { id: 'tape', name: 'Late Night Tape', line: 'recorded over a wedding', kind: 'effects', look: { scan: 0.8, glitch: 0.8, aberration: 3 } },

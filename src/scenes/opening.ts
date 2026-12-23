@@ -92,7 +92,7 @@ export const NIGHT = defineFlip({
       c.fillText('Wren', 128, 164);
       c.fillStyle = '#9aa4b8';
       c.font = '500 22px Bahnschrift, "DIN Alternate", sans-serif';
-      c.fillText('1 year ago', 128, 204);
+      c.fillText('yesterday', 128, 204);
       c.fillStyle = '#ffb35c';
       for (let i = 0; i < 24; i++) {
         const h = 10 + 46 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.61));

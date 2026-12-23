@@ -7,7 +7,7 @@ export default defineFlip({
   id: 'choir',
   name: 'Choir of Stone',
   tagline: 'they have been holding this note for nine thousand years',
-  twist: 'Each head sings a ring of sound down the road. Jump the ring, or sing along by landing on the beat.',
+  twist: 'Each head sings a ring of sound down the road. Jump the ring. Nobody asked you to sing along.',
   order: 32,
   car: 'gramophone',
   palette: { sunDir: [-0.6, 0.24, -0.8], sun: 0xff8a4a, sunPower: 1.3, ambient: 0.85, fog: 0x1e3452, fogTint: 0.4, fogFar: 320, hazard: 0xffa01a, edge: 0xbfe8ff, accent: 0x7ae0ff, road: 0x3a4048 },

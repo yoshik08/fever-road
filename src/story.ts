@@ -276,7 +276,7 @@ export function lesson(step: StepId, b: Bindings, how: 'keys' | 'pad' | 'touch' 
     case 'ramp': return { do: lean ? 'Take the ramp, then hold it level' : 'Take the ramp, then let go of the wheel', why: 'It carries you through the rings by itself. Catch all three and you come out flying.' };
     case 'eyes': return { do: 'Top right: your three eyes', why: 'Every crash shuts one. With all three shut you are pulled under, back to the start of the dream. A new dream opens one again, and so does clean driving.' };
     case 'fever': return { do: 'Bottom left: your fever', why: 'It multiplies your score. At 42 degrees you go straight through everything for eight seconds.' };
-    case 'window': return { do: 'That door is what you are here for. Straight through it', why: 'Every dream has one, and behind it is something you have locked away. After the night you see what it was. Whoever waits at the end gets weaker with every door.' };
+    case 'window': return { do: 'That door is what you are here for. Straight through it', why: 'Every dream has one, and behind it is something you have locked away. After the night you see what it was. Whoever waits at the end gets weaker with every second door.' };
   }
 }
 
