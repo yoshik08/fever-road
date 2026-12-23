@@ -70,7 +70,6 @@ export default defineFlip({
       g.hurtBoss();
       g.flip.mem['hurt'] = g.flip.t;
     } else g.events.push({ type: 'cue', name: 'unsure' });
-    g.car.boost = Math.min(1, g.car.boost + 0.35);
   },
   update(w, dt) {
     const g = w.sim;

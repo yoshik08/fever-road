@@ -123,7 +123,7 @@ void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){
       float w=.0011+.0016*k;c+=mix(vio,ice,.35+.5*h1)*(smoothstep(w,w*.2,d)*2.4+exp(-d*70.)*.22)*vis*(.35+.65*k);}
     float cz=smoothstep(.72,1.,k);float l2=gl(c);c=mix(c,mix(vec3(l2),vec3(l2)*mix(vio*1.6,ice,sat01(l2)),.6),cz*(.35+.5*smoothstep(.2,.8,r0)));c+=mix(gradeNext,vio,.5)*k*k*smoothstep(.45,1.05,r0)*.35;}
   if(gradeN.z>0.){ // the chain burns in from the edges, from amber through pink to white
-    float an2=atan(vUv.y-.5,vUv.x-.5);float fl=gh(floor(vec2(an2*13.,gradeB.w*14.)));float rim=smoothstep(.62-.22*gradeN.z,1.05,r+.10*fl*gradeN.z);
+    float an2=atan(vUv.y-.5,vUv.x-.5);float fl=mix(gh(floor(vec2(an2*13.,gradeB.w*14.))),.5,gradeD.w);float rim=smoothstep(.62-.22*gradeN.z,1.05,r+.10*fl*gradeN.z);
     vec3 hc=mix(vec3(1.,.42,.08),mix(vec3(1.,.12,.55),vec3(1.,.95,.85),smoothstep(.65,1.,gradeN.z)),smoothstep(.2,.6,gradeN.z));c+=hc*rim*gradeN.z*(.30+.35*gradeN.z);}
   if(gradeN.w>.35){float iv=gl(c);float bw=smoothstep(.16,.24,iv/(1.+iv));c=mix(vec3(1.6,1.55,1.5),vec3(.006),bw);}
   if(gradeN.y>0.){ // drift sight
@@ -630,7 +630,7 @@ export class Post {
     v('gradeD').set(zero(k.mono), zero(k.scan), this.fever, calm);
     v('gradeE').set(this.flash * (1 - calm), this.dark > 0.003 ? -this.dark : this.white, zero(this.lids), zero(this.bars));
     v('gradeX').set(zero(this.delirium) * (1 - calm * 0.6), zero(this.cracks) * (1 - calm * 0.7), zero(k.rear), this.aspect);
-    v('gradeN').set(this.weave, zero(this.drift) * (1 - calm * 0.5), zero(this.heat), this.impact * (1 - calm));
+    v('gradeN').set(this.weave, zero(this.drift) * (1 - calm * 0.75), zero(this.heat) * (1 - calm * 0.65), this.impact * (1 - calm));
     v('gradeS').set(this.sunUv.x, this.sunUv.y, this.sunUv.z, 0);
     (u.get('gradeLo')!.value as THREE.Vector3).copy(this.lo);
     (u.get('gradeHi')!.value as THREE.Vector3).copy(this.hi);

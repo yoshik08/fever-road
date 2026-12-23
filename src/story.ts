@@ -226,7 +226,6 @@ export const REACT = {
   rings: ['All of them. Look at you.', 'Threaded like a needle.', 'The rings would like you to come again.', 'Somebody claps, once, very loudly.'],
   noRings: ['You went to the ring shop and came back with air.', 'The rings waved. You did not see.', 'Hands off the wheel once you are up. The ramp knows the way.'],
   air: ['You are allowed to come down whenever you like.', 'Technically this is flying. Do not tell the road.', 'Long enough for a sandwich.'],
-  empty: ['That is all the hurry you had.', 'The boost has gone for a lie-down.', 'You are out of late.'],
   delirium: ['Forty-two. That is not a temperature, that is an address.', 'Nothing is solid. Off you go.', 'You are the thing now. Let them do the swerving.'],
   rail: ['That is the edge. It is there on purpose.', 'The rail is not a friend. It is more of a colleague.'],
   missed: ['The window went by. There will be another one, further on.', 'You drove past it. It is all right. It is patient.'],
@@ -258,13 +257,13 @@ export function lesson(step: StepId, b: Bindings, how: 'keys' | 'pad' | 'touch')
   const pad = how === 'pad';
   const t = how === 'touch';
   switch (step) {
-    case 'steer': return { do: t ? 'Hold the left or right side of the screen to steer' : `Steer with ${spoken(b, 'left', pad)} and ${spoken(b, 'right', pad)}`, why: 'Fetch the lights on both sides. Lights top up your boost.' };
+    case 'steer': return { do: t ? 'Hold the left or right side of the screen to steer' : `Steer with ${spoken(b, 'left', pad)} and ${spoken(b, 'right', pad)}`, why: 'Fetch the lights on both sides. Every light is a little push.' };
     case 'jump': return { do: t ? 'Swipe up to jump' : `Jump with ${spoken(b, 'jump', pad)}`, why: 'Hold it for a high jump, tap it for a hop. Clear the bar.' };
-    case 'boost': return { do: t ? 'Hold both sides to boost' : `Hold ${spoken(b, 'boost', pad)} to boost`, why: 'The blue bar on the right edge is what you have left. Keep it held for a second.' };
+    case 'boost': return { do: t ? 'Hold both sides to boost' : `Hold ${spoken(b, 'boost', pad)} to boost, or hammer it`, why: 'There is always more. Every quick press is a kick of its own, and they add up. The little rocket, bottom right, shows how fast you are.' };
     case 'near': return { do: 'Now pass one of these as close as you dare', why: 'Near misses start a chain. Keep it going and it pays more and more. Crash, and it is gone.' };
-    case 'ramp': return { do: 'Take the ramp, then let go of the wheel', why: 'It carries you through the rings by itself. Catch all three for a big refill.' };
-    case 'eyes': return { do: 'Top right: your three eyes', why: 'Every crash closes one. With all three shut you are pulled under, back to the start of the dream. A new dream opens one again, and so does clean driving.' };
-    case 'fever': return { do: 'Left edge: your fever', why: 'It multiplies your score. At 42 degrees you go straight through everything for eight seconds.' };
+    case 'ramp': return { do: 'Take the ramp, then let go of the wheel', why: 'It carries you through the rings by itself. Catch all three and you come out flying.' };
+    case 'eyes': return { do: 'Top right: your three eyes', why: 'Every crash shuts one. With all three shut you are pulled under, back to the start of the dream. A new dream opens one again, and so does clean driving.' };
+    case 'fever': return { do: 'Bottom left: your fever', why: 'It multiplies your score. At 42 degrees you go straight through everything for eight seconds.' };
     case 'window': return { do: 'That lit window is what you are here for', why: 'Every dream hides one, with something true in it. Whoever waits at the end of the night gets weaker with every window you light.' };
   }
 }

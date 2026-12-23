@@ -111,6 +111,8 @@ export type SimEvent =
   | { type: 'challenge'; phase: 'start' | 'won' | 'lost'; id: string }
   | { type: 'note'; lane: number }
   | { type: 'boost'; on: boolean }
+  /** One press of the boost: the how manieth in a row, and how much of a push was left in it, 0..1. */
+  | { type: 'kick'; n: number; power: number }
   | { type: 'boss'; phase: 'hurt' | 'dead'; hp: number }
   | { type: 'cue'; name: string; x?: number; s?: number; y?: number }
   | { type: 'rings'; count: number; of: number }

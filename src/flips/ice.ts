@@ -5,7 +5,7 @@ export default defineFlip({
   id: 'ice',
   name: 'The Lake Remembers',
   tagline: 'there is another you, exactly one ice thickness down',
-  twist: 'Almost no grip. Sliding sideways charges your boost, so drift on purpose.',
+  twist: 'Almost no grip. Sliding sideways makes you faster, so drift on purpose.',
   order: 25,
   car: 'sled',
   palette: { sunDir: [-0.35, 0.28, -0.9], sun: 0xbfe8ff, sunPower: 0.9, ambient: 1.15, fog: 0x0c2446, fogTint: 0.3, fogFar: 380, hazard: 0xff5a2a, edge: 0xc8f4ff, accent: 0xff7ad8, road: 0x0a2238 },
@@ -34,7 +34,7 @@ export default defineFlip({
     if (!c.grounded) return;
     const slip = Math.abs(c.vx);
     if (slip > 11) {
-      c.boost = Math.min(1, c.boost + dt * (slip - 9) * 0.018);
+      g.shove(dt * (slip - 9) * 0.9);
       if ((g.flip.mem['n'] = (g.flip.mem['n'] ?? 0) + 1) % 10 === 0) g.events.push({ type: 'cue', name: 'skid', x: c.x, s: c.s });
     }
   },

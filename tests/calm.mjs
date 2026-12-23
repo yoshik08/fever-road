@@ -1,8 +1,11 @@
 // Flash meter for calm mode. A flash is a pair of opposing luminance changes of 10% or more (WCAG 2.3.1).
+// Every dream is measured twice: as the autopilot finds it, and with a full chain, whose glow is drawn after the limiter.
+// node tests/calm.mjs [dream ...]
 // The limit is three in any second over a quarter of the screen. Cells: 4 x 3, so the third-worst cell decides.
 import { session, shot, sleep } from './harness.mjs';
 
-const RISKY = ['storm', 'powercut', 'channel', 'bossalarm', 'pinball', 'canyon', 'theatre', 'pulse'];
+const named = process.argv.slice(2);
+const RISKY = named.length ? named : ['storm', 'powercut', 'channel', 'bossalarm', 'pinball', 'canyon', 'theatre', 'pulse'];
 let fail = 0;
 const { errors } = await session(
   async (page) => {
@@ -32,12 +35,16 @@ const { errors } = await session(
       };
       d.start('CALM:9');
     });
-    const measure = async (id) => {
-      await run((id) => {
+    const measure = async (id, chain) => {
+      await run(({ id, chain }) => {
         window.__cells = [];
+        const sim = window.__FEVER_DEBUG__.game.sim;
+        clearInterval(window.__keep);
+        if (chain) window.__keep = setInterval(() => ((sim.chain = 25), (sim.chainT = 2)), 50);
         return window.__FEVER_DEBUG__.flip(id, [], { settle: false });
-      }, id);
+      }, { id, chain });
       await sleep(2300);
+      await run(() => clearInterval(window.__keep));
       return run(() => {
         const rows = window.__cells;
         window.__cells = null;
@@ -62,13 +69,15 @@ const { errors } = await session(
       });
     };
     for (const id of RISKY) {
-      const calm = await measure(id);
-      if (calm > 3) fail++;
-      console.log(`${calm > 3 ? 'FAIL' : 'ok  '} ${id.padEnd(10)} calm mode: ${calm.toFixed(1)} flashes in the worst second`);
+      const plain = await measure(id, false);
+      const full = await measure(id, true);
+      const bad = Math.max(plain, full) > 3;
+      if (bad) fail++;
+      console.log(`${bad ? 'FAIL' : 'ok  '} ${id.padEnd(10)} calm mode: ${plain.toFixed(1)} flashes in the worst second, ${full.toFixed(1)} with a full chain`);
       if (id === 'storm') await shot(page, 'calm-storm');
     }
   },
-  { width: 1280, height: 720, limit: 56 },
+  { width: 1280, height: 720, limit: 100 },
 );
 if (errors.length) console.log(errors.slice(0, 3).join('\n'));
 process.exitCode = fail || errors.length ? 1 : 0;

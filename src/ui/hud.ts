@@ -1,6 +1,5 @@
 import type { Game } from '../game';
 import type { FlipPlan } from '../sim/director';
-import { MAX_LUCIDITY, SLIPS } from '../sim/sim';
 import { labelOf } from '../core/bindings';
 import type { StepId } from '../sim/lesson';
 import type { SimEvent } from '../sim/types';
@@ -8,10 +7,7 @@ import { clamp } from '../core/math';
 import { CALLS, DRIVE_HOME, HURT, LEAKS, lesson, LULL, MEMORY, MORE, REACT, SURFACE, TRUTH, VOICE } from '../story';
 import { LESSON_STEPS } from '../sim/lesson';
 import { h } from './dom';
-import { FeverText } from './type';
-
-const eye = (): string =>
-  '<svg viewBox="0 0 40 24"><path class="lid" d="M2 12Q20 -6 38 12Q20 30 2 12Z"/><circle class="iris" cx="20" cy="12" r="6.4"/><circle class="pupil" cx="20" cy="12" r="2.8"/><path class="shut" d="M2 12Q20 22 38 12M8 16.4L5.6 20M15 18.6L14 22.6M25 18.6L26 22.6M32 16.4L34.4 20"/></svg>';
+import { FeverText, strokeWord } from './type';
 
 /** The lit window, as a sign: dark until this dream's memory is found. */
 export const pane = (): string => '<svg viewBox="0 0 22 26"><rect class="g" x="2.5" y="2.5" width="17" height="21"/><path class="f" d="M2 2H20V24H2ZM11 2V24M2 13H20"/></svg>';
@@ -23,43 +19,31 @@ export const maskIcon = (): string => '<svg viewBox="0 0 24 30"><path class="f" 
 export const grouped = (n: number): string => Math.floor(n).toString().replace(/\B(?=(\d{3})+$)/g, ' ');
 
 /** Names for chains worth talking about, and the colour they burn in. */
-const HEAT: readonly (readonly [from: number, name: string, color: string])[] = [
-  [40, 'unwakeable', '#ffffff'], [25, 'incandescent', '#fff36b'], [15, 'delirious', '#ff5ad8'], [9, 'feverish', '#ff5a2a'], [5, 'restless', '#ffb35c'], [0, '', '#f6efe4'],
+const HEAT: readonly (readonly [from: number, name: string, color: number])[] = [
+  [40, 'unwakeable', 0xffffff], [25, 'incandescent', 0xfff36b], [15, 'delirious', 0xff7ae0], [9, 'feverish', 0xff7a4a], [5, 'restless', 0xffb35c], [0, '', 0xfff3df],
 ];
 const heatOf = (n: number): (typeof HEAT)[number] => HEAT.find(([from]) => n >= from) as (typeof HEAT)[number];
 
-/** In-run display. Both screen edges are gauges: fever on the left, boost on the right. */
+/** What hammering the boost sounds like from the back seat. */
+const HURRY: Record<number, string> = { 6: 'faster', 12: 'faster faster', 20: 'late late late', 32: 'the wheels are talking', 48: 'who are you running from' };
+const STITCHES = 16;
+/** Size and colour of the words that fly off the car. */
+const POPS: Record<string, [size: number, color: string]> = { '': [18, '#fff3df'], cool: [18, '#b8efff'], hot: [18, '#ffb08a'], shard: [24, '#ffd6fb'], huge: [92, '#fff36b'] };
+
+/** In-run display. What hangs and stands about are toys (`render/toys.ts`); this feeds them, and does the talking. */
 export class Hud {
   readonly el = h('div', { class: 'hud', 'aria-hidden': 'true' });
-  private score = new FeverText(54, { mono: true, weight: 1.75 });
-  private links = new FeverText(46, { mono: true, weight: 1.9 });
-  private pot = h('b');
-  private heatName = h('span');
-  private fuse = h('i');
-  private chainBox = h('div', { class: 'chain' }, this.links.el, h('div', {}, this.pot, this.heatName), h('div', { class: 'bar' }, this.fuse));
   private chainOff = 0;
-  /** The night as a line: one window per dream, somebody at the end. */
-  private track = h('div', { class: 'track' });
-  private rail = h('i');
-  private stops: HTMLElement[] = [];
-  private slips: HTMLElement[] = [];
-  private slipBox = h('div', { class: 'slips' });
   private under = h('div', { class: 'under' });
   private underOff = 0;
   private called = '';
-  private temp = new FeverText(19, { mono: true, weight: 1.9, className: 'temp' });
-  private mult = h('span', { class: 'mult' });
-  private eyes: HTMLElement[] = [];
-  private mercury = h('i');
-  private juice = h('i');
-  private edgeL = h('div', { class: 'edge left' }, this.mercury);
-  private edgeR = h('div', { class: 'edge right' }, this.juice);
   private title = h('div', { class: 'flipname' });
   private quest = h('div', { class: 'quest' });
-  private questFill = h('i');
-  private questText = h('span');
+  private stitches: HTMLElement[] = [];
+  private sewn = -1;
+  private questText = new FeverText(21, { weight: 1.75, color: '#fff3df' });
   private caption = h('div', { class: 'caption', role: 'status' });
-  private pops: HTMLElement[] = [];
+  private pops: { el: HTMLElement; text: FeverText }[] = [];
   private popAt = 0;
   private next = 0;
   private shown = 0;
@@ -71,7 +55,6 @@ export class Hud {
   private word = new FeverText(56, { weight: 1.7, color: '#f6efe4' });
   private growing = '';
   private grownAt = 0;
-  private window = h('span', { class: 'pane' });
   private teach = h('div', { class: 'teach' });
   private teaching = '';
   private recent: string[] = [];
@@ -79,55 +62,37 @@ export class Hud {
   private hush = 0;
   private told = 0;
   private quietUntil: Record<string, number> = {};
-  private bossBar = h('div', { class: 'boss' });
-  private bossFill = h('i');
-  private bossName = h('span');
-
   constructor(private game: Game) {
-    // The first drawing on a canvas starts the browser's 2D machinery, so do it while booting.
-    this.score.set('0');
-    this.temp.set('37.0°');
-    for (let i = 5; i > 0; i--) this.edgeL.append(h('b', { style: `bottom:${i * 20 - 20}%` }, String(36 + i)));
-    const lids = h('div', { class: 'lids' });
-    this.links.set('×1');
-    for (let i = 0; i < SLIPS; i++) {
-      const d = h('i');
-      this.slips.push(d);
-      this.slipBox.append(h('span', {}, d));
-    }
-    this.slipBox.append(h('small'));
-    for (let i = 0; i < MAX_LUCIDITY + 1; i++) {
-      const e = h('span', { class: 'eye' });
-      e.innerHTML = eye();
-      this.eyes.push(e);
-      lids.append(e);
-    }
-    this.window.innerHTML = pane();
-    lids.append(this.window);
-    this.quest.append(this.questText, h('div', { class: 'bar' }, this.questFill));
-    this.bossBar.append(this.bossName, h('div', { class: 'bar' }, this.bossFill));
+    this.questText.set('sleep');
+    this.quest.append(this.questText.el, h('div', { class: 'seam' }, ...Array.from({ length: STITCHES }, () => {
+      const e = h('i');
+      this.stitches.push(e);
+      return e;
+    })));
     const pops = h('div', { class: 'pops' });
     for (let i = 0; i < 8; i++) {
-      const p = h('div', { class: 'pop' });
-      this.pops.push(p);
-      pops.append(p);
+      const text = new FeverText(18, { weight: 1.8 });
+      // The first drawing on a canvas starts the browser's 2D machinery, so do it while booting.
+      text.set('close');
+      const el = h('div', { class: 'pop' }, text.el);
+      this.pops.push({ el, text });
+      pops.append(el);
     }
-    this.el.append(
-      this.edgeL, this.edgeR, this.teach, h('div', { class: 'tl' }, this.score.el, h('div', { class: 'row' }, this.temp.el, this.mult), this.chainBox), this.track, this.slipBox, lids, this.quest, this.bossBar, this.title, pops, this.under, this.caption,
-    );
+    this.el.append(this.teach, this.quest, this.title, pops, this.under, this.caption);
   }
 
   show(on: boolean): void {
     this.el.classList.toggle('on', on);
+    this.game.toys.state.on = on;
   }
 
   reset(): void {
     this.shown = this.game.sim.score;
+    this.game.toys.reset();
+    this.game.toys.state.chainMode = 'off';
     this.chainOff = this.underOff = 0;
     this.soon = null;
-    this.chainBox.className = 'chain';
     this.under.className = 'under';
-    this.lay();
     this.rule = '';
     this.hush = 0;
     this.told = 0;
@@ -137,33 +102,12 @@ export class Hud {
     this.captionOff = 0;
     this.caption.classList.remove('on');
     this.quest.className = 'quest';
-    this.bossBar.classList.remove('on');
-    for (const p of this.pops) p.classList.remove('go');
-  }
-
-  /** Draws the track of tonight's route, or none in an endless dream. */
-  private lay(): void {
-    const g = this.game.sim;
-    const night = this.game.night;
-    this.el.classList.toggle('story', night !== null);
-    this.stops = [];
-    if (!night) {
-      this.track.replaceChildren();
-      return;
-    }
-    const all = [...night.stops.map((s) => s.id), night.boss];
-    this.stops = all.map((id, i) => {
-      const e = h('span', { class: i === all.length - 1 ? 'stop mask' : 'stop pane on', style: `left:${(i / (all.length - 1)) * 100}%` });
-      e.innerHTML = i === all.length - 1 ? maskIcon() : pane();
-      return e;
-    });
-    void g;
-    this.track.replaceChildren(h('small', {}, `Night ${night.n}`), h('div', { class: 'line' }, this.rail), h('div', { class: 'stops' }, ...this.stops));
+    for (const p of this.pops) p.el.classList.remove('go');
   }
 
   /** The strings have him. */
   sunk(times: number): void {
-    this.under.replaceChildren(h('b', {}, 'Pulled under'), h('span', {}, SURFACE[(times * 7 + this.told) % SURFACE.length] as string));
+    this.under.replaceChildren(strokeWord('Pulled under', 1.7), h('span', {}, SURFACE[(times * 7 + this.told) % SURFACE.length] as string));
     this.under.className = 'under on';
     this.underOff = performance.now() + 1500;
     this.title.classList.remove('on');
@@ -251,12 +195,15 @@ export class Hud {
   }
 
   pop(text: string, kind = ''): void {
-    const p = this.pops[this.popAt++ % this.pops.length] as HTMLElement;
-    p.textContent = text;
-    p.className = `pop ${kind}`;
-    void p.offsetWidth;
-    p.style.setProperty('--dx', `${(Math.random() - 0.5) * 120}px`);
-    p.classList.add('go');
+    const { el, text: ink } = this.pops[this.popAt++ % this.pops.length] as Hud['pops'][number];
+    const [size, color] = POPS[kind] ?? (POPS[''] as [number, string]);
+    ink.fit(text, kind === 'huge' ? Math.min(92, innerWidth * 0.066) : size, innerWidth * 0.8);
+    ink.set(text, color);
+    el.className = `pop ${kind}`;
+    void el.offsetWidth;
+    el.style.setProperty('--dx', `${(Math.random() - 0.5) * 120}px`);
+    el.style.setProperty('--turn', `${(Math.random() - 0.5) * 11}deg`);
+    el.classList.add('go');
   }
 
   event(e: SimEvent): void {
@@ -267,17 +214,22 @@ export class Hud {
         this.linked(e.n, e.pot);
         break;
       case 'bank':
-        this.chainBox.className = 'chain on paid';
-        this.pot.textContent = `+${grouped(e.points)}`;
-        this.heatName.textContent = e.n >= 5 ? 'kept' : '';
-        this.chainOff = performance.now() + 900;
-        this.score.color(heatOf(e.n)[2]);
-        this.scoreHot = performance.now() + 700;
+        this.toyChain('paid', `+${grouped(e.points)}`, e.n >= 5 ? 'kept' : '', 1700);
+        this.game.toys.state.chain = e.n;
+        this.game.toys.bank(e.points);
         break;
       case 'broken':
-        this.chainBox.className = 'chain on lost';
-        this.heatName.textContent = 'gone';
-        this.chainOff = performance.now() + 800;
+        this.toyChain('lost', grouped(e.pot), 'gone', 1500);
+        this.game.toys.state.chain = e.n;
+        this.game.toys.broken();
+        break;
+      case 'slip':
+        this.game.toys.slip(e.side);
+        this.game.toys.knock(-e.side * 6);
+        break;
+      case 'kick':
+        this.game.toys.kick(e.n);
+        if (HURRY[e.n]) this.pop(HURRY[e.n] as string, e.n >= 20 ? 'shard' : 'hot');
         break;
       case 'phase':
         this.pop(`straight through ${pts(250)}`, 'cool');
@@ -293,16 +245,15 @@ export class Hud {
         this.react('close', 0.16, 26);
         break;
       case 'crash':
+        this.game.toys.crash();
         if (!e.fatal) this.react(g.lucidity === 1 ? 'lastEye' : 'crash', g.lucidity === 1 ? 1 : 0.6, 6);
         break;
       case 'eye':
         this.pop('an eye opens', 'cool');
         break;
       case 'rail':
+        this.game.toys.knock(-e.side * 3);
         this.react('rail', 0.12, 50);
-        break;
-      case 'boost':
-        if (!e.on && g.car.boost < 0.02) this.react('empty', 0.4, 45);
         break;
       case 'rings':
         if (e.count === e.of) {
@@ -314,6 +265,7 @@ export class Hud {
         this.lesson(e.step as StepId, e.phase);
         break;
       case 'land':
+        if (e.force > 6) this.game.toys.knock((Math.random() - 0.5) * 2, Math.min(1.6, e.force * 0.05));
         if (e.air > 0.95) {
           this.pop(`${e.air.toFixed(1)} s of air ${pts(e.air * 120)}`, 'cool');
           if (e.air > 1.9) this.react('air', 0.4, 40);
@@ -342,7 +294,9 @@ export class Hud {
       case 'challenge': {
         const def = g.challenge?.def;
         if (e.phase === 'start' && def) {
-          this.questText.textContent = def.title;
+          this.questText.fit(def.title, 21, Math.min(innerWidth * 0.5, 520));
+          this.questText.set(def.title);
+          this.sewn = -1;
           this.quest.className = 'quest on';
         } else {
           this.quest.className = `quest ${e.phase}`;
@@ -368,15 +322,19 @@ export class Hud {
   }
 
   private linked(n: number, pot: number): void {
-    const [, name, color] = heatOf(n);
-    this.links.set(`×${n}`, color);
-    this.pot.textContent = grouped(pot);
-    this.heatName.textContent = name;
-    this.chainOff = 0;
-    // Two identical animations, so that every link starts one afresh without asking for the layout.
-    this.chainBox.className = `chain on ${n % 2 ? 'kick' : 'kick2'}${n >= 9 ? ' hot' : ''}`;
+    this.toyChain('on', grouped(pot), heatOf(n)[1], 0);
+    this.game.toys.state.chain = n;
+    this.game.toys.link(n);
   }
-  private scoreHot = 0;
+
+  private toyChain(mode: 'on' | 'paid' | 'lost', pot: string, mood: string, ms: number): void {
+    const s = this.game.toys.state;
+    s.chainMode = mode;
+    s.pot = pot;
+    s.mood = mood;
+    s.chainColor = heatOf(mode === 'on' ? this.game.sim.chain : 0)[2];
+    this.chainOff = ms > 0 ? performance.now() + ms : 0;
+  }
 
   /** A window has been reached: the world goes quiet and she says it as it was. */
   private remember(): void {
@@ -403,8 +361,7 @@ export class Hud {
     this.teaching = step;
     this.teach.replaceChildren(h('b', {}, what), h('p', {}, why), h('div', { class: 'dots' }, ...LESSON_STEPS.map((_, k) => h('i', { class: k < at ? 'past' : k === at ? 'now' : '' }))), h('small', {}, i.usingTouch ? '' : 'Enter skips this'));
     this.teach.className = `teach on ${step === 'eyes' ? 'to-eyes' : step === 'fever' ? 'to-fever' : ''}`;
-    this.el.classList.toggle('show-eyes', step === 'eyes');
-    this.el.classList.toggle('show-fever', step === 'fever');
+    this.game.toys.state.point = step === 'eyes' || step === 'fever' || step === 'boost' ? step : '';
   }
 
   update(now: number): void {
@@ -447,7 +404,7 @@ export class Hud {
     if (this.teaching && (g.lesson?.over ?? true)) {
       this.teaching = '';
       this.teach.className = 'teach';
-      this.el.classList.remove('show-eyes', 'show-fever');
+      this.game.toys.state.point = '';
     }
     // The last road has a script, and nobody to interrupt it.
     if (g.homeward && g.flip.def.kind === 'finale') {
@@ -464,13 +421,17 @@ export class Hud {
     }
     if (this.chainOff > 0 && now > this.chainOff) {
       this.chainOff = 0;
-      if (g.chain === 0) this.chainBox.className = 'chain';
+      if (g.chain === 0) this.game.toys.state.chainMode = 'off';
     }
-    if (this.scoreHot > 0 && now > this.scoreHot) {
-      this.scoreHot = 0;
-      this.score.color('#ffffff');
-    }
-    if (g.chain > 0) this.fuse.style.transform = `scaleX(${clamp(g.chainT / g.chainMax, 0, 1)})`;
+    const toy = this.game.toys.state;
+    if (g.chain > 0) toy.fuse = clamp(g.chainT / g.chainMax, 0, 1);
+    toy.steer = g.lastInput.steer;
+    toy.vx = g.car.vx;
+    toy.speed = g.car.speed;
+    // The rocket fills with speed: a third at the car's own pace, half full while boosting, to the brim with quick hands.
+    toy.boost = clamp(0.22 + (g.car.speed - g.car.cruise) / 72, 0.04, 1);
+    toy.boosting = g.car.boosting || g.car.kicked < 0.22;
+    toy.charge = g.car.charge;
     if (now < this.next) return;
     this.next = now + 50;
     this.follow();
@@ -478,57 +439,59 @@ export class Hud {
     const has = g.flip.def.kind === 'normal';
     const lit = has && (g.flip.remembered || this.game.save.memories.includes(id));
     const ahead = has && !g.flip.remembered && g.entities.some((e) => e.kind === 'memory' && e.hit < 0 && e.s > g.car.s);
-    this.window.className = `pane ${has || (g.lesson && !g.lesson.over) ? 'on' : ''} ${lit ? 'lit' : ''} ${ahead ? 'near' : ''}`;
+    toy.pane = has || (g.lesson !== null && !g.lesson.over);
+    toy.lit = lit;
+    toy.near = ahead;
     if (has && !g.flip.remembered && g.entities.some((e) => e.kind === 'memory' && e.passed)) this.react('missed', 1, 30);
     this.shown += (g.score - this.shown) * 0.4;
     if (g.score - this.shown < 2) this.shown = g.score;
-    this.score.set(grouped(this.shown));
+    toy.score = grouped(this.shown);
     const wild = g.delirium > 0;
-    this.temp.set(`${wild ? '42.0' : g.fever.toFixed(1)}°`, wild ? '#fff36b' : g.fever > 40 ? '#ff5a2a' : g.fever > 38.5 ? '#ffb35c' : '#ffffff');
-    const m = `×${g.multiplier.toFixed(1)}`;
-    if (this.mult.textContent !== m) this.mult.textContent = m;
-    this.el.classList.toggle('wild', wild);
-    this.mercury.style.transform = `scaleY(${wild ? g.delirium / 8 : clamp((g.fever - 36.9) / 5.1, 0.01, 1)})`;
-    this.edgeL.classList.toggle('warm', g.fever > 38.5 && g.fever <= 40);
-    this.edgeL.classList.toggle('hot', g.fever > 40);
-    this.juice.style.transform = `scaleY(${clamp(g.car.boost, 0.004, 1)})`;
-    this.edgeR.classList.toggle('empty', g.car.boostLock || g.car.boost < 0.06);
-    this.eyes.forEach((e, i) => {
-      e.classList.toggle('closed', i >= g.lucidity);
-      e.hidden = i >= g.maxLucidity;
-    });
-    if (g.powers.slip) this.slips.forEach((d, i) => (d.style.transform = `scaleY(${clamp(g.car.charge - i, 0, 1)})`));
+    toy.temp = `${wild ? '42.0' : g.fever.toFixed(1)}°`;
+    toy.mult = `×${g.multiplier.toFixed(1)}`;
+    toy.wild = wild;
+    toy.calm = this.game.calm;
+    toy.fever = clamp((g.fever - 37) / 5, 0, 1);
+    toy.flat = toy.boost > 0.86;
+    toy.lucidity = g.lucidity;
+    toy.eyes = g.maxLucidity;
+    const pal = this.game.world.def.palette;
+    toy.colors = [pal.accent, pal.edge, pal.hazard];
     const c = g.challenge;
-    if (c) this.questFill.style.transform = `scaleX(${clamp(c.def.progress(g, c.mem, c.t), 0, 1)})`;
-    const boss = g.bossMax > 0 && g.bossHp > 0;
-    this.bossBar.classList.toggle('on', boss);
-    if (boss) {
-      this.bossName.textContent = g.flip.def.name;
-      this.bossFill.style.transform = `scaleX(${g.bossHp / g.bossMax})`;
+    if (c) {
+      const n = Math.round(clamp(c.def.progress(g, c.mem, c.t), 0, 1) * STITCHES);
+      if (n !== this.sewn) this.stitches.forEach((e, i) => (e.className = i < n ? 'on' : ''));
+      this.sewn = n;
     }
+    const boss = g.bossMax > 0 && g.bossHp > 0;
+    toy.boss = boss ? g.flip.def.name : '';
+    toy.hp = boss ? g.bossHp : 0;
+    toy.hpMax = boss ? g.bossMax : 0;
   }
 
   /** Track, slips and Wren's directions. Twenty times a second is plenty. */
   private follow(): void {
     const g = this.game.sim;
-    this.slipBox.classList.toggle('on', g.powers.slip && !g.homeward);
+    const toy = this.game.toys.state;
+    toy.slip = g.powers.slip && !g.homeward;
     if (g.powers.slip) {
       const i = this.game.input;
-      const key = labelOf(i.usingPad ? (i.map.slip[3] ?? '') : (i.map.slip.find(Boolean) ?? ''));
-      const small = this.slipBox.lastElementChild as HTMLElement;
-      if (small.textContent !== key) small.textContent = key;
+      toy.slipKey = i.usingTouch ? '' : labelOf(i.usingPad ? (i.map.slip[3] ?? '') : (i.map.slip.find(Boolean) ?? ''));
     }
     const night = this.game.night;
-    if (night && this.stops.length > 0) {
+    if (!night) toy.stops = [];
+    else {
       const at = this.game.stop;
       const f = g.flip;
       const inside = f.plan.index === 0 || g.final ? 0 : clamp(f.t / f.plan.duration, 0, 1);
-      this.rail.style.transform = `scaleX(${clamp((at + inside) / (this.stops.length - 1), 0, 1)})`;
-      this.stops.forEach((e, i) => {
+      const n = night.stops.length;
+      toy.night = `Night ${night.n}`;
+      toy.at = clamp((at + inside) / n, 0, 1);
+      if (toy.stops.length !== n + 1) toy.stops = Array.from({ length: n + 1 }, () => ({ lit: false, state: 'next' as const }));
+      toy.stops.forEach((e, i) => {
         const id = night.stops[i]?.id;
-        const lit = id !== undefined && (this.game.save.memories.includes(id) || g.stats.memories.includes(id));
-        const cls = `stop ${id === undefined ? 'mask' : 'pane on'} ${i < at ? 'past' : i === at && f.plan.index > 0 ? 'now' : ''} ${lit ? 'lit' : ''}`;
-        if (e.className !== cls) e.className = cls;
+        e.lit = id !== undefined && (this.game.save.memories.includes(id) || g.stats.memories.includes(id));
+        e.state = i < at ? 'past' : i === at && f.plan.index > 0 ? 'now' : 'next';
       });
     }
     // With his ears free he is told which way the window is.

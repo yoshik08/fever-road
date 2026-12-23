@@ -44,6 +44,7 @@ Also: T drives the same dream again after waking, F9 takes a photograph, F3 show
   A crash takes it. Lights keep it alive.
 - **Slip** takes you sideways straight through things. Two charges, near misses bring them back faster.
 - **Ramps** carry the car through their rings by themselves. Steering in the air still works.
+- **Boost** has no fuel. Hold it for a steady push, or hammer it: every press is a kick, and they add up. Lights and rings push as well.
 - **Momentum**: clean driving slowly makes the car faster, near misses more so, a crash costs most of it. Speed from a boost
   or a hill fades slowly. Fast corners push the car outwards.
 - **Three eyes** are your lucidity. A crash closes one, surviving a flip opens one, and so do 14 seconds of clean driving. Close all three and you are pulled under: back to the start of the dream in a story night, out of it in an endless one.

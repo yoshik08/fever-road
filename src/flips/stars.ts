@@ -48,7 +48,7 @@ export default defineFlip({
     if ((m['row'] as number) % 10 === 0) {
       m['wish'] = g.flip.t;
       g.link(900);
-      g.car.boost = Math.min(1, g.car.boost + 0.35);
+      g.shove(14);
       g.events.push({ type: 'cue', name: 'secret' });
     }
   },

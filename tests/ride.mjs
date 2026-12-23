@@ -22,7 +22,6 @@ const { errors } = await session(async (page) => {
           for (const e of g.entities) e.s = -1e6;
           g.car.x = x;
           g.car.vx = 0;
-          g.car.boost = 1;
           const at = g.car.s + 70;
           const things = g.ramp(at, x);
           const rings = things.filter((e) => e.kind === 'ring');
@@ -90,7 +89,6 @@ const { errors } = await session(async (page) => {
     const g = d.lab('office');
     for (let i = 0; i < 240; i++) g.step(none);
     const v0 = g.car.speed;
-    g.car.boost = 1;
     let up = 0;
     let top = v0;
     for (let i = 0; i < 180; i++) {
@@ -104,11 +102,9 @@ const { errors } = await session(async (page) => {
       down++;
     }
     out.push(`boost: ${v0.toFixed(0)} to ${top.toFixed(0)} m/s, +10 after ${up.toFixed(2)} s, momentum is gone ${(down / 120).toFixed(1)} s after letting go`);
-    // Mashing the boost key must never beat holding it. Pulses of a second or so do, a little: holding runs the tank dry
-    // after four seconds, and pacing yourself is allowed to be clever.
+    // Hammering the boost is a move, and the player loves it: it has to beat holding by a good margin, and more so the faster the hands.
     const race = (on, off) => {
       const g = d.lab('office');
-      g.car.boost = 1;
       const from = g.car.s;
       const total = on + off;
       for (let i = 0; i < 120 * 12; i++) g.step({ ...none, boost: off === 0 || i % total < on });
@@ -117,7 +113,7 @@ const { errors } = await session(async (page) => {
     const hold = race(1, 0);
     const mash = [[4, 4], [8, 8], [12, 12], [6, 18], [24, 24], [48, 48], [60, 100], [120, 120], [30, 240]].map(([a, b]) => [a + b, `${((a * 1000) / 120).toFixed(0)}/${((b * 1000) / 120).toFixed(0)} ms`, race(a, b) / hold]);
     out.push(`boost for 12 s, compared with holding it: ${mash.map(([, k, v]) => `${k} ${(v * 100 - 100).toFixed(1)}%`).join(', ')}`);
-    return { rows, out, cheat: mash.some(([n, , v]) => n <= 100 && v > 1) };
+    return { rows, out, lame: race(8, 8) / hold < 1.15 || race(6, 18) / hold < 1.05 };
   });
   let bad = 0;
   for (const { id, got, peak, air } of r.rows) {
@@ -130,8 +126,8 @@ const { errors } = await session(async (page) => {
   }
   console.log(r.out.join('\n'));
   console.log(bad ? `FAIL ${bad} dreams where rings can be missed` : 'ok   every ring on every ramp is reachable');
-  console.log(r.cheat ? 'FAIL mashing the boost key is faster than holding it' : 'ok   mashing the boost key never pays');
-  if (bad || r.cheat) process.exitCode = 1;
+  console.log(r.lame ? 'FAIL hammering the boost is hardly faster than holding it' : 'ok   hammering the boost pays');
+  if (bad || r.lame) process.exitCode = 1;
 }, { width: 640, height: 360, limit: 50 });
 if (errors.length) {
   console.log(errors.join('\n'));

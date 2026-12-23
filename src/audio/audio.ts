@@ -305,9 +305,17 @@ export class Sound {
       case 'rail':
         hiss(c, n, t, { v: 0.26, type: 'bandpass', f: 3400, to: 1700, q: 3, a: 0.01, d: 0.09, out: this.pan(e.side * 9) });
         break;
-      case 'boost':
-        if (e.on) hiss(c, n, t, { v: 0.24, type: 'bandpass', f: 300, to: 3000, q: 0.8, a: 0.09, d: 0.16, sweep: 0.45, out });
+      case 'kick': {
+        const k = Math.min(1, (e.n - 1) / 14);
+        if (e.n === 1) hiss(c, n, t, { v: 0.24, type: 'bandpass', f: 300, to: 3000, q: 0.8, a: 0.09, d: 0.16, sweep: 0.45, out });
+        else {
+          // Hammering climbs the scale of the dream, left foot, right foot.
+          const p = this.pan(e.n % 2 ? 4 : -4);
+          tone(c, t, { type: 'triangle', f: this.tuned(Math.min(15, e.n)) / 2, to: this.tuned(Math.min(15, e.n)), v: 0.11 + k * 0.05, a: 0.003, d: 0.05, time: 0.07, out: p });
+          hiss(c, n, t, { v: 0.12 + k * 0.1, type: 'bandpass', f: 500 + k * 900, to: 2600 + k * 3600, q: 1.1, a: 0.006, d: 0.05, sweep: 0.1, out: p });
+        }
         break;
+      }
       case 'pickup':
         this.pickup(e.kind, e.x, t);
         break;

@@ -28,6 +28,8 @@ const SLIP_TIME = 0.12;
 const SLIP_WIDE = 5.6;
 /** Seconds the car is made of nothing after a slip begins. */
 const GHOST = 0.46;
+/** Presses of the boost closer together than this belong to one run of them. */
+const KICK_GAP = 0.42;
 /** Seconds without a crash that open an eye again. */
 const CLEAN = 14;
 
@@ -61,13 +63,12 @@ export interface CarState {
   coyote: number;
   buffer: number;
   jumpsLeft: number;
-  boost: number;
+  /** What the car would do by itself, in m/s. The boost adds to this, for as long as it is held. */
+  cruise: number;
   boosting: boolean;
-  boostLock: boolean;
-  /** 0..1, how hard the boost pushes. It recovers while boost is off, so mashing the key only burns fuel. */
-  punch: number;
-  /** Seconds since the boost was let go. */
-  rest: number;
+  /** Presses of the boost in quick succession, and the seconds since the last one. */
+  kicks: number;
+  kicked: number;
   airTime: number;
   /** Seconds since the last touchdown. */
   ground: number;
@@ -278,8 +279,8 @@ export class Sim {
       challenges: 0, crashes: 0, bosses: 0, sheep: 0, rings: 0, chain: 0, phases: 0, memories: [], seen: [], mods: [],
     };
     this.car = {
-      s: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 34, grounded: true, coyote: 0, buffer: 0, jumpsLeft: 0, boost: 0.6, boosting: false,
-      boostLock: false, punch: 1, rest: 9, airTime: 0, ground: 1, invuln: 2, fell: false, hop: false, wheel: 0, flow: 0, ride: null, slip: null, charge: SLIPS, ghost: 0,
+      s: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 34, grounded: true, coyote: 0, buffer: 0, jumpsLeft: 0, cruise: 34, boosting: false,
+      kicks: 0, kicked: 9, airTime: 0, ground: 1, invuln: 2, fell: false, hop: false, wheel: 0, flow: 0, ride: null, slip: null, charge: SLIPS, ghost: 0,
     };
     this.prev = { s: 0, x: 0, y: 0 };
     if (mode === 'lesson') this.lesson = new Lesson(3.4);
@@ -378,7 +379,7 @@ export class Sim {
     this.feverHold = this.delirium = this.clean = 0;
     this.chain = this.pot = this.chainT = 0;
     this.challenge = null;
-    Object.assign(this.car, { x: 0, y: 0, vx: 0, vy: 0, grounded: true, boost: 0.6, boosting: false, boostLock: false, punch: 1, rest: 9, airTime: 0, flow: 0, wheel: 0, ride: null, charge: SLIPS, invuln: 2.4 });
+    Object.assign(this.car, { x: 0, y: 0, vx: 0, vy: 0, grounded: true, boosting: false, kicks: 0, kicked: 9, airTime: 0, flow: 0, wheel: 0, ride: null, charge: SLIPS, invuln: 2.4 });
     this.note('again');
     this.enterFlip(this.flip.plan.index, true);
     this.car.speed = this.flip.nominal * 0.75;
@@ -506,6 +507,23 @@ export class Sim {
     } else this.enterFlip(f.plan.index + 1);
   }
 
+  /** Extra speed, in m/s. It fades far above what the road was made for. Returns how much of it arrived, 0..1. */
+  shove(v: number): number {
+    const c = this.car;
+    const power = clamp(1 - (c.speed - c.cruise - 55) / 50, 0.15, 1);
+    c.speed += v * power;
+    return power;
+  }
+
+  /** One press of the boost. */
+  private kick(): void {
+    const c = this.car;
+    const power = this.shove(5);
+    c.kicks++;
+    c.kicked = 0;
+    this.events.push({ type: 'kick', n: c.kicks, power });
+  }
+
   private drive(input: Controls): void {
     const f = this.flip;
     const p = f.phys;
@@ -531,33 +549,23 @@ export class Sim {
     this.slide(input, hands);
     if (!c.slip) c.x += c.vx * DT;
 
-    // Boost: hold to burn, refills slowly and from near misses, motes and air.
-    if (!input.boost) c.boostLock = false;
-    const want = input.boost && !c.boostLock && c.boost > 0;
-    if (want !== c.boosting) {
-      c.boosting = want;
-      if (want) c.speed += 5 * Math.max(0, c.punch * 2 - 1);
-      this.events.push({ type: 'boost', on: want });
-    }
-    if (c.boosting) {
-      c.boost -= DT * 0.26;
-      c.punch = Math.min(1, c.punch + DT * 2.5);
-      if (c.boost <= 0) {
-        c.boost = 0;
-        c.boostLock = true;
-      }
-    } else {
-      // The first moment after letting go refills nothing and forgets the push that was built up.
-      c.rest += DT;
-      if (c.rest > 0.8) c.boost = Math.min(1, c.boost + DT * 0.055);
-      c.punch = c.rest < 0.8 ? 0 : Math.min(1, c.punch + DT * 1.4);
-    }
-    if (c.boosting) c.rest = 0;
-
-    // Speed has inertia: it is pulled up steadily, kept when boost ends, gained downhill and lost uphill.
     c.flow = Math.min(1, c.flow + DT * 0.03);
     const cruise = f.nominal * (0.95 + 0.2 * c.flow) * f.push * (this.delirium > 0 ? 1.2 : 1);
-    const gap = cruise * (c.boosting ? 1 + (p.boost - 1) * c.punch : 1) - c.speed;
+
+    c.cruise = cruise;
+
+    // Boost: hold it for a steady push, or hammer it. There is no fuel. Every press is a kick of its own, and kicks add up
+    // for as long as the hands last.
+    const want = input.boost;
+    if (want !== c.boosting) {
+      c.boosting = want;
+      this.events.push({ type: 'boost', on: want });
+      if (want) this.kick();
+    } else if (input.boostEdge) this.kick();
+    c.kicked += DT;
+    if (c.kicked > KICK_GAP) c.kicks = 0;
+
+    const gap = cruise * (c.boosting ? p.boost : 1) - c.speed;
     c.speed += (gap > 0 ? Math.min(gap * 3, c.boosting ? 40 : 19) : Math.max(gap * 0.8, -26)) * DT;
     if (c.grounded) c.speed = Math.max(12 * Math.min(1, f.push), c.speed - land.climb * 24 * DT);
     c.s += c.speed * DT;
@@ -720,7 +728,7 @@ export class Sim {
       this.events.push({ type: 'rings', count: r.rings, of: r.ringsOf });
       if (r.rings === r.ringsOf) {
         this.link(600);
-        c.boost = Math.min(1, c.boost + 0.3);
+        this.shove(12);
         c.flow = Math.min(1, c.flow + 0.15);
         this.heat(0.3);
       }
@@ -1004,7 +1012,7 @@ export class Sim {
         const under = side <= 0 && base > c.y + CAR_H - 0.1 && base < c.y + 3.4;
         if ((beside || above || under) && c.invuln <= 0) {
           this.stats.nears++;
-          c.boost = Math.min(1, c.boost + 0.13);
+          this.shove(2.4);
           c.flow = Math.min(1, c.flow + 0.05);
           c.charge = Math.min(SLIPS, c.charge + 0.2);
           this.link(100);
@@ -1027,7 +1035,7 @@ export class Sim {
     e.phase = this.flip.t;
     this.link(120);
     this.heat(0.22);
-    c.boost = Math.min(1, c.boost + 0.08);
+    this.shove(2);
     this.note(`bump #${e.id}`);
     this.flip.def.bumped?.(e, this);
     this.events.push({ type: 'cue', name: 'bump', x: e.x, s: e.s, y });
@@ -1065,7 +1073,8 @@ export class Sim {
       e.hit = this.time;
       if (e.kind === 'mote') {
         this.stats.motes++;
-        c.boost = Math.min(1, c.boost + 0.035);
+        // Every light is a small hurry.
+        this.shove(1.1);
         this.score += 10 * this.multiplier;
         // Lights keep a chain alive without adding to it.
         if (this.chain > 0) this.chainT = Math.min(this.chainMax, this.chainT + 0.3);
@@ -1078,7 +1087,7 @@ export class Sim {
         this.stats.rings++;
         if (c.ride) c.ride.rings++;
         this.link(150);
-        c.boost = Math.min(1, c.boost + 0.1);
+        this.shove(3);
         this.heat(0.16);
       } else if (e.kind === 'memory') {
         this.flip.remembered = true;
@@ -1089,7 +1098,6 @@ export class Sim {
         this.note(`memory ${this.flip.def.id}`);
       } else if (e.kind === 'pad') {
         c.speed = Math.min(c.speed + 26, this.flip.nominal * 1.9);
-        c.boost = Math.min(1, c.boost + 0.06);
       } else if (e.kind === 'door') {
         this.score += 1000 * this.multiplier;
         this.events.push({ type: 'door' });

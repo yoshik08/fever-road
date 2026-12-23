@@ -14,6 +14,7 @@ import { CarRig } from './render/carrig';
 import { Loom } from './render/loom';
 import { Phantom } from './render/phantom';
 import { HIT, Post } from './render/post';
+import { Toys } from './render/toys';
 import { QUALITIES, type Quality, type QualityId } from './render/quality';
 import { colorOf, World } from './render/world';
 import { Cinema } from './scenes/cinema';
@@ -112,6 +113,8 @@ export class Game {
   /** The curtain goes up or down. */
   onFilm: (film: Film | null) => void = () => {};
   fixedSize: [number, number] | null = null;
+  /** Score, eyes, gauges: the mobile over the bed. */
+  readonly toys: Toys;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -128,6 +131,7 @@ export class Game {
       const n = at ? Number(at[1]) : 0;
       console.error(`shader: ${log}\n${lines.slice(Math.max(0, n - 3), n + 2).join('\n')}`);
     };
+    this.toys = new Toys(4);
     this.input = new Input(surface);
     this.input.onCommand = (c) => this.onCommand(c);
     this.input.driving = () => this.phase === 'drive' && !this.attract;
@@ -230,6 +234,7 @@ export class Game {
     else this.dress(true);
     if (!this.lounge) this.present(1 / 60);
     this.post.prime();
+    this.toys.prime(this.renderer);
     if (!this.lounge) this.prepareNext();
     if (reel) this.preload(reel);
     this.last = 0;
@@ -480,6 +485,7 @@ export class Game {
     const ratio = this.quality.pixelRatio <= 1 ? Math.min(device, 1.25) * this.quality.pixelRatio : Math.min(device, this.quality.pixelRatio);
     this.renderer.setPixelRatio(ratio * this.renderScale);
     this.post.setSize(w, h);
+    this.toys.resize(w, h, this.renderer.getDrawingBufferSize(new THREE.Vector2()));
     this.rig.camera.aspect = w / h;
     this.rig.aspectPull = w / h < 1 ? lerp(4.5, 0, clamp(w / h, 0.45, 1)) : 0;
     this.rig.camera.updateProjectionMatrix();
@@ -690,6 +696,7 @@ export class Game {
     if (this.phase === 'film' && this.cinema) {
       this.screen(dt);
       this.onDrawn();
+      this.toys.draw(this.renderer, dt);
       this.wasTearing = this.post.tearing;
       this.sweep();
       this.stats.calls = this.renderer.info.render.calls;
@@ -700,6 +707,7 @@ export class Game {
     if (this.lounge) {
       this.lie(dt);
       this.onDrawn();
+      this.toys.draw(this.renderer, dt);
       this.sweep();
       this.wasTearing = this.post.tearing;
       this.stats.calls = this.renderer.info.render.calls;
@@ -715,6 +723,8 @@ export class Game {
     const t2 = performance.now();
 
     this.onDrawn();
+    // After the pictures have been taken: nobody wants a score in a polaroid.
+    this.toys.draw(this.renderer, dt);
     const fresh = this.weaveSoon && !this.post.tearing;
     if (fresh) {
       this.breathe();
@@ -872,7 +882,8 @@ export class Game {
         break;
       case 'fall':
         this.post.punch = 1;
-        this.post.lids = 0.9;
+        // Drawn after the pass that evens out the brightness, so calm mode has to be gentle here itself.
+        this.post.lids = this.calm ? 0.45 : 0.9;
         this.rig.shake(0.5);
         break;
       case 'rail':
@@ -883,13 +894,20 @@ export class Game {
       case 'pickup':
         this.pickup(e.kind, e.x, e.y, e.s);
         break;
-      case 'boost':
-        if (e.on) {
-          this.rig.surge(90);
-          fx.ring(c.x, c.y + 0.1, c.s - 1, 3.4, p.accent, 0.4, 2.4);
-          this.post.punch = Math.max(this.post.punch, 0.3);
+      case 'kick': {
+        // The first press is a shove. After that the car waddles from foot to foot, faster and hotter.
+        const k = Math.min(1, (e.n - 1) / 14);
+        const side = e.n % 2 ? 1 : -1;
+        this.rig.surge(e.n === 1 ? 90 : 34 + k * 30);
+        fx.ring(c.x, c.y + 0.1, c.s - 1, 3.4 + k * 3, p.accent, 0.4, 2.4);
+        this.post.punch = Math.max(this.post.punch, 0.3 + k * 0.25);
+        if (e.n > 1) {
+          this.car.kick(side * (2.2 + k * 2.4), -0.6 - k);
+          fx.burst(6 + Math.round(k * 12), c.x + side * 0.5, c.y + 0.5, c.s - 2, { color: k > 0.6 ? 0xffffff : p.edge, speed: 5 + k * 5, life: 0.34, size: 0.13 + k * 0.06, along: c.speed * 0.3, up: 1.4, power: 2.5 + k * 3 });
+          this.input.buzz(0.1 + k * 0.3, 0.35 + k * 0.4, 45);
         }
         break;
+      }
       case 'delirium':
         if (e.on) {
           this.slowMo(0.3, 0.5);

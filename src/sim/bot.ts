@@ -73,5 +73,7 @@ export function sleepwalk(g: Sim): Controls {
   const steer = clamp((best - c.x) * 0.5 - c.vx * 0.055, -1, 1);
   const edge = jump && c.grounded;
   const ask = g.entities.some((e) => e.kind === 'pad' && e.tag >= 9 && !e.passed && e.hit < 0 && e.s > c.s && e.s - c.s < 34);
-  return { steer, boost: ask || c.boost > 0.55 || (c.boosting && c.boost > 0.12), jump: jump || c.vy > 0 || f.phys.glide < 1, jumpEdge: edge };
+  // It takes its time, most of the time.
+  const hurry = f.t % 6.5 < 1.7 && (g.lesson === null || g.lesson.over);
+  return { steer, boost: ask || hurry, jump: jump || c.vy > 0 || f.phys.glide < 1, jumpEdge: edge };
 }

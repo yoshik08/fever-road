@@ -54,7 +54,6 @@ export default defineFlip({
       // Roll out gently and stop at the door, whatever the player does.
       const v = left > 0 ? Math.sqrt(2 * 7.5 * left) : 0;
       g.car.speed = Math.min(g.car.speed, Math.max(v, left > 0.4 ? 1.6 : 0));
-      g.car.boost = 0;
       g.flip.push = 0.02 + Math.min(1, left / 200);
       g.flip.force = -g.car.x * 0.6 * Math.max(0, 1 - left / 120);
       if (left < 0.6 && m['there'] !== 1) {

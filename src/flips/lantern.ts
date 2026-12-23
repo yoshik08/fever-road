@@ -9,7 +9,7 @@ export default defineFlip({
   id: 'lantern',
   name: 'The Year Turns Over',
   tagline: 'everybody is on the bridge. nobody is on the clock',
-  twist: 'Follow the dragon. Under its belly the road burns gold: points pour in and your boost fills up.',
+  twist: 'Follow the dragon. Under its belly the road burns gold: points pour in and you fly.',
   order: 8.5,
   car: 'gramophone',
   palette: { sunDir: [-0.2, 0.5, -0.8], sun: 0xffb070, sunPower: 0.8, ambient: 1.05, fog: 0x2a0a1e, fogTint: 0.35, fogFar: 330, hazard: 0x2affc0, edge: 0xff4a2a, accent: 0xffc83a, road: 0x1a0c14 },
@@ -36,7 +36,7 @@ export default defineFlip({
     m['under'] = near ? Math.min(1, (m['under'] ?? 0) + dt * 3) : Math.max(0, (m['under'] ?? 0) - dt * 3);
     if (!near) return;
     g.score += dt * 220 * g.multiplier;
-    c.boost = Math.min(1, c.boost + dt * 0.16);
+    g.shove(dt * 9);
     g.heat(dt * 0.05);
   },
   update(w) {

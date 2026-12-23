@@ -5,6 +5,8 @@ import { clamp } from './math';
 export interface Controls {
   steer: number;
   boost: boolean;
+  /** Boost went down since the last step. Quick hands press and let go between two frames. */
+  boostEdge?: boolean;
   /** Jump is held. */
   jump: boolean;
   /** Jump went down since the last step. */
@@ -26,6 +28,7 @@ export class Input {
   private bindings: Bindings = cleanBindings(null);
   private jumpQueued = false;
   private slipQueued = false;
+  private boostQueued = false;
   private touchSteer = 0;
   private touchBoost = false;
   private touchJump = false;
@@ -183,6 +186,7 @@ export class Input {
     this.down.add(code);
     if (this.is('jump', code)) this.jumpQueued = true;
     if (this.is('slip', code)) this.slipQueued = true;
+    if (this.is('boost', code)) this.boostQueued = true;
   }
 
   private command(code: string): void {
@@ -210,7 +214,7 @@ export class Input {
     this.touchSteer = 0;
     this.touchBoost = false;
     this.touchJump = false;
-    this.jumpQueued = this.slipQueued = false;
+    this.jumpQueued = this.slipQueued = this.boostQueued = false;
   }
 
   private stickWas: Command | null = null;
@@ -285,7 +289,9 @@ export class Input {
     this.jumpQueued = false;
     const slipEdge = this.slipQueued;
     this.slipQueued = false;
-    return { steer, boost: this.held('boost') || this.touchBoost, jump: this.held('jump') || this.touchJump, jumpEdge, slipEdge, feel: this.feel };
+    const boostEdge = this.boostQueued;
+    this.boostQueued = false;
+    return { steer, boost: this.held('boost') || this.touchBoost, boostEdge, jump: this.held('jump') || this.touchJump, jumpEdge, slipEdge, feel: this.feel };
   }
 }
 

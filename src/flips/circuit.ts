@@ -8,7 +8,7 @@ export default defineFlip({
   id: 'circuit',
   name: 'Motherboard Savannah',
   tagline: 'the herd is migrating to a newer socket',
-  twist: 'One half of the board is live at a time. Drive on the live copper for speed, but it burns your boost.',
+  twist: 'One half of the board is live at a time. Drive on the live copper: it is faster, and it pays.',
   order: 31,
   car: 'windup',
   palette: { sunDir: [-0.35, 0.17, -0.9], sun: 0xff9a4a, sunPower: 1.7, ambient: 0.75, fog: 0xb84a2a, fogTint: 0.3, fogFar: 360, hazard: 0xff2a6a, edge: 0xffc24a, accent: 0x5affd0, road: 0x04160f },
@@ -39,7 +39,6 @@ export default defineFlip({
     }
     if (c.grounded && Math.sign(c.x) === live) {
       g.flip.push = 1.3;
-      c.boost = Math.max(0, c.boost - dt * 0.12);
       g.score += dt * 90 * g.multiplier;
     }
   },

@@ -53,6 +53,9 @@ const G: Record<string, [width: number, path: string]> = {
   '&': [8, 'M8 10Q1 5 1.6 2.4Q2.2 0 4 0T6 2.2Q6 4 3 5.2Q0 6.4 0 8T3 10Q7 10 8 5.6'],
   '%': [8, 'M8 0L0 10M1.6 .4Q3 .4 3 1.8T1.6 3.2T.2 1.8T1.6 .4M6.4 6.8Q7.8 6.8 7.8 8.2T6.4 9.6T5 8.2T6.4 6.8'],
 };
+/** Width and centre line of one letter. */
+export const glyphOf = (ch: string): readonly [width: number, path: string] => G[ch] ?? (G['?'] as [number, string]);
+
 const SPACE = 5;
 const TRACK = 3.6;
 const cache = new Map<string, Path2D>();

@@ -80,9 +80,8 @@ export class Ui {
     // first use, and that hitch belongs in the boot, not on the first flip.
     const warm = h('div', { class: 'prepaint' },
       h('div', { class: 'flipname on' }, strokeWord('Sleep', 1.7), h('p', {}, 'sleep'), h('p', { class: 'mods' }, '+')),
-      h('div', { class: 'quest on' }, 'sleep'), h('div', { class: 'boss on' }, 'sleep', h('div', { class: 'bar' }, h('i'))), h('div', { class: 'pops' }, h('div', { class: 'pop huge go' }, '42')), h('div', { class: 'caption on' }, 'sleep'), h('div', { class: 'caption on memory' }, 'sleep'), h('div', { class: 'caption on plain' }, 'sleep'), h('div', { class: 'teach on' }, h('b', {}, 'sleep'), h('p', {}, 'sleep')),
-      h('div', { class: 'caption on lull' }, 'sleep'), h('div', { class: 'under on' }, h('b', {}, 'sleep'), h('span', {}, 'sleep')),
-      ...['kick', 'paid', 'lost'].map((c) => h('div', { class: `chain on ${c}` }, h('div', {}, h('b', {}, '4 200'), h('span', {}, 'sleep')), h('div', {}), h('div', { class: 'bar' }, h('i')))),
+      h('div', { class: 'pops' }, h('div', { class: 'pop huge go' }, '42')), h('div', { class: 'caption on' }, 'sleep'), h('div', { class: 'caption on memory' }, 'sleep'), h('div', { class: 'caption on plain' }, 'sleep'), h('div', { class: 'teach on' }, h('b', {}, 'sleep'), h('p', {}, 'sleep')),
+      h('div', { class: 'caption on lull' }, 'sleep'), h('div', { class: 'under on' }, strokeWord('Sleep', 1.7), h('span', {}, 'sleep')),
       h('div', { class: 'layer over fake break' }, h('div', { class: 'result' }, strokeWord('Woke', 1.7, 'head'), h('div', { class: 'big' }, '6', h('em', {}, 'six')))));
     root.append(warm);
     this.logo.classList.add('warming');
@@ -801,7 +800,7 @@ export class Ui {
       stamp.classList.add('on');
       this.sounds.ui('stamp');
     });
-    const gift = n.gift && r.fresh ? h('div', { class: 'gift' }, h('small', {}, `${n.title} ${n.part === 'voice' ? 'is' : 'are'} yours again`), h('b', {}, n.gift.name), h('p', {}, n.gift.text.replace('{slip}', this.keyFor('slip')))) : null;
+    const gift = n.gift && r.fresh ? h('div', { class: 'gift' }, h('small', {}, 'From now on'), h('b', {}, n.gift.name), h('p', {}, n.gift.text.replace('{slip}', this.keyFor('slip')))) : null;
     const more = s.nights < LAST && n.n === s.nights;
     const found = this.news.slice(-2).map((id) => {
       const w = h('span', { class: 'pane on lit' });
@@ -811,8 +810,8 @@ export class Ui {
     return [
       h('div', { class: 'result' },
         h('section', {},
-          h('small', {}, `Night ${n.n}`), strokeWord(n.title, 1.7, 'head'),
-          h('div', { class: 'huge-score' }, score, stamp),
+          h('div', { class: 'titled' }, h('div', {}, h('small', {}, `Night ${n.n}`), strokeWord(n.title, 1.7, 'head')), stamp),
+          h('div', { class: 'huge-score' }, score),
           h('p', { class: 'say' }, rankLine(r.rank as Rank)),
           this.facts([['Windows', `${r.windows} of ${r.of}`], ['Longest chain', `×${r.chain}`], ['Pulled under', r.unders === 0 ? 'never' : String(r.unders)], ['Time', clock(r.seconds)], ['Near misses', String(r.nears)], ['Best', r.record ? 'new' : grouped(s.results[n.n]?.score ?? r.score)]]),
           found.length ? h('ul', { class: 'lit' }, ...found) : null),

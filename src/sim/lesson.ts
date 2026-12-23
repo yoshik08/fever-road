@@ -48,7 +48,6 @@ const STEPS: readonly Step[] = [
     id: 'boost',
     done: (g, m) => {
       if (g.car.boosting) m.a += 1 / 120;
-      g.car.boost = Math.max(g.car.boost, 0.35);
       return m.a > 1.1;
     },
   },
