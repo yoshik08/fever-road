@@ -423,8 +423,10 @@ export class Sound {
       this.comboAt = t;
       VOICES['music-box'](c, { f: this.tuned(this.combo), t, dur: 0.1, v: 0.55, out });
     } else if (kind === 'memory') {
-      // A lamp switch, then a warm chord that takes its time.
-      hiss(c, this.noise, t, { v: 0.2, type: 'bandpass', f: 2600, q: 3, d: 0.008, out });
+      // Wood, a lot of it, then a chord that takes its time.
+      kick(c, t, 1, out, 58);
+      hiss(c, this.noise, t, { v: 0.6, type: 'bandpass', f: 1500, to: 380, q: 0.8, d: 0.07, sweep: 0.16, out });
+      for (let i = 0; i < 9; i++) tone(c, t + 0.015 + i * 0.03 + (i % 3) * 0.01, { type: 'square', f: 240 + ((i * 1367) % 520), to: 120, v: 0.05 / (1 + i * 0.15), d: 0.02, time: 0.05, out });
       [0, 2, 4, 7].forEach((k, i) => {
         VOICES.keys(c, { f: this.tuned(k), t: t + 0.05 + i * 0.1, dur: 1.6, v: 0.8, out });
         VOICES['music-box'](c, { f: this.tuned(k) * 2, t: t + 0.5 + i * 0.16, dur: 0.6, v: 0.55, out });

@@ -47,6 +47,27 @@ export class Cinema {
     if (this.t >= f.seconds) this.over = true;
   }
 
+  /** A press of a key goes to the next mark. False if there is none left. */
+  hop(): boolean {
+    const to = this.film.marks?.find((m) => m > this.t + 0.05);
+    if (to === undefined) return false;
+    this.wants = to;
+    return true;
+  }
+  /** Where a hop leads, once the set there is ready. */
+  wants: number | null = null;
+  /** Returns the set that still has to be woven before the hop can happen. */
+  land(): World | null {
+    if (this.wants === null) return null;
+    let set = 0;
+    for (const s of this.film.splices) if (s.at <= this.wants + 0.001) set = s.set;
+    const w = this.worlds[set] as World;
+    if (!w.ready) return w;
+    this.seek(this.wants);
+    this.wants = null;
+    return null;
+  }
+
   seek(t: number): void {
     this.t = t;
     this.said = this.film.lines.filter((l) => l.at < t - 0.01).length;

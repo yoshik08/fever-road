@@ -98,7 +98,7 @@ void main(){${SURF_INIT}${NORMAL(o.flat ?? false)}propF(o);vec3 c=light(o,normal
 }
 
 /** Obstacles and pickups. `iB` = scale, seed, seconds since hit (or -1), tag. */
-export function entityMaterial(o: MatOptions, hazard: boolean, vert: string, frag: string, lib: string, extra: Uniforms): THREE.ShaderMaterial {
+export function entityMaterial(o: MatOptions, hazard: boolean | 'planks', vert: string, frag: string, lib: string, extra: Uniforms): THREE.ShaderMaterial {
   return make(
     o,
     `${vertexHead(o)}${INSTANCE}
@@ -109,7 +109,10 @@ void main(){
   vec4 a=iA;vec3 p=position,n=normal;vec4 u=vec4(0.);vC=aCol;vM=aMat;vL=position;vSd=vec4(iB.yzw,iB.x);
   skinV(p,n,a,iB,u);
   float age=max(iB.z,0.);
-  ${hazard
+  ${hazard === 'planks'
+    // Wood: long pieces, thrown forwards and to the sides, tumbling. The light over it just goes out.
+    ? `if(iB.z>=0.){if(position.y>4.)p*=0.;else{vec3 c=(floor(position*vec3(2.45,.9,.01))+.5)/vec3(2.45,.9,1.);c.z=0.;vec3 h=h33(c+iB.y*9.+3.);vec3 q=p-c*1.38;float t=age;q.xy=rot((h.x-.5)*22.*t)*q.xy;q.yz=rot((h.y-.3)*26.*t)*q.yz;n.xy=rot((h.x-.5)*22.*t)*n.xy;p=c*1.38+q*max(0.,1.-t*.75);p.x+=((h.z-.5)*13.+sign(c.x)*5.)*t;p.y+=(4.+9.*h.x)*t-17.*t*t;p.z-=(26.+34.*h.y)*t;}}`
+    : hazard
     ? `if(iB.z>=0.){vec3 d=h33(floor(position*1.7)+iB.y*9.)-.5;p+=d*age*vec3(16.,12.,10.)+n*age*3.;p.y+=age*5.-age*age*13.;p*=max(0.,1.-age*1.15);}`
     : `if(iB.z>=0.){float q=sat(age*2.6);p=p*(1.+q*1.4)*(1.-q);p.xz=rot(q*5.)*p.xz;p.y+=q*2.2;}`}
   p*=iB.x;
@@ -122,7 +125,7 @@ void main(){
     `${fragmentHead(o)}${lib}
 void skinF(inout Surf o){${frag}}
 void main(){${SURF_INIT}${NORMAL(o.flat ?? false)}o.fog=.72;skinF(o);vec3 N=normalize(o.n);vec3 c=light(o,N,o.v);
-  ${hazard
+  ${hazard === true
     ? `float rim=pow(1.-max(dot(N,o.v),0.),2.2);c+=uHaz*(rim*1.5+.07)*(.85+.15*uBeat.x*(1.-uCalm));if(vSd.y>=0.){c+=uHaz*4.*(1.-sat(vSd.y*2.));}`
     : `float rim=pow(1.-max(dot(N,o.v),0.),2.);c+=o.alb*rim*.6;`}
   ${OUT(o.blend ?? 'opaque')}}`,

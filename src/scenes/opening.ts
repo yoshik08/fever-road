@@ -9,7 +9,7 @@ import { bed, cockpit, frontDoor, ground, hatchback, hatchbackWheels, house, ste
 
 // ------------------------------------------------------------------ the road to her house
 
-interface Night {
+export interface Night {
   robin: Actor;
   wren: Actor;
   lull: Lull;
@@ -17,7 +17,7 @@ interface Night {
   steer: THREE.IUniform<number>;
   phone: THREE.IUniform<number>;
 }
-const nights = new WeakMap<World, Night>();
+export const nights = new WeakMap<World, Night>();
 
 /** Where the car stops, in metres of road. */
 export const STOP = 420;

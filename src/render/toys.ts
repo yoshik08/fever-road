@@ -57,7 +57,7 @@ export const toyState = (): ToyState => ({
 });
 
 /** Kinds of surface, in the fourth number of a part's material. */
-const K = { plain: 0, ball: 1, upper: 2, lower: 3, lash: 4, knit: 5, tube: 6, bulb: 7, fuel: 8, flame: 9, pane: 10, mask: 11, button: 12, cloth: 13, spark: 14, frame: 15 } as const;
+const K = { plain: 0, ball: 1, upper: 2, lower: 3, lash: 4, knit: 5, tube: 6, bulb: 7, fuel: 8, flame: 9, pane: 10, mask: 11, button: 12, cloth: 13, spark: 14, frame: 15, leaf: 16 } as const;
 const mat = (kind: keyof typeof K, gloss = 0.2, glow = 0): Mat => [0, gloss, glow, K[kind]];
 
 const HEAD = /* glsl */ `
@@ -202,7 +202,7 @@ void main(){
     float hi=smoothstep(.15,.04,abs(N.x+.55));emi+=vec3(.8)*hi*.5;gloss=.9;fuzz=.3;
   }else if(k<9.5){float y=sat(-l.y);vec3 f=mix(vec3(1.5,1.35,.9),mix(vec3(1.5,.62,.12),vec3(1.3,.15,.10),smoothstep(.4,1.,y)),smoothstep(.0,.35,y));al=smoothstep(1.02,.55,y)*smoothstep(.02,.2,uA.y);gl_FragColor=done(f*al,al*.9);return;}
   else if(k<10.5){ // a window, dark or lit
-    vec3 night=mix(vec3(.10,.08,.24),vec3(.20,.16,.42),l.y*.5+.5);vec2 q=l.xy;float cu=smoothstep(.44,.66,abs(q.x)+.05*sin(q.y*9.));vec3 warm=mix(vec3(1.5,1.02,.50),vec3(1.15,.42,.20),cu);
+    vec3 night=mix(vec3(.10,.08,.24),vec3(.20,.16,.42),l.y*.5+.5);vec2 q=(l.xy-vec2(0.,.42))*1.7;float cu=smoothstep(.44,.66,abs(q.x)+.05*sin(q.y*9.));vec3 warm=mix(vec3(1.5,1.02,.50),vec3(1.15,.42,.20),cu);
     float fl=.94+.06*sin(uTime*7.+uB.x*9.);alb=mix(night,vec3(.4,.2,.05),uA.x);emi=mix(uC2*.35*uA.y*(.6+.4*sin(uTime*5.)),warm*fl,uA.x);gloss=.8;fuzz=0.;}
   else if(k<11.5){ // somebody waits
     float front=smoothstep(.1,.3,vR.z);alb=vec3(.90,.86,.97);float ax=abs(l.x);vec2 e=vec2(ax-.34,l.y-.10);float op=uA.x;
@@ -216,7 +216,8 @@ void main(){
     float th=smoothstep(.06,.03,min(abs(l.x-l.y),abs(l.x+l.y)))*step(r,.36);alb=mix(alb,vec3(1.,.95,.85),th);gloss=.6;}
   else if(k<13.5){vec2 q=vec2(atan(l.x,l.z)*2.2,l.y*vC.r*2.);alb=cloth(q,floor(vC.g*4.),mix(uC1,vec3(1.),.10),mix(uC2,vec3(1.),.35));if(vC.b>.5)alb=cloth(q,floor(vC.g*4.),vec3(1.,.95,.88),mix(uC1,vec3(1.),.15));gloss=.12;fuzz=1.1;}
   else if(k<14.5){float a=smoothstep(.0,.9,N.z);gl_FragColor=done(mix(vec3(1.5,.30,.04),vec3(1.7,1.05,.35),a*a),1.);return;}
-  else {alb=vec3(1.,.93,.82)*(.92+.08*sin(l.y*22.));gloss=.25;fuzz=.6;}
+  else if(k<15.5){alb=vec3(1.,.93,.82)*(.92+.08*sin(l.y*22.));gloss=.25;fuzz=.6;}
+  else {alb=mix(mix(vec3(.20,.15,.36),vec3(.34,.25,.52),step(.4,alb.r)),alb,max(uA.x,uA.y*.55));gloss=.5;fuzz=.4;}
   gl_FragColor=done(lit(alb,N,gloss,fuzz)+emi,al);
 }`;
 
@@ -327,17 +328,17 @@ function flame(): Kit {
   return k;
 }
 
-function windowKit(): Kit {
+function doorKit(): Kit {
   const k = new Kit();
   const f = { c: CREAM, m: mat('frame', 0.25) };
-  k.plane(1.5, 1.9, { p: [0, 0, 0.02], m: mat('pane', 0.8) });
-  for (const s of [-1, 1]) {
-    k.rbox(0.26, 2.24, 0.34, 0.1, { ...f, p: [s * 0.8, 0, 0] }, 2);
-    k.rbox(1.86, 0.26, 0.34, 0.1, { ...f, p: [0, s * 1.0, 0] }, 2);
-  }
-  k.rbox(0.13, 1.9, 0.2, 0.05, { ...f, p: [0, 0, 0.06] }, 1);
-  k.rbox(1.5, 0.13, 0.2, 0.05, { ...f, p: [0, 0.1, 0.06] }, 1);
-  k.rbox(2.1, 0.2, 0.55, 0.08, { ...f, p: [0, -1.14, 0.08] }, 2);
+  for (const s of [-1, 1]) k.rbox(0.26, 2.3, 0.34, 0.1, { ...f, p: [s * 0.74, 0, 0] }, 2);
+  k.rbox(1.76, 0.28, 0.36, 0.1, { ...f, p: [0, 1.08, 0] }, 2);
+  k.rbox(1.9, 0.2, 0.55, 0.08, { ...f, p: [0, -1.14, 0.06] }, 2);
+  k.rbox(1.26, 1.96, 0.16, 0.05, { p: [0, -0.06, 0], c: 0xd23a30, m: mat('leaf', 0.5) }, 2);
+  k.plane(0.74, 0.62, { p: [0, 0.42, 0.09], m: mat('pane', 0.8) });
+  for (const y of [0.09, 0.75]) k.rbox(0.92, 0.1, 0.1, 0.04, { p: [0, y, 0.08], c: 0x8a1c18, m: mat('leaf', 0.5) }, 1);
+  for (const x of [-0.42, 0, 0.42]) k.rbox(x === 0 ? 0.07 : 0.1, 0.74, 0.1, 0.04, { p: [x, 0.42, 0.08], c: 0x8a1c18, m: mat('leaf', 0.5) }, 1);
+  k.ball(0.1, { p: [0.42, -0.22, 0.14], c: 0xffd45a, m: mat('plain', 0.8) }, 12, 8);
   return k;
 }
 
@@ -523,7 +524,7 @@ export class Toys {
     };
     const eye = skin(eyeKit());
     for (let i = 0; i < 4; i++) this.eyes.push(toy(eye, 3.2));
-    const win = skin(windowKit());
+    const win = skin(doorKit());
     for (let i = 0; i < 6; i++) this.windows.push(toy(win, 2));
     this.mine = toy(win, 3);
     this.maskToy = toy(skin(maskKit()), 2.6);

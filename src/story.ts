@@ -236,8 +236,8 @@ export const REACT = {
   air: ['You are allowed to come down whenever you like.', 'Technically this is flying. Do not tell the road.', 'Long enough for a sandwich.'],
   delirium: ['Forty-two. That is not a temperature, that is an address.', 'Nothing is solid. Off you go.', 'You are the thing now. Let them do the swerving.'],
   rail: ['That is the edge. It is there on purpose.', 'The rail is not a friend. It is more of a colleague.'],
-  missed: ['The window went by. There will be another one, further on.', 'You drove past it. It is all right. It is patient.'],
-  gone: ['There was a window in that one. Next time.'],
+  missed: ['The door went by. There will be another one, further on.', 'You drove past it. It is all right. It is patient.'],
+  gone: ['There was a door in that one. Next time.'],
 } as const;
 
 /** Wren, on the last road. Seconds, then words. */
@@ -272,7 +272,7 @@ export function lesson(step: StepId, b: Bindings, how: 'keys' | 'pad' | 'touch')
     case 'ramp': return { do: 'Take the ramp, then let go of the wheel', why: 'It carries you through the rings by itself. Catch all three and you come out flying.' };
     case 'eyes': return { do: 'Top right: your three eyes', why: 'Every crash shuts one. With all three shut you are pulled under, back to the start of the dream. A new dream opens one again, and so does clean driving.' };
     case 'fever': return { do: 'Bottom left: your fever', why: 'It multiplies your score. At 42 degrees you go straight through everything for eight seconds.' };
-    case 'window': return { do: 'That lit window is what you are here for', why: 'Every dream hides one, with something true in it. Whoever waits at the end of the night gets weaker with every window you light.' };
+    case 'window': return { do: 'That door is what you are here for. Straight through it', why: 'Every dream has one, and behind it is something you have locked away. After the night you see what it was. Whoever waits at the end gets weaker with every door.' };
   }
 }
 

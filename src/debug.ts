@@ -141,7 +141,7 @@ export function installDebug(game: Game, audio: (reset?: boolean) => unknown, ta
     },
     flip,
     until,
-    films: () => FILMS.map((f) => ({ id: f.id, seconds: f.seconds, splices: f.splices.map((s) => s.at) })),
+    films: () => FILMS.map((f) => ({ id: f.id, seconds: f.seconds, splices: f.splices.map((s) => s.at), marks: f.marks ?? [] })),
     /** Opens a film, waits until all its sets stand, and freezes it. `at` moves it to one moment. */
     film: async (id: string) => {
       const f = FILMS.find((x) => x.id === id);

@@ -193,6 +193,13 @@ button.rung:focus { background: var(--hot); color: #120608; }
 .subs .lull { color: #a9b4ff; letter-spacing: .06em; }
 .subs small { position: absolute; right: 26px; bottom: 6px; font-size: 16px; visibility: hidden; }
 .subs.ask small { visibility: visible; }
+.chapter { position: absolute; left: max(4vw, 26px); bottom: 100%; margin-bottom: 9vh; display: grid; justify-items: start; gap: 6px; visibility: hidden; text-align: left; }
+.chapter small { position: static; visibility: inherit; font-size: clamp(16px, 1.4vw, 22px); color: #ffcf8a; text-shadow: 0 1px 3px #000; }
+.chapter .word { height: clamp(30px, 4.4vw, 66px); }
+.chapter.on { visibility: visible; animation: chapter 4.2s both; }
+.chapter.lie small, .chapter.lie .front { color: #a9b4ff; stroke: #a9b4ff; }
+.chapter.lie small { stroke: none; }
+@keyframes chapter { 0%, 22% { opacity: 0; transform: translateX(-18px); } 34% { opacity: 1; transform: none; } 84% { opacity: 1; } 100% { opacity: 0; } }
 .layer.film { display: none; }
 .logo { position: absolute; inset: 0; display: grid; place-items: center; visibility: hidden; pointer-events: none; }
 .logo.warming { visibility: visible; opacity: .006; }

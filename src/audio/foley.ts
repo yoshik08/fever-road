@@ -238,6 +238,38 @@ export class Foley {
       case 'birds':
         for (let i = 0; i < 16; i++) tone(c, t + i * 0.43 + (i % 3) * 0.12, { f: 2600 + ((i * 531) % 1400), to: 3900 + ((i * 311) % 900), v: 0.026, a: 0.01, d: 0.03, time: 0.09, out: this.wet });
         break;
+      case 'knock':
+        // Knuckles on wood, on tin or on a blanket
+        for (let i = 0; i < Number(a ?? 3); i++) {
+          const at = t + i * 0.27;
+          const tin = b === 'tin';
+          kick(c, at, tin ? 0.85 : 0.75, out, tin ? 92 : 70);
+          hiss(c, n, at, { v: tin ? 0.34 : 0.26, type: 'bandpass', f: tin ? 620 : 980, q: tin ? 3 : 1.6, d: 0.03, out });
+          if (tin) for (const f of [187, 311]) tone(c, at, { type: 'triangle', f, v: 0.09, a: 0.001, d: 0.12, time: 0.3, out: this.wet });
+        }
+        break;
+      case 'phone':
+        for (let i = 0; i < Number(a ?? 1); i++) for (let j = 0; j < 14; j++) tone(c, t + i * 2.4 + j * 0.05 + (j > 6 ? 0.18 : 0), { type: 'triangle', f: j % 2 ? 1480 : 1180, v: 0.05, a: 0.001, d: 0.03, time: 0.05, out: this.wet });
+        break;
+      case 'train':
+        for (let i = 0; i < 16; i++) for (const d of [0, 0.11]) kick(c, t + i * 0.34 + d, 0.5 * Math.min(1, (i + 2) / 5), out, 58);
+        hiss(c, n, t, { v: 0.4, type: 'bandpass', f: 300, to: 900, q: 0.6, a: 1.2, d: 1.2, sweep: 4.5, out });
+        break;
+      case 'bell':
+        for (let i = 0; i < Number(a ?? 6); i++) tone(c, t + i * 0.42, { type: 'triangle', f: i % 2 ? 740 : 880, v: 0.07, a: 0.001, d: 0.12, time: 0.3, out: this.wet });
+        break;
+      case 'engineoff':
+        tone(c, t, { type: 'sawtooth', f: 74, to: 30, v: 0.22, a: 0.02, d: 0.14, time: 0.9, out });
+        this.cue('tick');
+        break;
+      case 'radio':
+        VOICES.reed(c, { f: hz(65), t, dur: 0.5, v: 0.5, out: this.wet });
+        [69, 72, 74, 72, 69, 67].forEach((m, i) => VOICES.reed(c, { f: hz(m), t: t + 0.5 + i * 0.34, dur: 0.3, v: 0.5, out: this.wet }));
+        hiss(c, n, t, { v: 0.05, type: 'bandpass', f: 1900, q: 0.8, a: 0.05, d: 1.4, out });
+        break;
+      case 'watches':
+        for (let i = 0; i < 40; i++) tone(c, t + i * 0.061 + ((i * 7) % 5) * 0.011, { type: 'square', f: 2600 + ((i * 397) % 1900), v: 0.008, d: 0.005, out });
+        break;
       case 'thud':
         kick(c, t, 1, out, 34);
         hiss(c, n, t, { v: 0.2, type: 'lowpass', f: 420, to: 90, d: 0.12, out });
@@ -264,7 +296,7 @@ export class Foley {
     if (!who || who === 'you') return;
     const c = this.ctx;
     const syllables = Math.max(1, (text.toLowerCase().match(/[aeiouy]+/g) ?? []).length);
-    const [base, wide, rate, v, cut] = who === 'wren' ? [228, 0.16, 0.135, 0.13, 3200] : who === 'robin' ? [128, 0.12, 0.15, 0.12, 2400] : [74, 0.05, 0.27, 0.2, 1500];
+    const [base, wide, rate, v, cut] = who === 'wren' ? [228, 0.16, 0.135, 0.13, 3200] : who === 'robin' ? [128, 0.12, 0.15, 0.12, 2400] : who === 'dad' ? [102, 0.09, 0.17, 0.11, 1300] : [74, 0.05, 0.27, 0.2, 1500];
     let t = c.currentTime + 0.06;
     let seed = text.length * 7 + text.charCodeAt(0);
     const rnd = (): number => ((seed = (seed * 48271 + 11) % 2147483647) / 2147483647);

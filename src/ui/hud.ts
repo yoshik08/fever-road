@@ -6,11 +6,12 @@ import type { SimEvent } from '../sim/types';
 import { clamp } from '../core/math';
 import { CALLS, DRIVE_HOME, HURT, LEAKS, lesson, LULL, MEMORY, MORE, REACT, SURFACE, TRUTH, VOICE } from '../story';
 import { LESSON_STEPS } from '../sim/lesson';
+import { chapterOf, SLAMMED } from '../doors';
 import { h } from './dom';
 import { FeverText, strokeWord } from './type';
 
-/** The lit window, as a sign: dark until this dream's memory is found. */
-export const pane = (): string => '<svg viewBox="0 0 22 26"><rect class="g" x="2.5" y="2.5" width="17" height="21"/><path class="f" d="M2 2H20V24H2ZM11 2V24M2 13H20"/></svg>';
+/** A door, as a sign: dark until he has been through it. */
+export const pane = (): string => '<svg viewBox="0 0 22 26"><rect class="g" x="3.5" y="1.5" width="15" height="23"/><path class="f" d="M3 1H19V25H3ZM7 5H15V12H7ZM15.4 15.6V16.6"/></svg>';
 
 /** Whoever waits at the end of the night. */
 export const maskIcon = (): string => '<svg viewBox="0 0 24 30"><path class="f" d="M12 1Q22 1 22 12Q22 21 12 29Q2 21 2 12Q2 1 12 1Z"/><path class="e" d="M5.5 12.5Q8 15 10.4 12.5M13.6 12.5Q16 15 18.5 12.5M10 21.5Q12 20.4 14 21.5"/></svg>';
@@ -28,7 +29,7 @@ const heatOf = (n: number): (typeof HEAT)[number] => HEAT.find(([from]) => n >= 
 const HURRY: Record<number, string> = { 6: 'faster', 12: 'faster faster', 20: 'late late late', 32: 'the wheels are talking', 48: 'who are you running from' };
 const STITCHES = 16;
 /** Size and colour of the words that fly off the car. */
-const POPS: Record<string, [size: number, color: string]> = { '': [18, '#fff3df'], cool: [18, '#b8efff'], hot: [18, '#ffb08a'], shard: [24, '#ffd6fb'], huge: [92, '#fff36b'] };
+const POPS: Record<string, [size: number, color: string]> = { '': [18, '#fff3df'], cool: [18, '#b8efff'], hot: [18, '#ffb08a'], shard: [24, '#ffd6fb'], door: [46, '#ffcf8a'], huge: [92, '#fff36b'] };
 
 /** In-run display. What hangs and stands about are toys (`render/toys.ts`); this feeds them, and does the talking. */
 export class Hud {
@@ -150,7 +151,7 @@ export class Hud {
     this.ruleAt = this.game.time + wait;
   }
 
-  /** `plain` is her real voice, `memory` a lit window. Both outrank jokes. */
+  /** `plain` is her real voice, `memory` what she says at a door. Both outrank jokes. */
   say(text: string, seconds = 4.2, kind: '' | 'plain' | 'memory' | 'lull' = ''): void {
     const now = this.game.time;
     if (!this.game.save.settings.captions && kind !== 'memory') return;
@@ -238,7 +239,7 @@ export class Hud {
         this.pop('OUT OF THE WAY', 'huge');
         break;
       case 'weak':
-        this.say(`${e.lit} windows lit on the way here. It starts ${e.off} ${e.off === 1 ? 'hit' : 'hits'} weaker.`, 5, 'plain');
+        this.say(`${e.lit} doors open behind you. It starts ${e.off} ${e.off === 1 ? 'hit' : 'hits'} weaker.`, 5, 'plain');
         break;
       case 'near':
         this.pop(`${e.over ? 'over it' : 'close'} ${pts(100)}`);
@@ -336,17 +337,20 @@ export class Hud {
     this.chainOff = ms > 0 ? performance.now() + ms : 0;
   }
 
-  /** A window has been reached: the world goes quiet and she says it as it was. */
+  /** Through a door: the world goes quiet and she says it as it was. The other one minds. */
   private remember(): void {
     const id = this.game.sim.flip.def.id;
     const text = MEMORY[id];
     if (!text) {
-      this.say('Good. That was only a practice one. The real ones have something in them.', 5.5, 'memory');
+      this.say('Good. That was only a practice one. The real ones have something behind them.', 5.5, 'memory');
       return;
     }
     const known = this.game.save.memories.includes(id);
-    this.pop(known ? 'you know this one' : 'a window lights up', 'shard');
-    this.say(text, Math.min(9, 4 + text.length * 0.035), 'memory');
+    const ch = chapterOf(id);
+    this.pop(ch ? ch.title : known ? 'you know this one' : 'a door gives way', 'door');
+    const hold = Math.min(9, 4 + text.length * 0.035);
+    this.say(text, hold, 'memory');
+    if (ch && !known) this.taunt(this.fresh(SLAMMED), hold + 0.3, 3.2);
     this.captionAt = this.game.time + 15;
   }
 
@@ -494,7 +498,7 @@ export class Hud {
         e.state = i < at ? 'past' : i === at && f.plan.index > 0 ? 'now' : 'next';
       });
     }
-    // With his ears free he is told which way the window is.
+    // With his ears free he is told which way the door is.
     if (g.powers.magnet && !g.flip.remembered) {
       const e = g.entities.find((x) => x.kind === 'memory' && x.hit < 0 && x.s > g.car.s);
       if (e && e.s - g.car.s < g.car.speed * 3.6 && this.called !== String(e.id)) {

@@ -44,7 +44,10 @@ game.onLine = (l) => {
   ui.subtitle(l);
   sound.speak(l.text, l.who ?? '');
 };
-game.onCue = (name) => sound.film(name);
+game.onCue = (name) => {
+  if (name.startsWith('head:')) ui.chapter(name);
+  else sound.film(name);
+};
 const curtain = game.onFilm;
 game.onFilm = (f) => {
   curtain(f);

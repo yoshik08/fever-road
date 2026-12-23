@@ -2,11 +2,13 @@ import { titleCode, type Game } from '../game';
 import type { Command } from '../core/input';
 import { dailyCode, parseCode } from '../core/rng';
 import { ACTIONS, ACTION_NAMES, defaultBindings, labelOf, PAD_SLOT, RESERVED, type Action } from '../core/bindings';
+import { CHAPTERS, chapterOf, type Chapter } from '../doors';
 import { DREAMS, HOME, WINDOWS } from '../flips';
 import { MEMORY, SURFACE, TRUTH } from '../story';
 import { next, nightOf, nightRun } from '../campaign';
 import { awake, LAST, LENGTH, NIGHTS, rankOf, type Rank } from '../nights';
 import { BEDSIDES, LAST_STRING } from '../scenes/bedside';
+import { doorFilm, KNOCK } from '../scenes/doors';
 import { FINALE } from '../scenes/finale';
 import { asleep, type RoomState } from '../scenes/room';
 import type { Film, Line } from '../scenes/film';
@@ -111,7 +113,9 @@ export class Ui {
   // ---------------------------------------------------------------- films
 
   private words = h('p');
-  private subs = h('div', { class: 'subs', role: 'status' }, this.words, h('small', {}, 'again to skip'));
+  private ask = h('small', {}, 'again to skip');
+  private head = h('div', { class: 'chapter' });
+  private subs = h('div', { class: 'subs', role: 'status' }, this.head, this.words, this.ask);
   private logo = h('div', { class: 'logo', 'aria-hidden': 'true' }, roadSign(['FEVER', 'ROAD'], { label: 'Fever Road' }));
   private lineOff = 0;
   private askedAt = -1e9;
@@ -119,7 +123,15 @@ export class Ui {
   private curtain(f: Film | null): void {
     this.subs.className = f ? 'subs on' : 'subs';
     this.words.textContent = '';
+    this.head.className = 'chapter';
     this.askedAt = -1e9;
+    // A film in chapters says how to get on, and then leaves it at that.
+    const parts = (f?.marks?.length ?? 0) > 0;
+    this.ask.textContent = parts ? 'Enter: next door. Esc: enough' : 'again to skip';
+    if (parts) {
+      this.askedAt = performance.now() + 3400;
+      this.subs.classList.add('ask');
+    }
     this.host.classList.toggle('driving', f !== null);
   }
 
@@ -130,9 +142,24 @@ export class Ui {
     this.lineOff = performance.now() + l.hold * 1000;
   }
 
-  /** The first press asks, the second one skips. */
-  private skip(): void {
+  /** The name of a door, `head:6:0:The Knock`. A lie has the same name in the wrong colour. */
+  chapter(cue: string): void {
+    const [, n, lie, ...title] = cue.split(':');
+    this.words.className = '';
+    this.head.className = 'chapter';
+    void this.head.offsetWidth;
+    this.head.replaceChildren(h('small', {}, `Door ${n}${lie === '1' ? ', still shut' : ''}`), strokeWord(title.join(':'), 1.7));
+    this.head.className = `chapter on ${lie === '1' ? 'lie' : ''}`;
+  }
+
+  /** The first press asks, the second one skips. In a film with chapters every press is the next one. */
+  private skip(all = false): void {
     const now = performance.now();
+    if (this.game.cinema?.film.marks) {
+      if (all || !this.game.cinema.hop()) this.game.cutFilm();
+      this.words.className = '';
+      return;
+    }
     if (now - this.askedAt < 2600) this.game.cutFilm();
     else {
       this.askedAt = now;
@@ -277,7 +304,7 @@ export class Ui {
     if (e.type === 'pickup' && e.kind === 'memory') this.light(this.game.sim.flip.def.id);
   }
 
-  /** Written down at once. Waking up, giving up or closing the tab cannot put a window out again. */
+  /** Written down at once. Waking up, giving up or closing the tab cannot shut a door again. */
   private light(id: string): void {
     const s = this.game.save;
     if (!MEMORY[id] || s.memories.includes(id)) return;
@@ -337,7 +364,7 @@ export class Ui {
     const g = this.game;
     this.stir();
     if (this.screen === 'film') {
-      if (c === 'confirm' || c === 'pause' || c === 'back') this.skip();
+      if (c === 'confirm' || c === 'pause' || c === 'back') this.skip(c !== 'confirm');
       return;
     }
     if (c === 'photo') {
@@ -578,7 +605,37 @@ export class Ui {
     };
     if (!fresh) return show();
     if (night.n < LAST) g.roll(BEDSIDES[night.n - 1] as Film, show);
-    else g.roll(LAST_STRING, () => this.goHome());
+    // What is behind the doors of the last night has to be seen before he goes.
+    else {
+      const five = this.tale(night.n);
+      g.roll(LAST_STRING, () => g.roll(five, () => this.goHome()));
+      g.preload(five);
+    }
+  }
+
+  private opened(id: string): boolean {
+    return this.game.save.memories.includes(id);
+  }
+
+  /** The film behind the doors of one night, or of every night up to it. A door that is still shut gets the other version. */
+  private tale(night: number, from = night): Film {
+    return doorFilm(CHAPTERS.filter((c) => c.night >= from && c.night <= night), (id) => this.opened(id));
+  }
+
+  /** As far as the last door he has been through. */
+  private soFar(): Chapter[] {
+    const last = CHAPTERS.findLastIndex((c) => this.opened(c.id));
+    return CHAPTERS.slice(0, last + 1);
+  }
+
+  /** Watches a film and comes back to this screen. */
+  private watch(film: Film, back: Screen, view: 'title' | 'wide' = 'wide'): void {
+    const g = this.game;
+    g.roll(film, () => {
+      g.rest(back === 'night' ? 'rest' : 'title', view);
+      this.overSince = performance.now();
+      this.open(back);
+    });
   }
 
   /** The first drive, one thing at a time. */
@@ -603,18 +660,22 @@ export class Ui {
 
   private arrive(): void {
     const g = this.game;
-    g.roll(FINALE, () => {
+    const end = (): void => {
       g.save.home++;
       g.persist();
       g.rest('rest', 'title');
       this.open('ending');
-    });
+    };
+    // Thirty doors, and then there is one more knock.
+    const all = CHAPTERS.every((c) => this.opened(c.id));
+    g.roll(FINALE, all ? () => g.roll(KNOCK, end) : end);
+    if (all) g.preload(KNOCK);
   }
 
   /** The end, with everything it took. */
   private creditsScreen(): Node[] {
     const s = this.game.save;
-    const lit = s.memories.length;
+    const open = CHAPTERS.filter((c) => this.opened(c.id)).length;
     const total = Object.values(s.results).reduce((a, r) => a + r.score, 0);
     const unders = Object.values(s.results).reduce((a, r) => a + r.unders, 0);
     const secs = Object.values(s.results).reduce((a, r) => a + r.seconds, 0);
@@ -622,13 +683,13 @@ export class Ui {
       h('div', { class: 'result credits' },
         h('section', {},
           roadSign(['FEVER', 'ROAD'], { label: 'Fever Road' }),
-          h('p', { class: 'say' }, lit < WINDOWS.length ? `Wren has ${WINDOWS.length - lit} more stories, if you would like to hear them.` : 'That was every single story she had.'),
+          h('p', { class: 'say' }, open < CHAPTERS.length ? `${CHAPTERS.length - open} ${CHAPTERS.length - open === 1 ? 'door is' : 'doors are'} still shut, and he has told you what is behind ${CHAPTERS.length - open === 1 ? 'it' : 'them'}. Do not believe him.` : 'Three. And then two.'),
           this.house()),
         h('section', {},
           h('small', {}, 'Five nights'),
           h('div', { class: 'huge-score' }, countUp(total, 76, () => this.sounds.ui('tick'), () => this.sounds.ui('stamp'))),
           h('div', { class: 'ranks' }, ...NIGHTS.map((n) => h('b', { class: `rank small ${s.results[n.n]?.rank ?? ''}` }, s.results[n.n]?.rank ?? ''))),
-          this.facts([['Driven', km(s.totals.distance)], ['Asleep for', clock(secs)], ['Pulled under', String(unders)], ['Near misses', num(s.totals.nears)], ['Windows', `${lit} of ${WINDOWS.length}`], ['Sheep', num(s.totals.sheep)]]),
+          this.facts([['Driven', km(s.totals.distance)], ['Asleep for', clock(secs)], ['Pulled under', String(unders)], ['Near misses', num(s.totals.nears)], ['Doors', `${open} of ${CHAPTERS.length}`], ['Sheep', num(s.totals.sheep)]]),
           h('nav', { class: 'menu' }, this.btn('Get up', () => this.toTitle(), { first: true })))),
     ];
   }
@@ -701,23 +762,25 @@ export class Ui {
     ];
   }
 
-  /** The house at the end of the road: one window for every dream that hides one. */
+  /** The house at the end of the road: one light for every door he has been through. */
   private house(): HTMLElement {
     const lit = new Set(this.game.save.memories);
-    // Thirty-seven windows happen to make a house with a pointed roof. They light from the ground floor up.
-    const all = [...WINDOWS].reverse();
+    // Thirty lights happen to make a house with a pointed roof. They come on from the ground floor up.
+    const all = [...CHAPTERS].reverse();
     let i = 0;
-    const rows = [1, 3, 5, 7, 7, 7, 7].map((n) => h('div', {}, ...all.slice(i, (i += n)).map((f) => {
+    const rows = [1, 3, 5, 7, 7, 7].map((n) => h('div', {}, ...all.slice(i, (i += n)).map((f) => {
       const w = h('span', { class: lit.has(f.id) ? 'pane on lit' : 'pane on' });
       w.innerHTML = pane();
       return w;
     })));
-    return h('div', { class: 'house', role: 'img', 'aria-label': `${lit.size} of ${WINDOWS.length} windows lit` }, ...rows, h('p', {}, `${lit.size} of ${WINDOWS.length} lit`));
+    const n = CHAPTERS.filter((c) => lit.has(c.id)).length;
+    return h('div', { class: 'house', role: 'img', 'aria-label': `${n} of ${CHAPTERS.length} doors open` }, ...rows, h('p', {}, `${n} of ${CHAPTERS.length} open`));
   }
 
   private titleScreen(): Node[] {
     const s = this.game.save;
     const seen = DREAMS.filter((f) => s.seen[f.id]).length;
+    const open = CHAPTERS.filter((c) => this.opened(c.id)).length;
     const at = next(s);
     const night = nightOf(at.night);
     const done = s.nights >= LAST;
@@ -735,8 +798,9 @@ export class Ui {
       h('nav', { class: 'menu' },
         story,
         this.btn('Five nights', () => this.open('nights', true), { first: s.home > 0 }),
+        open > 0 ? this.btn('Behind the doors', () => this.watch(doorFilm(this.soFar(), (id) => this.opened(id)), 'title', 'title'), { hint: `${open} of ${CHAPTERS.length} open. From the start` }) : null,
         this.btn('Just dream', () => this.open('endless', true), { hint: 'no story, no end' }),
-        this.btn('Windows and dreams', () => this.open('codex', true), { hint: `${s.memories.length} of ${WINDOWS.length} lit, ${seen} of ${DREAMS.length} seen` }),
+        this.btn('Doors and dreams', () => this.open('codex', true), { hint: `${s.memories.length} of ${WINDOWS.length} open, ${seen} of ${DREAMS.length} seen` }),
         this.btn('Settings and controls', () => this.open('settings', true))),
     ];
   }
@@ -802,6 +866,9 @@ export class Ui {
     });
     const gift = n.gift && r.fresh ? h('div', { class: 'gift' }, h('small', {}, 'From now on'), h('b', {}, n.gift.name), h('p', {}, n.gift.text.replace('{slip}', this.keyFor('slip')))) : null;
     const more = s.nights < LAST && n.n === s.nights;
+    // Woven while he reads the numbers, so that the first door opens at once.
+    const tonight = this.tale(n.n);
+    this.game.preload(tonight);
     const found = this.news.slice(-2).map((id) => {
       const w = h('span', { class: 'pane on lit' });
       w.innerHTML = pane();
@@ -813,14 +880,16 @@ export class Ui {
           h('div', { class: 'titled' }, h('div', {}, h('small', {}, `Night ${n.n}`), strokeWord(n.title, 1.7, 'head')), stamp),
           h('div', { class: 'huge-score' }, score),
           h('p', { class: 'say' }, rankLine(r.rank as Rank)),
-          this.facts([['Windows', `${r.windows} of ${r.of}`], ['Longest chain', `×${r.chain}`], ['Pulled under', r.unders === 0 ? 'never' : String(r.unders)], ['Time', clock(r.seconds)], ['Near misses', String(r.nears)], ['Best', r.record ? 'new' : grouped(s.results[n.n]?.score ?? r.score)]]),
+          this.facts([['Doors', `${r.windows} of ${r.of}`], ['Longest chain', `×${r.chain}`], ['Pulled under', r.unders === 0 ? 'never' : String(r.unders)], ['Time', clock(r.seconds)], ['Near misses', String(r.nears)], ['Best', r.record ? 'new' : grouped(s.results[n.n]?.score ?? r.score)]]),
           found.length ? h('ul', { class: 'lit' }, ...found) : null),
         h('section', {},
           gift,
           wakeBar(r.from, r.to),
           r.unlocked.length ? h('ul', { class: 'unlocks' }, ...r.unlocked.slice(0, 4).map((u) => h('li', {}, describe(u)))) : null,
           h('nav', { class: 'menu' },
-            more ? this.btn(`Night ${s.nights + 1}`, () => this.sleep(s.nights + 1, 0), { first: true, hint: nightOf(s.nights + 1).title.toLowerCase() }) : s.nights >= LAST ? this.btn('Drive home', () => this.goHome(), { first: true }) : this.btn('Go on', () => this.fallAsleep(), { first: true }),
+            this.btn('Behind tonight\'s doors', () => this.watch(tonight, 'night'), { first: true, hint: r.windows === r.of ? 'all of them open' : `${r.windows} open, ${r.of - r.windows} still shut` }),
+            n.n > 1 ? this.btn('From the first door', () => this.watch(this.tale(n.n, 1), 'night'), { hint: 'the whole story so far' }) : null,
+            more ? this.btn(`Night ${s.nights + 1}`, () => this.sleep(s.nights + 1, 0), { hint: nightOf(s.nights + 1).title.toLowerCase() }) : s.nights >= LAST ? this.btn('Drive home', () => this.goHome()) : this.btn('Go on', () => this.fallAsleep()),
             this.btn('This night again', () => this.sleep(n.n, 0)),
             this.btn('Five nights', () => this.open('nights', true)),
             this.btn('Rest', () => this.toTitle(), { key: 'Esc' })))),
@@ -835,7 +904,7 @@ export class Ui {
     return [
       h('div', { class: 'card' },
         strokeWord('Held breath', 1.7, 'head'),
-        h('p', { class: 'dim' }, night ? `Night ${night.n}, dream ${game.stop + 1} of ${LENGTH}. ${g.flip.def.name}.` : `${g.flip.def.name}. ${game.save.memories.length} of ${WINDOWS.length} windows lit.`),
+        h('p', { class: 'dim' }, night ? `Night ${night.n}, dream ${game.stop + 1} of ${LENGTH}. ${g.flip.def.name}.` : `${g.flip.def.name}. ${game.save.memories.length} of ${WINDOWS.length} doors open.`),
         h('nav', { class: 'menu' },
           this.btn('Exhale', () => game.pause(false), { first: true, key: 'Esc' }),
           teaching ? this.btn('Skip the lesson', () => {
@@ -925,8 +994,9 @@ export class Ui {
       if (!f) info.replaceChildren(h('b', {}, '???'), h('p', {}, 'You have not dreamt this one yet.'));
       else {
         const lit = s.memories.includes(f.id);
-        const truth = lit ? MEMORY[f.id] : f.kind !== 'normal' ? TRUTH[f.id] : 'There is a lit window in this one. You have not reached it yet.';
-        info.replaceChildren(h('b', {}, f.name), h('p', { class: lit || f.kind !== 'normal' ? 'true' : 'dim' }, truth ?? ''), h('small', {}, `${f.twist} Dreamt ${s.seen[f.id]} times.`));
+        const truth = lit ? MEMORY[f.id] : f.kind !== 'normal' ? TRUTH[f.id] : 'There is a door in this one. You have not been through it yet.';
+        const ch = lit ? chapterOf(f.id) : undefined;
+        info.replaceChildren(h('b', {}, ch ? `${f.name}. Door ${ch.n}: ${ch.title}` : f.name), h('p', { class: lit || f.kind !== 'normal' ? 'true' : 'dim' }, truth ?? ''), h('small', {}, `${ch ? 'Enter goes through it again. ' : ''}${f.twist} Dreamt ${s.seen[f.id]} times.`));
       }
     };
     const cards = [...DREAMS].sort((a, b) => a.order - b.order).map((f) => {
@@ -943,6 +1013,8 @@ export class Ui {
         art.append(w);
       }
       const b = h('button', { type: 'button', class: `flip ${known ? '' : 'locked'} ${f.kind}` }, art, h('span', {}, known ? f.name : '???'));
+      const ch = chapterOf(f.id);
+      if (ch && this.opened(f.id)) b.addEventListener('click', () => this.watch(doorFilm([ch], () => true), 'codex', 'title'));
       b.addEventListener('focus', () => tell(known ? f.id : null));
       b.addEventListener('pointerenter', () => tell(known ? f.id : null));
       return b;
@@ -953,7 +1025,7 @@ export class Ui {
     tell(null);
     return [
       h('div', { class: 'wide' },
-        h('header', {}, strokeWord('Windows', 1.7, 'head'), h('span', { class: 'dim' }, `${s.memories.length} of ${WINDOWS.length} lit, ${seen} of ${DREAMS.length} dreams seen`), this.btn('Back', () => this.back(), { key: 'Esc' })),
+        h('header', {}, strokeWord('Doors', 1.7, 'head'), h('span', { class: 'dim' }, `${s.memories.length} of ${WINDOWS.length} open, ${seen} of ${DREAMS.length} dreams seen`), this.btn('Back', () => this.back(), { key: 'Esc' })),
         h('div', { class: 'grid' }, ...cards),
         info,
         h('div', { class: 'mods' }, h('b', {}, 'Side effects'), ...mods, h('b', {}, words ? `Words the door knows you know: ${words}` : 'The title screen can hear you typing.'))),

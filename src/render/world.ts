@@ -565,7 +565,7 @@ export class World {
     geo.setAttribute('iA', a);
     geo.setAttribute('iB', b);
     const mat = entityMaterial(
-      { ...this.mat, blend: spec.blend ?? 'opaque', double: spec.double ?? false, flat: spec.flat ?? false }, isHazard(kind),
+      { ...this.mat, blend: spec.blend ?? 'opaque', double: spec.double ?? false, flat: spec.flat ?? false }, kind === 'memory' ? 'planks' : isHazard(kind),
       spec.vert ?? '', spec.frag ?? '', spec.lib ?? '', { uLoop: { value: new THREE.Vector2(1, 0) }, ...spec.uniforms },
     );
     const mesh = this.addMesh(geo, mat, (spec.blend ?? 'opaque') === 'opaque' ? -2 : 22);
@@ -820,21 +820,29 @@ const DEFAULT_SKINS: Record<Kind, SkinSpec> = {
   // The one thing every dream has in common: a window with the light on.
   memory: {
     geo: (k) => {
-      const f = 0x5a3416;
-      for (const s of [-1, 1]) k.rbox(0.2, 3.1, 0.3, 0.06, { p: [s * 1.2, 1.75, 0], c: f, m: M.gloss });
-      for (const y of [0.25, 3.25]) k.rbox(2.6, 0.2, 0.34, 0.06, { p: [0, y, 0], c: f, m: M.gloss });
-      k.rbox(2.9, 0.14, 0.7, 0.05, { p: [0, 0.14, 0.12], c: f, m: M.gloss });
-      k.box(0.1, 2.9, 0.16, { p: [0, 1.75, 0], c: f, m: M.gloss });
-      k.box(2.3, 0.1, 0.16, { p: [0, 1.75, 0], c: f, m: M.gloss });
-      k.plane(2.3, 2.9, { p: [0, 1.75, 0], m: M.glow(1) });
+      const f = { c: 0xf2e6cf, m: M.gloss };
+      for (const s of [-1, 1]) k.rbox(0.24, 3.4, 0.34, 0.06, { ...f, p: [s * 1.16, 1.7, 0] });
+      k.rbox(2.72, 0.26, 0.4, 0.06, { ...f, p: [0, 3.42, 0] });
+      k.rbox(2.9, 0.14, 0.8, 0.05, { ...f, p: [0, 0.07, 0.12] });
+      // The leaf, in planks, so that it can come apart in planks
+      for (let i = 0; i < 5; i++) {
+        const x = (i - 2) * 0.41;
+        for (const [y, h] of i === 0 || i === 4 ? [[0.86, 1.5], [2.44, 1.66]] : [[0.98, 1.74], [3.12, 0.3]]) k.rbox(0.395, h as number, 0.14, 0.03, { p: [x, y as number, 0], c: 0xc42a22, m: M.gloss }, 2);
+      }
+      for (const y of [1.88, 2.94]) k.rbox(1.24, 0.1, 0.2, 0.03, { p: [0, y, 0], c: 0x8a1c18, m: M.gloss }, 2);
+      k.rbox(0.09, 1.0, 0.18, 0.03, { p: [0, 2.41, 0], c: 0x8a1c18, m: M.gloss }, 2);
+      k.plane(1.16, 1.04, { p: [0, 2.41, 0.01], m: M.glow(1) });
+      k.ball(0.1, { p: [0.72, 1.5, 0.16], c: 0xffd76a, m: M.gold }, 14, 10);
+      k.rbox(0.44, 0.09, 0.05, 0.02, { p: [0, 1.3, 0.09], c: 0xffd76a, m: M.gold }, 2);
       k.cyl(0.16, 1.5, 60, { p: [0, 31, 0], m: M.glow(0.5) }, 14, 1, true);
     },
     double: true,
-    vert: 'if(position.y<4.){p*=1.35;p.xz=rot(sin(uTime*.9)*.22)*p.xz;}else p.xz*=1.7;p.y+=.12*sin(uTime*2.+b.y*6.);',
-    frag: `o.fog=.12;if(vM.z>.7){vec2 q=o.l.xy-vec2(0.,1.75);float cu=smoothstep(.55,1.1,abs(q.x)+.07*sin(q.y*9.));vec3 warm=mix(vec3(2.4,1.35,.42),vec3(1.5,.42,.16),cu);
+    vert: 'if(position.y<4.){p*=1.38;p.xz=rot(sin(uTime*.9)*.14)*p.xz;}else p.xz*=1.7;',
+    frag: `o.fog=.12;if(vM.z>.7){vec2 q=(o.l.xy-vec2(0.,2.41))*2.1;float cu=smoothstep(.75,1.2,abs(q.x)+.07*sin(q.y*9.));vec3 warm=mix(vec3(2.4,1.35,.42),vec3(1.5,.42,.16),cu);
       // Somebody is sitting inside, reading aloud
       float hd=smoothstep(.02,.0,length((q-vec2(.42,-.28))*vec2(1.,.9))-.27);float bd=smoothstep(.03,.0,length((q-vec2(.5,-1.25))*vec2(1.,.75))-.55);warm=mix(warm,vec3(.16,.05,.03),max(hd,bd)*.85);o.alb=vec3(0.);o.emi=warm*(1.05+.12*sin(uTime*7.)*(1.-uCalm));}
-      else if(vM.z>.3){float h=sat((o.l.y-4.)/52.);if(fract(gl_FragCoord.x*.5+gl_FragCoord.y*.25)>(1.-h)*.62)discard;o.alb=vec3(0.);o.emi=vec3(1.9,1.0,.28)*(1.-h);}`,
+      else if(vM.z>.3){float h=sat((o.l.y-4.)/52.);if(fract(gl_FragCoord.x*.5+gl_FragCoord.y*.25)>(1.-h)*.62)discard;o.alb=vec3(0.);o.emi=vec3(1.9,1.0,.28)*(1.-h);}
+      else{o.emi=o.alb*.26;float gap=smoothstep(.045,.0,abs(abs(o.l.x)-1.035))*step(abs(o.l.y-1.7),1.62)*step(o.sd.y,0.);o.emi+=vec3(2.2,1.1,.34)*gap;if(o.sd.y>=0.)o.emi+=o.alb*.5*(1.-sat(o.sd.y*3.));}`,
   },
   door: {
     geo: (k) => {

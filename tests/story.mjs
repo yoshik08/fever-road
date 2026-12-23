@@ -226,11 +226,11 @@ const parts = {
       await page.keyboard.press('r');
       expect(await until((d) => d.sim.unders === 5, 3000), 'R starts the dream over');
 
-      // The boss: windows weaken it, beating it wakes a part of him
+      // The boss: open doors weaken it, beating it wakes a part of him
       await run(() => { const d = window.__FEVER_DEBUG__; d.immortal(true); d.night(1, 6); d.autopilot(true); });
       expect(await until((d) => d.sim.final), 'the seventh dream is the boss');
       const boss = await run(() => { const s = window.__FEVER_DEBUG__.sim; return { hp: s.bossHp, max: s.bossMax }; });
-      expect(boss.max === 4 && boss.hp === 2, `four lit windows take two hits off it (${boss.hp} of ${boss.max})`);
+      expect(boss.max === 4 && boss.hp === 2, `four open doors take two hits off it (${boss.hp} of ${boss.max})`);
       await sleep(2500);
       await snap('boss');
       await run(() => { const s = window.__FEVER_DEBUG__.sim; while (s.bossHp > 0) s.hurtBoss(); });
@@ -267,6 +267,9 @@ const parts = {
       expect(await until((d) => (d.game.cinema?.t ?? 0) > 2, 25000), 'the last string');
       await snap('last-string');
       await skip();
+      expect(await until((d) => d.game.cinema?.film.id === 'doors' && d.game.cinema.t > 1.2, 30000), 'then what is behind the doors of the fifth night');
+      await page.keyboard.press('Escape');
+      await sleep(500);
       expect((await run(() => window.__FEVER_DEBUG__.game.mode)) === 'homeward', 'then the road home');
       await run(async () => { const d = window.__FEVER_DEBUG__; d.autopilot(true); await d.until(() => d.sim.flip.def.id === 'morning', 20000); });
       await sleep(1500);
@@ -289,6 +292,86 @@ const parts = {
       save: { memories: ['cereal', 'fort', 'suburb', 'parlour'], checkpoint: { night: 1, stop: 4, score: 900, unders: 3, seconds: 100 }, runs: 3, shards: 20, seen: Object.fromEntries(['cereal', 'fort', 'suburb', 'parlour'].map((k) => [k, 3])) },
     });
     await sheet('story-home', 3, all, 640);
+    return errors;
+  },
+  // What he has driven through comes back after the night, and whatever he missed is told by somebody else.
+  doors: async () => {
+    const all = [];
+    const { errors } = await session(async (page) => {
+      const { names, run, snap, screen, phase } = tools(page, 'doors');
+      const until = (fn, ms = 20000) => run(([src, ms]) => window.__FEVER_DEBUG__.until(new Function(`const d = window.__FEVER_DEBUG__; return (${src})(d);`), ms), [String(fn), ms]);
+      const film = () => run(() => { const c = window.__FEVER_DEBUG__.game.cinema; return c ? { id: c.film.id, t: c.t, marks: c.film.marks, who: c.film.lines.map((l) => l.who) } : null; });
+      // Through a door, for real
+      await run(async () => {
+        const d = window.__FEVER_DEBUG__;
+        d.immortal(true);
+        d.autopilot(true);
+        d.night(1, 5);
+        await d.until(() => d.sim.flip.plan.index === 1);
+        const g = d.sim;
+        const e = g.spawn('memory', g.car.s + 90, g.car.x);
+        window.__door = e;
+      });
+      await until((d) => window.__door.hit < 0 && window.__door.s - d.sim.car.s < 26, 6000);
+      await snap('ahead');
+      await until(() => window.__door.hit >= 0, 5000);
+      for (const n of ['smash1', 'smash2', 'smash3']) {
+        await snap(n);
+        await sleep(30);
+      }
+      await sleep(600);
+      expect(await run(() => window.__FEVER_DEBUG__.game.save.memories.includes('lava')), 'driving through a door opens it for good');
+      await snap('smashed');
+      await run(() => { const d = window.__FEVER_DEBUG__; d.night(1, 6); });
+      await until((d) => d.sim.final);
+      await run(() => { const s = window.__FEVER_DEBUG__.sim; while (s.bossHp > 0) s.hurtBoss(); });
+      await until((d) => (d.game.cinema?.t ?? 0) > 0.6, 25000);
+      await page.keyboard.press('Space');
+      await sleep(120);
+      await page.keyboard.press('Space');
+      await sleep(2600);
+      expect((await screen()) === 'night', 'the night is counted');
+      await snap('result');
+      await page.keyboard.press('Enter');
+      expect(await until((d) => d.game.cinema?.film.id === 'doors' && d.game.cinema.t > 0.8, 30000), 'the first button goes behind the doors of the night');
+      await snap('opening');
+      const f = await film();
+      const told = ['cereal', 'fort', 'suburb', 'parlour', 'knit', 'lava'].map((_, i) => f.who[f.marks.map((m, k) => k).indexOf(i)]);
+      void told;
+      expect(f.marks.length === 6 && f.who.includes('robin') && f.who.includes('lull'), `six chapters, some of them true and some of them not (${f.who.filter((w) => w === 'robin').length} lines of his, ${f.who.filter((w) => w === 'lull').length} of the other one)`);
+      await sleep(1500);
+      await snap('chapter');
+      await page.keyboard.press('Enter');
+      expect(await until((d) => d.game.cinema.t > d.game.cinema.film.marks[1], 9000), 'a key goes on to the next door');
+      await sleep(2600);
+      await snap('second');
+      for (let i = 0; i < 4; i++) {
+        await page.keyboard.press('Enter');
+        await until((d) => d.game.cinema?.wants === null, 9000);
+        await sleep(350);
+      }
+      await sleep(1800);
+      await snap('sixth');
+      await page.keyboard.press('Escape');
+      await sleep(1500);
+      expect((await screen()) === 'night' && (await phase()) === 'rest', 'and Escape leads back to the result');
+      // All thirty, and a second night
+      await run(() => { const d = window.__FEVER_DEBUG__; const s = d.game.save; for (const n of d.nights()) for (const id of n.stops) if (!s.memories.includes(id)) s.memories.push(id); });
+      await page.keyboard.press('Escape');
+      await sleep(900);
+      expect((await phase()) === 'title', 'back to the title');
+      await snap('title');
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      expect(await until((d) => d.game.cinema?.film.id === 'doors' && d.game.cinema.t > 0.5, 30000), 'the title plays the whole story');
+      const whole = await film();
+      expect(whole.marks.length === 30 && !whole.who.includes('lull'), `thirty doors, and not one lie left (${whole.marks.length})`);
+      await page.keyboard.press('Escape');
+      await sleep(1200);
+      all.push(...names);
+    }, { width: 1440, height: 810, limit: 110, save: { memories: ['cereal', 'suburb'], checkpoint: { night: 1, stop: 5, score: 900, unders: 0, seconds: 100 }, runs: 3, shards: 20, seen: { cereal: 2, fort: 1, suburb: 2 } } });
+    await sheet('story-doors', 3, all, 640);
     return errors;
   },
 };

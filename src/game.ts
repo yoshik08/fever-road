@@ -381,7 +381,7 @@ export class Game {
     this.seat.aim(this.rig.camera, s, this.time);
     w.setCamera(this.rig.camera.position);
     this.projectSun(w);
-    for (const key of ['lids', 'white', 'flash', 'cracks', 'delirium', 'speed', 'swim', 'fever', 'dark', 'drift', 'trip'] as const) p[key] = damp(p[key], 0, 5, dt);
+    for (const key of ['lids', 'white', 'flash', 'cracks', 'delirium', 'speed', 'swim', 'fever', 'dark', 'drift', 'trip', 'heat'] as const) p[key] = damp(p[key], 0, 5, dt);
     p.punch = 0;
     p.bars = damp(p.bars, 0, 5, dt);
     w.probe(this.renderer);
@@ -413,7 +413,7 @@ export class Game {
       this.bury(from);
       this.costume(first);
     } else if (!c.world.ready) return;
-    const wait = c.waitsFor(c.t + dt);
+    const wait = c.land() ?? c.waitsFor(c.t + dt);
     if (wait && !wait.ready) this.loom.work(14);
     else {
       c.advance(dt);
@@ -448,6 +448,8 @@ export class Game {
     p.flash = 0;
     p.swim = s.warp;
     p.cracks = p.delirium = p.trip = 0;
+    p.drift = s.cold;
+    p.heat = p.impact = this.warmth = 0;
     p.bars = damp(p.bars, 1, 6, Math.max(dt, 0.001));
     w.probe(this.renderer);
     p.render(Math.max(dt, 1e-4), c.t);
@@ -986,10 +988,17 @@ export class Game {
     const fx = this.world.fx;
     if (kind === 'mote') fx.burst(5, x, y + 0.6, s, { color: p.accent, speed: 4, life: 0.35, size: 0.09, along: c.speed * 0.9 });
     else if (kind === 'memory') {
-      // Everything gets quiet for a moment.
-      this.slowMo(0.5, 1.3);
+      // Straight through it, and then everything gets quiet for a moment.
+      this.hitstop = this.calm ? 0.02 : 0.07;
+      this.slowMo(0.42, 1.1);
+      this.rig.shake(0.55);
+      this.rig.kick(0, 9);
+      this.rig.surge(70);
+      this.post.punch = 1;
+      this.input.buzz(0.9, 0.7, 180);
       this.post.flashColor = new THREE.Vector3(1, 0.62, 0.26);
-      this.post.flash = 0.35;
+      this.post.flash = 0.4;
+      fx.burst(40, x, y + 1.8, s, { color: 0xc42a22, speed: 15, life: 0.9, size: 0.2, along: c.speed * 1.1, up: 4, power: 0.6 });
       fx.ring(x, 0.1, s, 16, 0xffc46a, 1.1, 2.5);
       fx.burst(46, x, y + 1.6, s, { color: 0xffc46a, speed: 9, life: 1.3, size: 0.14, along: c.speed * 0.85, up: 3, power: 3 });
     } else if (kind === 'shard') {

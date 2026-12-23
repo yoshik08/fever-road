@@ -4,7 +4,7 @@ import type { Flip } from '../flips/types';
 import type { World } from '../render/world';
 import type { TransitionId } from '../sim/director';
 
-export type Who = 'wren' | 'robin' | 'lull' | 'you' | '';
+export type Who = 'wren' | 'robin' | 'dad' | 'lull' | 'you' | '';
 
 export interface Line {
   at: number;
@@ -34,6 +34,8 @@ export interface Film {
   lines: readonly Line[];
   /** Sounds, by name. */
   cues: readonly (readonly [at: number, name: string])[];
+  /** Places a press of a key jumps to. Without them the film is skipped as a whole. */
+  marks?: readonly number[];
   /** Continues out of a white picture instead of fading in from black. */
   fromWhite?: boolean;
   /** How it hands over to whatever comes next. */
@@ -91,6 +93,8 @@ export class Shot {
   blur = 0;
   fever = 0;
   warp = 0;
+  /** 0..1, the world as the Lull tells it: cold and violet. */
+  cold = 0;
   /** Road position and speed of the car the set scrolls with. */
   s = 0;
   x = 0;
@@ -100,7 +104,7 @@ export class Shot {
     this.fov = 40;
     this.roll = 0;
     this.hand = 1;
-    this.shake = this.lids = this.white = this.dark = this.punch = this.blur = this.fever = this.warp = 0;
+    this.shake = this.lids = this.white = this.dark = this.punch = this.blur = this.fever = this.warp = this.cold = 0;
     this.speed = this.x = 0;
   }
 

@@ -35,11 +35,40 @@ export interface Looks {
   light?: boolean;
   glasses?: boolean;
   skirt?: boolean;
+  /** Hat, long coat, and a face that is not one. */
+  mask?: boolean;
+  /** A long coat, done up. */
+  coat?: number;
 }
 
 export const ROBIN: Looks = { skin: 0xe8ab86, hair: 0x5a2a16, top: 0x1f4d5c, under: 0xe9dfd0, legs: 0x26304a, shoes: 0x7a3a20, style: 'tousled' };
 export const ROBIN_IN_BED: Looks = { ...ROBIN, top: 0x9fb6c6, light: true };
 export const WREN: Looks = { skin: 0xedb794, hair: 0x7a3218, top: 0xc98a22, under: 0xf3ead8, legs: 0x3a3350, shoes: 0x6a3a5a, style: 'bun', glasses: true };
+
+/** Always had a tie on, even in the garden. */
+export const DAD: Looks = { skin: 0xdca081, hair: 0xa8a49c, top: 0x5c4a36, under: 0xd8ccb8, legs: 0x35322f, shoes: 0x2a1a12, style: 'tousled' };
+/** Lull, of Lull & Sons. */
+export const MAN: Looks = { skin: 0xb4b0c0, hair: 0x0c0a12, top: 0x191720, under: 0x24212c, legs: 0x121016, shoes: 0x0a090c, style: 'tousled', mask: true };
+
+function coat(k: Kit, c: number): void {
+  k.lathe([[0.2, 1.3], [0.2, 1.12], [0.2, 0.98], [0.226, 0.8], [0.268, 0.52], [0.284, 0.42], [0.272, 0.42], [0.2, 0.9]], { s: [1, 1, 0.84], c, m: CLOTH, bone: { a: b('hips'), b: b('chest'), at: 1.1, soft: 0.1 } }, 30);
+  for (let i = 0; i < 4; i++) k.ball(0.016, { p: [0.03, 1.24 - i * 0.13, 0.172 + i * 0.006], s: [1, 1, 0.5], c: 0x1a1410, m: M.gloss, bone: b(i < 2 ? 'chest' : 'hips') }, 12, 8);
+  for (const x of [-1, 1]) k.rbox(0.1, 0.02, 0.02, 0.006, { p: [x * 0.13, 0.86, 0.18], r: [0, x * 0.4, x * 0.2], c: 0x20283c, m: CLOTH, bone: b('hips') });
+  k.torus(0.1, 0.04, { p: [0, 1.46, 0], r: [Math.PI / 2 - 0.1, 0, 0], s: [1, 1, 1.4], c: 0xa8382e, m: CLOTH, bone: b('chest') }, 12, 28);
+}
+/** Dressed to go out, at ten to two in the morning. */
+export const WREN_OUT: Looks = { skin: 0xedb794, hair: 0x7a3218, top: 0x34466a, under: 0x34466a, legs: 0x3a3350, shoes: 0x6a3a5a, style: 'bun', glasses: true, coat: 0x34466a };
+
+function disguise(k: Kit): void {
+  const H = b('head');
+  k.add(new THREE.SphereGeometry(1, 40, 30), { p: [0, 1.668, 0.066], s: [0.139, 0.186, 0.158], c: 0xe9e5f1, m: [0, 0.18, 0, 0], bone: H });
+  for (const x of [-1, 1]) k.torus(0.03, 0.0046, { p: [x * 0.056, 1.69, 0.2165], r: [0.06, x * 0.5, Math.PI], c: 0x1b1230, m: M.matte, bone: H }, 6, 20, Math.PI);
+  k.torus(0.022, 0.0036, { p: [0, 1.582, 0.2105], r: [0.42, 0, 0.5], c: 0x4a2a5a, m: M.matte, bone: H }, 6, 14, Math.PI - 1);
+  k.lathe([[0.001, 1.8], [0.3, 1.792], [0.306, 1.806], [0.2, 1.83], [0.192, 1.97], [0.16, 2.02], [0.001, 2.0]], { p: [0, 0, -0.01], c: 0x0d0b12, m: M.matte, bone: H }, 36);
+  k.lathe([[0.2, 1.84], [0.203, 1.885]], { p: [0, 0, -0.01], c: 0x2a2440, m: M.satin, bone: H }, 36);
+  k.lathe([[0.185, 1.02], [0.21, 0.84], [0.245, 0.55], [0.272, 0.32], [0.26, 0.32], [0.2, 0.9]], { s: [1, 1, 0.82], c: 0x191720, m: CLOTH, bone: b('hips') }, 30);
+  k.torus(0.092, 0.03, { p: [0, 1.47, -0.01], r: [Math.PI / 2 - 0.15, 0, 0], s: [1.1, 1, 1.7], c: 0x14121a, m: CLOTH, bone: b('chest') }, 10, 26);
+}
 
 /** A lock of hair lying along the skull. `d` points out of the head, `flow` is where its tip goes. */
 function lock(k: Kit, d: THREE.Vector3, flow: THREE.Vector3, len: number, wide: number, c: number, R = 0.182): void {
@@ -122,7 +151,9 @@ function head(k: Kit, l: Looks): void {
 
   const c = l.hair;
   const up = new THREE.Vector3(0, 1, 0);
-  if (l.style === 'tousled') {
+  if (l.mask) {
+    // Nothing under the hat
+  } else if (l.style === 'tousled') {
     let i = 0;
     for (let ring = 0; ring < 6; ring++) {
       const n = [1, 7, 11, 13, 12, 9][ring] as number;
@@ -253,10 +284,12 @@ export function person(w: World, name: string, l: Looks): Actor {
     geo: (k) => {
       head(k, l);
       body(k, l);
+      if (l.mask) disguise(k);
+      if (l.coat !== undefined) coat(k, l.coat);
     },
     lib: 'uniform vec4 uFace;uniform float uWet;uniform vec3 uIris;uniform float uWeave;uniform float uKnit;',
     frag: FLESH,
-    uniforms: { uFace: { value: face }, uWet: wet, uIris: { value: iris }, uWeave: { value: l.style === 'bun' ? 0 : 1 }, uKnit: { value: l.style === 'bun' ? 1 : 0 } },
+    uniforms: { uFace: { value: face }, uWet: wet, uIris: { value: iris }, uWeave: { value: l.style === 'bun' && l.coat === undefined ? 0 : 1 }, uKnit: { value: l.style === 'bun' && l.coat === undefined ? 1 : 0 } },
   });
   return { puppet, face, wet };
 }
@@ -283,6 +316,29 @@ export function walk(a: Actor, t: number, lean = 0.05, tired = 0): void {
   p.turn('hips', 0, s * 0.1, c * 0.05 * (1 + tired));
   p.turn('spine', lean + tired * 0.12, -s * 0.1, -c * 0.05 - Math.sin(t * 0.7) * tired * 0.12);
   p.turn('chest', lean * 0.6 + tired * 0.14, -s * 0.12, 0).turn('neck', tired * 0.25).turn('head', tired * 0.12, 0, Math.sin(t * 0.9) * tired * 0.12);
+}
+
+/** On a chair, seat at 0.46. `nod` drops the head, `reach` puts the hands on the table. */
+export function sit(a: Actor, x: number, z: number, yaw: number, nod = 0, reach = 0, turn = 0): void {
+  const p = a.puppet;
+  p.turn('legL', -1.5, 0.1).turn('legR', -1.5, -0.1).turn('shinL', 1.5).turn('shinR', 1.46);
+  p.turn('spine', 0.04 + nod * 0.14).turn('chest', nod * 0.12).turn('neck', nod * 0.24).turn('head', nod * 0.34, turn, nod * 0.06);
+  p.turn('armL', -0.42 - reach * 0.62, 0, 0.1).turn('armR', -0.42 - reach * 0.62, 0, -0.1).turn('foreL', -0.95 + reach * 0.25, -0.25).turn('foreR', -0.95 + reach * 0.25, 0.25);
+  p.turn('fingL', 0, 0, 0.3).turn('fingR', 0, 0, -0.3);
+  p.stand(x, -0.4, z, yaw);
+}
+
+/** On his feet, arms hanging, the way people stand when they do not know what to do. */
+export function stand(a: Actor, x: number, z: number, yaw: number, nod = 0, turn = 0, breath = 0): void {
+  const p = a.puppet;
+  p.turn('armL', 0.04, 0, 0.09).turn('armR', 0.02, 0, -0.09).turn('foreL', -0.16).turn('foreR', -0.2).turn('fingL', 0, 0, 0.35).turn('fingR', 0, 0, -0.35);
+  p.turn('spine', 0.02 + nod * 0.08).turn('chest', nod * 0.1 + breath * 0.02).turn('neck', nod * 0.2).turn('head', nod * 0.35, turn);
+  p.stand(x, 0, z, yaw);
+}
+
+/** One arm up to a door, a blanket or the wall of a van; `hit` 0..1 is the knuckles landing. */
+export function knock(a: Actor, hit: number, up = 1): void {
+  a.puppet.turn('armR', -1.32 * up, 0, -0.16).turn('foreR', -0.95 * up + hit * 0.34).turn('handR', 0.1).turn('fingR', 0, 0, -1.4 * up);
 }
 
 /** Behind the wheel: hands at ten to two. `wheel` turns it. */
