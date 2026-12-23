@@ -20,6 +20,7 @@ export function nightRun(save: Save, n: number, stop: number): { code: DreamCode
   const all = [...night.stops, { id: night.boss }];
   const stops = all.slice(stop).map((s, i) => ({
     flip: flipById(s.id) as Flip, mods: ('mods' in s ? (s.mods ?? []) : []).map((id) => modById(id)).filter((m): m is Modifier => m !== undefined), level: levelOf(n, stop + i),
+    wake: 'wake' in s && s.wake === true,
   }));
   const route: Route = { stops, lead: stop === 0 ? 11 : 5, offset: stop, dreams: night.stops.map((s) => s.id) };
   const at = save.checkpoint?.night === n && save.checkpoint.stop === stop ? save.checkpoint : null;

@@ -6,6 +6,8 @@ export interface Stop {
   id: string;
   /** Side effects laid over the dream. */
   mods?: readonly string[];
+  /** The one morning of the story that is not one comes before this dream. */
+  wake?: boolean;
 }
 
 export type PowerId = 'hands' | 'ears' | 'voice' | 'eyes';
@@ -40,7 +42,7 @@ export const NIGHTS: readonly Night[] = [
   },
   {
     n: 3, part: 'voice', title: 'The Voice', line: 'You know the word. It will not come out.',
-    stops: [{ id: 'iris' }, { id: 'loading' }, { id: 'library', mods: ['wings'] }, { id: 'office' }, { id: 'opart' }, { id: 'bones' }],
+    stops: [{ id: 'iris' }, { id: 'loading' }, { id: 'library', mods: ['wings'] }, { id: 'office' }, { id: 'opart', wake: true }, { id: 'bones' }],
     boss: 'bossexam', taunt: 'Say something. No? I did not think so.',
     gift: { name: 'Shout', text: 'You have your voice back. When you crash, you shout, and the road ahead clears.' },
   },

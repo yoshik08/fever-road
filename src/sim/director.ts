@@ -26,7 +26,7 @@ export interface FlipPlan {
 
 /** One night of the story, or what is left of it. */
 export interface Route {
-  stops: readonly { flip: Flip; mods: Modifier[]; level: number }[];
+  stops: readonly { flip: Flip; mods: Modifier[]; level: number; wake?: boolean }[];
   /** Seconds on the bed before the first dream. */
   lead: number;
   /** How many dreams of the night were skipped, so that each keeps its own road wherever the drive began. */
@@ -75,9 +75,9 @@ export class FlipDirector {
       const boss = stop.flip.kind === 'boss';
       const [lo, hi] = stop.flip.duration;
       // A story boss stays until it is beaten.
-      return { ...plan, flip: stop.flip, mods: stop.mods, level: stop.level, falseWake: false, transition: boss ? 'mask' : plan.transition === 'mask' ? 'slice' : plan.transition, duration: boss ? 1e9 : (lo + (hi - lo) * 0.4) * 0.92 };
+      return { ...plan, flip: stop.flip, mods: stop.mods, level: stop.level, falseWake: index > 1 && stop.wake === true, transition: boss ? 'mask' : plan.transition === 'mask' ? 'slice' : plan.transition, duration: boss ? 1e9 : (lo + (hi - lo) * 0.4) * 0.92 };
     }
-    return f ? { ...plan, flip: f.flip, mods: f.mods, duration: f.duration ?? plan.duration } : plan;
+    return f ? { ...plan, flip: f.flip, mods: f.mods, duration: f.duration ?? plan.duration, falseWake: r ? false : plan.falseWake } : plan;
   }
 
   /** Debug only. The underlying roll still happens, so later plans do not move. */

@@ -73,6 +73,17 @@ const { errors } = await session(async (page) => {
   await sleep(600);
   const q = await look();
   say(q.phase === 'title' && q.left <= 0 && !q.toys && q.words === '', 'leaving for the title in the middle leaves nothing behind');
-}, { width: 1600, height: 900, limit: 75 });
+
+  // ---- once in the story: the third night, before the fifth dream, and not again when that dream is where he goes on
+  await run(() => { const d = window.__FEVER_DEBUG__; d.game.save.nights = 2; d.night(3, 3); d.immortal(true); d.autopilot(true); });
+  await run(() => window.__FEVER_DEBUG__.until(() => window.__FEVER_DEBUG__.sim.flip.def.id === 'office', 30000));
+  await run(() => window.__FEVER_DEBUG__.until(() => window.__FEVER_DEBUG__.game.next?.ready && !window.__FEVER_DEBUG__.game.post.tearing, 15000));
+  await run(() => { const s = window.__FEVER_DEBUG__.sim; s.flip.plan = { ...s.flip.plan, duration: s.flip.t }; });
+  say(await run(() => window.__FEVER_DEBUG__.until(() => window.__FEVER_DEBUG__.game.falseWake > 0, 6000)), 'the story has one of its own, in the third night');
+  await sleep(3400);
+  say((await look()).words === 'I do her voice rather well.', 'and he says the line that belongs there');
+  say(await run(() => window.__FEVER_DEBUG__.until(() => window.__FEVER_DEBUG__.game.falseWake <= 0 && window.__FEVER_DEBUG__.sim.flip.def.id === 'opart' && window.__FEVER_DEBUG__.sim.flip.t > 0.4, 6000)), 'then nothing is moving');
+  say(await run(() => { const d = window.__FEVER_DEBUG__; d.night(3, 4); return d.sim.director.at(1).falseWake === false && d.sim.director.at(1).flip.id === 'opart'; }), 'going on from that dream starts the dream at once');
+}, { width: 1600, height: 900, limit: 130 });
 say(errors.length === 0, `no errors${errors.length ? `: ${errors.slice(0, 2).join(' | ')}` : ''}`);
 process.exitCode ||= bad ? 1 : 0;

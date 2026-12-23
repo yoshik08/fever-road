@@ -710,7 +710,8 @@ export class Game {
       return;
     }
     this.dozing = plan;
-    this.sham = SHAMS[plan.seed % SHAMS.length] as (typeof SHAMS)[number];
+    // The third night is about a voice, and that is what he has taken.
+    this.sham = SHAMS[this.night ? 0 : plan.seed % SHAMS.length] as (typeof SHAMS)[number];
     this.falseWake = SHAM;
     this.post.begin('blink', 1.1, new THREE.Vector3(1.2, 0.8, 0.4), plan.seed);
     this.seat.shot.hold(FRAMES.wide);
