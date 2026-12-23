@@ -410,7 +410,8 @@ export class Ui {
     const size = g.drawingSize;
     const wide = 512;
     const tall = Math.max(1, Math.round((wide * size.y) / size.x));
-    void snap(() => g.glimpse(wide, tall), this.snapId, this.album);
+    // An older browser cannot, and then that dream has no picture.
+    snap(() => g.glimpse(wide, tall), this.snapId, this.album).catch(() => undefined);
   }
 
   update(now: number): void {
