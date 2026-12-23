@@ -69,6 +69,13 @@ async function fullScreen(): Promise<void> {
   }
 }
 
+/** Some pages do not let a frame take the keyboard by itself. It gets it with the first click then. */
+function mayFocus(): boolean {
+  const policy = (document as Document & { featurePolicy?: { allowsFeature(name: string): boolean; features(): string[] } }).featurePolicy;
+  const name = 'focus-without-user-activation';
+  return top === self || document.hasFocus() || !policy?.features().includes(name) || policy.allowsFeature(name);
+}
+
 export class Ui {
   readonly hud: Hud;
   private layer = h('div', { class: 'layer' });
@@ -104,6 +111,9 @@ export class Ui {
     root.append(this.hud.el, this.layer, this.subs, this.logo, this.whisper, this.touchHint, this.stop);
     game.onFilm = (f) => this.curtain(f);
     root.addEventListener('pointerdown', () => this.screen === 'film' && this.skip());
+    this.layer.addEventListener('focusin', (e) => (this.chosen = e.target as HTMLElement));
+    // A click beside everything does not let go of what was chosen.
+    this.layer.addEventListener('click', () => this.layer.contains(document.activeElement) || this.settle());
     game.input.onType = (ch) => this.type(ch);
     game.onFalseWake = (on) => this.falseAwakening(on);
     this.mood();
@@ -131,7 +141,6 @@ export class Ui {
     game.onPhase = (p) => {
       this.hud.show((p === 'drive' || p === 'pause') && game.falseWake <= 0);
       this.host.classList.toggle('driving', p === 'drive');
-      this.stop.classList.toggle('on', p === 'drive' && !game.attract && game.input.usingTouch);
       if (p === 'film') this.open('film');
       else if (p === 'drive') this.open('none');
       else if (p === 'pause') this.open('pause');
@@ -175,7 +184,8 @@ export class Ui {
     this.askedAt = -1e9;
     // A film in chapters says how to get on, and then leaves it at that.
     const parts = (f?.marks?.length ?? 0) > 0;
-    this.ask.textContent = parts ? 'Enter: next door. Esc: enough' : 'again to skip';
+    const how = { keys: 'Enter: next door. Esc: enough', pad: 'A: next door. B: enough', touch: 'Tap for the next door', tilt: 'Tap for the next door' };
+    this.ask.textContent = parts ? how[this.game.input.hands] : 'again to skip';
     if (parts) {
       this.askedAt = performance.now() + 3400;
       this.subs.classList.add('ask');
@@ -413,6 +423,9 @@ export class Ui {
   }
 
   update(now: number): void {
+    const g = this.game;
+    this.host.classList.toggle('pad', g.input.usingPad);
+    this.stop.classList.toggle('on', g.phase === 'drive' && !g.attract && g.input.usingTouch);
     if (this.lineOff > 0 && now > this.lineOff) {
       this.lineOff = 0;
       this.words.className = '';
@@ -475,11 +488,12 @@ export class Ui {
       g.sim.lesson.finish(g.sim);
       return;
     }
-    if (c === 'pause') {
+    // Back leaves whatever Esc leaves, except the road.
+    if (c === 'pause' || (c === 'back' && this.screen !== 'none')) {
       if (SHEETS.includes(this.screen)) this.back();
       else if (g.phase === 'drive') g.pause(true);
       else if (g.phase === 'pause') g.pause(false);
-      else if (this.screen === 'over' || this.screen === 'night') this.toTitle();
+      else if (this.screen === 'over' || this.screen === 'night' || this.screen === 'ending') this.toTitle();
       return;
     }
     if (this.screen === 'none') return;
@@ -489,7 +503,6 @@ export class Ui {
     else if (c === 'down') this.move(row);
     else if (c === 'left' || c === 'right') this.nudge(c === 'left' ? -1 : 1);
     else if (c === 'confirm') this.press();
-    else if (c === 'back') this.back();
   }
 
   // ---------------------------------------------------------------- photographs
@@ -516,24 +529,27 @@ export class Ui {
     else if (c === 'right') p.yaw += 0.14;
     else if (c === 'up') p.pitch = Math.min(9, p.pitch + 0.35);
     else if (c === 'down') p.pitch = Math.max(0.3, p.pitch - 0.35);
-    else if (c === 'confirm') this.develop = true;
+    else if (c === 'closer' || c === 'further') this.zoom(c === 'closer' ? 0.8 : 1.25);
+    else if (c === 'confirm') this.press();
     else if (c === 'pause' || c === 'back' || c === 'photo') this.photo(false);
   }
   private develop = false;
 
+  private zoom(d: number): void {
+    const p = this.game.rig.photo;
+    if (p) p.dist = Math.min(26, Math.max(2.4, p.dist * d));
+  }
+
   private photoScreen(): Node[] {
     const g = this.game;
-    const zoom = (d: number): void => {
-      if (g.rig.photo) g.rig.photo.dist = Math.min(26, Math.max(2.4, g.rig.photo.dist * d));
-    };
     const pad = h('div', { class: 'lens' });
     pad.addEventListener('pointermove', (e) => {
       if (e.buttons === 0 || !g.rig.photo) return;
       g.rig.photo.yaw -= e.movementX * 0.006;
       g.rig.photo.pitch = Math.min(12, Math.max(0.25, g.rig.photo.pitch + e.movementY * 0.02));
     });
-    pad.addEventListener('wheel', (e) => zoom(e.deltaY > 0 ? 1.1 : 0.91), { passive: true });
-    return [pad, h('div', { class: 'shutter' }, h('span', {}, 'arrows or drag to move, wheel to zoom'), this.btn('Closer', () => zoom(0.8)), this.btn('Further', () => zoom(1.25)), this.btn('Keep it', () => { this.develop = true; }, { first: true, key: 'Enter' }), this.btn('Back', () => this.photo(false), { key: 'Esc' }))];
+    pad.addEventListener('wheel', (e) => this.zoom(e.deltaY > 0 ? 1.1 : 0.91), { passive: true });
+    return [pad, h('div', { class: 'shutter' }, h('span', { class: 'on-keys' }, 'arrows or drag to move, wheel to zoom'), h('span', { class: 'on-pad' }, 'left stick to move'), this.btn('Closer', () => this.zoom(0.8), { key: '+', pad: 'RT' }), this.btn('Further', () => this.zoom(1.25), { key: '-', pad: 'LT' }), this.btn('Keep it', () => { this.develop = true; }, { first: true, key: 'Enter', pad: 'A' }), this.btn('Back', () => this.photo(false), { key: 'Esc' }))];
   }
 
   private items(): HTMLElement[] {
@@ -544,6 +560,7 @@ export class Ui {
     const list = this.items();
     if (list.length === 0) return;
     const i = list.indexOf(document.activeElement as HTMLElement);
+    if (i < 0) return this.settle();
     const to = Math.abs(d) > 1 ? Math.min(Math.max(i + d, 0), ACTIONS.length * 4) : (i + d + list.length) % list.length;
     list[to]?.focus();
     this.sounds.ui('move');
@@ -557,8 +574,25 @@ export class Ui {
 
   private press(): void {
     const a = document.activeElement as HTMLElement | null;
-    if (a && this.layer.contains(a) && a.tagName === 'BUTTON') a.click();
-    else this.items()[0]?.click();
+    // Nothing is chosen, as in a frame that has not been clicked yet: the first press shows where he is, the second one means it.
+    if (!a || !this.layer.contains(a)) this.settle();
+    else if (a.tagName === 'INPUT') a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    else a.click();
+  }
+
+  /** What was chosen last on this screen. */
+  private chosen: HTMLElement | null = null;
+
+  /** Something is always chosen: what it was before, or what the screen begins with. */
+  private settle(): void {
+    const e = this.chosen && this.layer.contains(this.chosen) ? this.chosen : (this.layer.querySelector<HTMLElement>('[data-first]') ?? this.items()[0]);
+    if (!e || !mayFocus()) return;
+    e.focus({ preventScroll: true });
+    // By hand: `scrollIntoView` would also move the page around a frame.
+    const box = e.closest('.card, .result, .rungs, .grid');
+    if (!box) return;
+    const [r, b] = [e.getBoundingClientRect(), box.getBoundingClientRect()];
+    box.scrollTop += Math.max(0, r.bottom - b.bottom) - Math.max(0, b.top - r.top);
   }
 
   private open(s: Screen, push = false): void {
@@ -572,7 +606,8 @@ export class Ui {
     this.sounds.ui('back');
     if (!under) return;
     this.show(under.screen);
-    this.items()[under.at]?.focus({ preventScroll: true });
+    this.chosen = this.items()[under.at] ?? null;
+    this.settle();
   }
 
   private show(s: Screen): void {
@@ -584,17 +619,19 @@ export class Ui {
     this.game.input.typing = false;
     this.layer.className = `layer ${s}`;
     this.layer.replaceChildren(...this.render(s));
-    const first = this.layer.querySelector<HTMLElement>('[data-first]') ?? this.items()[0];
-    first?.focus({ preventScroll: true });
+    this.chosen = null;
+    this.settle();
   }
 
-  private btn(label: string, run: () => void, opts: { first?: boolean; hint?: string; key?: string } = {}): HTMLElement {
+  /** `key` and `pad` are written on the button, whichever of the two is being used. */
+  private btn(label: string, run: () => void, opts: { first?: boolean; hint?: string; key?: string; pad?: string } = {}): HTMLElement {
+    const pad = opts.pad ?? (opts.key === 'Esc' ? 'B' : '');
     return h('button', { type: 'button', 'data-first': opts.first, onclick: () => {
       // A left click also jumps, so one can still be on its way when a screen appears.
       if (this.overIsFresh) return;
       this.sounds.ui('ok');
       run();
-    } }, h('span', {}, label), opts.hint ? h('small', {}, opts.hint) : null, opts.key ? h('kbd', {}, opts.key) : null);
+    } }, h('span', {}, label), opts.hint ? h('small', {}, opts.hint) : null, opts.key ? h('kbd', { class: 'on-keys' }, opts.key) : null, pad ? h('kbd', { class: 'on-pad' }, pad) : null);
   }
 
   private render(s: Screen): Node[] {
@@ -770,7 +807,8 @@ export class Ui {
     g.roll(film, () => {
       g.rest(back === 'night' ? 'rest' : 'title', view);
       this.overSince = performance.now();
-      this.open(back);
+      // The list of doors lies on top of the title again, or there would be no way out of it.
+      this.open(back, SHEETS.includes(back));
     });
   }
 
@@ -1093,8 +1131,8 @@ export class Ui {
           teaching ? this.btn('Skip the lesson', () => {
             game.pause(false);
             game.sim.lesson?.finish(game.sim);
-          }, { key: 'Enter' }) : game.mode === 'homeward' ? null : night ? this.btn('This dream from the start', () => this.again(), { key: this.keyFor('restart') }) : this.btn('New dream', () => this.drive(), { key: this.keyFor('restart') }),
-          this.btn('Take a photograph', () => this.photo(true), { key: this.keyFor('photo') }),
+          }) : game.mode === 'homeward' ? null : night ? this.btn('This dream from the start', () => this.again(), this.caps('restart')) : this.btn('New dream', () => this.drive(), this.caps('restart')),
+          this.btn('Take a photograph', () => this.photo(true), this.caps('photo')),
           this.btn('Settings', () => this.open('settings', true)),
           this.btn('Controls', () => this.open('controls', true)),
           this.btn(night ? 'Leave for now' : 'Wake up', () => this.toTitle(), { hint: night ? 'this dream will wait for you' : '' }))),
@@ -1129,7 +1167,7 @@ export class Ui {
           kept,
           r?.unlocked.length ? h('ul', { class: 'unlocks' }, ...r.unlocked.slice(0, 4).map((u) => h('li', {}, describe(u)))) : upcoming ? h('p', { class: 'dim' }, `${Math.max(0, upcoming.at - save.shards)} shards until something new`) : null,
           h('nav', { class: 'menu' },
-            this.btn('Drift off again', () => this.drive(), { first: true, key: this.keyFor('restart') }),
+            this.btn('Drift off again', () => this.drive(), { first: true, ...this.caps('restart') }),
             this.btn('Same dream again', () => this.begin(g.code.text), { key: 'T' }),
             this.btn('Back to bed', () => this.toTitle(), { key: 'Esc' })),
           h('p', { class: 'dim' }, 'Dream code ', code))),
@@ -1138,9 +1176,17 @@ export class Ui {
   /** The car of the last endless dream; by the time it is told, the world it drove in is gone. */
   private lastCar: CarId = 'dreamer';
 
+  /** For a sentence: always names something. */
   private keyFor(a: Action): string {
-    if (this.game.input.usingTouch) return a === 'slip' ? 'A flick to the side' : '';
-    return labelOf(this.game.input.map[a].find(Boolean) ?? '');
+    const i = this.game.input;
+    if (i.usingTouch) return a === 'slip' ? 'A flick to the side' : '';
+    return labelOf((i.usingPad && i.map[a][PAD_SLOT]) || (i.map[a].find(Boolean) ?? ''));
+  }
+
+  /** For a button: only what really does it. */
+  private caps(a: Action): { key: string; pad: string } {
+    const i = this.game.input;
+    return i.usingTouch ? { key: '', pad: '' } : { key: labelOf(i.map[a].slice(0, PAD_SLOT).find(Boolean) ?? ''), pad: labelOf(i.map[a][PAD_SLOT] ?? '') };
   }
 
   /** Keys mashed at the moment of the crash must not skip the result. */
@@ -1162,6 +1208,11 @@ export class Ui {
       if (e.key === 'Enter' || e.key === 'Escape') e.stopPropagation();
       if (e.key === 'Enter') go();
       else if (e.key === 'Escape') this.back();
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.stopPropagation();
+        e.preventDefault();
+        this.move(e.key === 'ArrowDown' ? 1 : -1);
+      }
     });
     return [
       h('div', { class: 'card' },
@@ -1182,7 +1233,7 @@ export class Ui {
         const lit = s.memories.includes(f.id);
         const truth = lit ? MEMORY[f.id] : f.kind !== 'normal' ? TRUTH[f.id] : 'There is a door in this one. You have not been through it yet.';
         const ch = lit ? chapterOf(f.id) : undefined;
-        info.replaceChildren(h('b', {}, ch ? `${f.name}. Door ${ch.n}: ${ch.title}` : f.name), h('p', { class: lit || f.kind !== 'normal' ? 'true' : 'dim' }, truth ?? ''), h('small', {}, `${ch ? 'Enter goes through it again. ' : ''}${f.twist} Dreamt ${s.seen[f.id]} times.`));
+        info.replaceChildren(h('b', {}, ch ? `${f.name}. Door ${ch.n}: ${ch.title}` : f.name), h('p', { class: lit || f.kind !== 'normal' ? 'true' : 'dim' }, truth ?? ''), h('small', {}, `${ch ? `${{ keys: 'Enter', pad: 'A', touch: 'A tap', tilt: 'A tap' }[this.game.input.hands]} goes through it again. ` : ''}${f.twist} Dreamt ${s.seen[f.id]} times.`));
       }
     };
     const cards = [...DREAMS].sort((a, b) => a.order - b.order).map((f) => {
@@ -1304,7 +1355,9 @@ export class Ui {
             s.controls[a][i] = '';
             return stop('Slot emptied.');
           }
-          if (code.startsWith('Pad') !== pad) return void (said.textContent = pad ? 'That slot is for a gamepad button.' : 'Gamepad buttons go in the last column.');
+          // Somebody with only a pad has no Esc to get out of here.
+          if (code.startsWith('Pad') && !pad) return stop('That slot is for a key. Gamepad buttons go in the last column.');
+          if (!code.startsWith('Pad') && pad) return void (said.textContent = 'That slot is for a gamepad button.');
           if (RESERVED.has(code)) return void (said.textContent = `${labelOf(code)} is taken by the menus or the browser. Try another.`);
           // A key can only mean one thing, so it moves.
           let from = '';

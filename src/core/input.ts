@@ -18,9 +18,10 @@ export interface Controls {
   feel?: number;
 }
 
-export type Command = 'restart' | 'pause' | 'confirm' | 'back' | 'debug' | 'up' | 'down' | 'left' | 'right' | 'retry' | 'photo';
+export type Command = 'restart' | 'pause' | 'confirm' | 'back' | 'debug' | 'up' | 'down' | 'left' | 'right' | 'retry' | 'photo' | 'closer' | 'further';
 
 const DEADZONE = 0.18;
+const pressed = (b: GamepadButton): boolean => b.pressed || b.value > 0.25;
 
 /** Collects keyboard, mouse, gamepad and touch into three verbs. */
 export class Input {
@@ -44,11 +45,15 @@ export class Input {
   usingTouch = false;
   /** The last thing used was a gamepad, so hints should name its buttons. */
   usingPad = false;
+  /** What is in the player's hands, for every sentence that names a button. */
+  get hands(): 'keys' | 'pad' | 'touch' | 'tilt' {
+    return this.usingTouch ? (this.tilt.on ? 'tilt' : 'touch') : this.usingPad ? 'pad' : 'keys';
+  }
   feel = 1;
   /** Mouse buttons only drive the car while the car is being driven. */
   driving: () => boolean = () => false;
   onCommand: (c: Command) => void = () => {};
-  onAnyKey: (e: Event) => void = () => {};
+  onAnyKey: () => void = () => {};
   onType: (ch: string) => void = () => {};
   /** While a text field has focus the game must not eat keys. */
   typing = false;
@@ -57,7 +62,7 @@ export class Input {
 
   constructor(surface: HTMLElement) {
     addEventListener('keydown', (e) => {
-      this.onAnyKey(e);
+      this.onAnyKey();
       if (this.typing) return;
       const code = codeOf(e);
       if (this.capture) {
@@ -66,7 +71,8 @@ export class Input {
         return;
       }
       // Enter and Space must not also press the focused button by themselves.
-      if (/^(Arrow|Space|Enter|NumpadEnter|F3|Alt|Backspace)/.test(code) || (this.driving() && this.bound(code))) e.preventDefault();
+      // And on somebody else's page nothing may scroll away under the car.
+      if (/^(Arrow|Space|Enter|NumpadEnter|F3|Alt|Backspace)/.test(code) || (this.driving() && (this.bound(code) || /^(Page|Home|End)/.test(code)))) e.preventDefault();
       // Holding an arrow runs through a menu. On the road a held key is just held.
       if (e.repeat) {
         const again = MENU_KEYS[code];
@@ -74,6 +80,8 @@ export class Input {
         return;
       }
       this.usingPad = false;
+      // Phones send their volume buttons as keys. Only one that does something here speaks for a keyboard.
+      if (MENU_KEYS[code] || this.bound(code)) this.usingTouch = false;
       this.press(code);
       if (e.key.length === 1) this.onType(e.key.toLowerCase());
       const fixed = MENU_KEYS[code];
@@ -108,6 +116,8 @@ export class Input {
       }
       if (!this.driving()) return;
       e.preventDefault();
+      // Without its default a click does not give a frame the keyboard.
+      if (!document.hasFocus()) window.focus();
       this.press(code);
       this.command(code);
     });
@@ -116,6 +126,7 @@ export class Input {
       this.down.delete(`Mouse${e.button}`);
     });
     surface.addEventListener('wheel', (e) => {
+      if (this.capture || this.driving()) e.preventDefault();
       if (this.capture) this.capture(e.deltaY < 0 ? 'WheelUp' : 'WheelDown');
       else if (this.driving()) {
         const code = e.deltaY < 0 ? 'WheelUp' : 'WheelDown';
@@ -124,11 +135,11 @@ export class Input {
         // A wheel has no "up"; let a notch count as a short press.
         setTimeout(() => this.down.delete(code), 130);
       }
-    }, { passive: true });
+    }, { passive: false });
     surface.addEventListener('contextmenu', (e) => e.preventDefault());
 
     surface.addEventListener('pointerdown', (e) => {
-      this.onAnyKey(e);
+      this.onAnyKey();
       if (e.pointerType !== 'touch') return;
       this.usingTouch = true;
       this.usingPad = false;
@@ -241,7 +252,11 @@ export class Input {
     this.touchSteer = left && right ? 0 : clamp(steer, -1, 1);
   }
 
+  /** Pad buttons that were down when everything was let go of. Like a held key they count again only once they have been up. */
+  private spent = new Set<string>();
+
   clear(): void {
+    for (const c of this.down) if (c.startsWith('Pad')) this.spent.add(c);
     this.down.clear();
     this.touches.clear();
     this.touchSteer = 0;
@@ -264,7 +279,7 @@ export class Input {
     if (to === this.stickWas && now < this.stickAt) return;
     this.stickAt = now + (to === this.stickWas ? 110 : 340);
     this.stickWas = to;
-    this.usingPad = true;
+    this.padTouched();
     this.onCommand(to);
   }
 
@@ -278,40 +293,74 @@ export class Input {
   }
   rumble = true;
 
+  private padAt = -1;
+  /** The pad in his hands: of several the one pressed last. Some dongles claim to be one as well, but hardly ever a standard one. */
+  private pad(): Gamepad | null {
+    let all: Gamepad[] = [];
+    try {
+      all = [...(navigator.getGamepads?.() ?? [])].filter((p): p is Gamepad => p?.connected === true);
+    } catch {
+      // A frame on somebody else's page may forbid it.
+    }
+    const real = all.filter((p) => p.mapping === 'standard');
+    const list = real.length > 0 ? real : all;
+    const busy = (p: Gamepad): boolean => p.buttons.some(pressed);
+    const now = list.find((p) => p.index === this.padAt);
+    const pad = (now && busy(now) ? now : list.find(busy)) ?? now ?? list[0] ?? null;
+    this.padAt = pad?.index ?? -1;
+    return pad;
+  }
+
+  /** Where the stick was when it last meant something. A worn one never quite comes back, and must not talk over a keyboard. */
+  private stickFrom = 0;
+
+  private padTouched(): void {
+    this.usingPad = true;
+    this.usingTouch = false;
+  }
+
   /** Once per rendered frame: gamepad has no events. */
   poll(): void {
     this.stick = 0;
-    const pads = navigator.getGamepads?.() ?? [];
-    for (const pad of pads) {
-      if (!pad?.connected) continue;
-      if (!this.driving()) this.browse(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
-      const raw = pad.axes[0] ?? 0;
-      const mag = Math.abs(raw);
-      if (mag > DEADZONE) {
-        this.stick = Math.sign(raw) * Math.min(1, (mag - DEADZONE) / (0.95 - DEADZONE));
-        this.usingPad = true;
-      }
-      pad.buttons.forEach((b, i) => {
-        const code = `Pad${i}`;
-        const on = b.pressed || b.value > 0.25;
-        if (!on) {
-          this.down.delete(code);
-          return;
-        }
-        if (this.down.has(code)) return;
-        this.usingPad = true;
-        if (this.capture) {
-          this.down.add(code);
-          this.capture(code);
-          return;
-        }
-        this.press(code);
-        const menu = PAD_MENU[i];
-        if (menu && !this.driving()) this.onCommand(menu);
-        else this.command(code);
-      });
-      break;
+    const pad = this.pad();
+    if (!pad) {
+      // It is gone, with everything that was held down on it. The dream waits, nobody loses an eye to an empty battery.
+      for (const c of this.down) if (c.startsWith('Pad')) this.down.delete(c);
+      this.spent.clear();
+      this.stickFrom = 0;
+      const lost = this.usingPad;
+      this.usingPad = false;
+      if (lost && this.driving()) this.onCommand('pause');
+      return;
     }
+    if (!this.driving()) this.browse(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
+    const raw = pad.axes[0] ?? 0;
+    const mag = Math.abs(raw);
+    if (mag > DEADZONE) this.stick = Math.sign(raw) * Math.min(1, (mag - DEADZONE) / (0.95 - DEADZONE));
+    if (Math.abs(raw - this.stickFrom) > 0.15) {
+      this.stickFrom = raw;
+      if (mag > DEADZONE) this.padTouched();
+    }
+    pad.buttons.forEach((b, i) => {
+      const code = `Pad${i}`;
+      if (!pressed(b)) {
+        this.down.delete(code);
+        this.spent.delete(code);
+        return;
+      }
+      if (this.down.has(code) || this.spent.has(code)) return;
+      this.padTouched();
+      this.onAnyKey();
+      if (this.capture) {
+        this.down.add(code);
+        this.capture(code);
+        return;
+      }
+      this.press(code);
+      const menu = PAD_MENU[i];
+      if (menu && !this.driving()) this.onCommand(menu);
+      else this.command(code);
+    });
   }
 
   /** Consumes the jump edge, so call once per simulation step. */
@@ -333,6 +382,6 @@ export class Input {
 /** Menus keep these whatever the player has rebound, so nobody can lock themselves out. */
 const MENU_KEYS: Record<string, Command | undefined> = {
   KeyT: 'retry', Escape: 'pause', Enter: 'confirm', NumpadEnter: 'confirm', Space: 'confirm', Backspace: 'back', F3: 'debug', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
-  KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
+  KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Equal: 'closer', NumpadAdd: 'closer', Minus: 'further', NumpadSubtract: 'further',
 };
-const PAD_MENU: Record<number, Command | undefined> = { 0: 'confirm', 1: 'back', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 9: 'pause' };
+const PAD_MENU: Record<number, Command | undefined> = { 0: 'confirm', 1: 'back', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 9: 'pause', 7: 'closer', 6: 'further' };

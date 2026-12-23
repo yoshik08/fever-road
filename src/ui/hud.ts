@@ -1,6 +1,6 @@
 import type { Game } from '../game';
 import type { FlipPlan } from '../sim/director';
-import { labelOf } from '../core/bindings';
+import { labelOf, PAD_SLOT } from '../core/bindings';
 import type { StepId } from '../sim/lesson';
 import type { SimEvent } from '../sim/types';
 import { clamp } from '../core/math';
@@ -57,7 +57,9 @@ export class Hud {
   private growing = '';
   private grownAt = 0;
   private teach = h('div', { class: 'teach' });
-  private teaching = '';
+  private teaching: StepId | '' = '';
+  /** Whose buttons the lesson is naming. */
+  private taughtFor = '';
   private recent: string[] = [];
   /** Captions that must not be talked over until this moment. */
   private hush = 0;
@@ -364,10 +366,13 @@ export class Hud {
       return;
     }
     const i = this.game.input;
-    const { do: what, why } = lesson(step, i.map, i.usingTouch ? (i.tilt.on ? 'tilt' : 'touch') : i.usingPad ? 'pad' : 'keys');
+    this.taughtFor = i.hands;
+    const { do: what, why } = lesson(step, i.map, i.hands);
+    const menu = labelOf(i.map.pause[PAD_SLOT] ?? '');
+    const skip = i.hands === 'keys' ? 'Enter skips this' : i.hands === 'pad' && menu ? `${menu}: pause, or skip this` : '';
     const at = LESSON_STEPS.indexOf(step);
     this.teaching = step;
-    this.teach.replaceChildren(h('b', {}, what), h('p', {}, why), h('div', { class: 'dots' }, ...LESSON_STEPS.map((_, k) => h('i', { class: k < at ? 'past' : k === at ? 'now' : '' }))), h('small', {}, i.usingTouch ? '' : 'Enter skips this'));
+    this.teach.replaceChildren(h('b', {}, what), h('p', {}, why), h('div', { class: 'dots' }, ...LESSON_STEPS.map((_, k) => h('i', { class: k < at ? 'past' : k === at ? 'now' : '' }))), h('small', {}, skip));
     this.teach.className = `teach on ${step === 'eyes' ? 'to-eyes' : step === 'fever' ? 'to-fever' : ''}`;
     this.game.toys.state.point = step === 'eyes' || step === 'fever' || step === 'boost' ? step : '';
   }
@@ -414,6 +419,8 @@ export class Hud {
       this.teach.className = 'teach';
       this.game.toys.state.point = '';
     }
+    // He has put the pad down, or picked it up.
+    if (this.teaching && this.taughtFor !== this.game.input.hands && !this.teach.classList.contains('done')) this.lesson(this.teaching, 'start');
     // The last road has a script, and nobody to interrupt it.
     if (g.homeward && g.flip.def.kind === 'finale') {
       const next = DRIVE_HOME[this.told];
