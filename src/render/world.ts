@@ -267,11 +267,16 @@ export class World {
       const a = new Float32Array(count * 4);
       const b = new Float32Array(count * 4);
       const r = this.rng.fork(spec.seed ?? `props${this.drawables.length}`);
-      for (let i = 0; i < count; i++) {
+      const spots = Array.from({ length: count }, (_, i) => {
         const o = spec.place(i, r);
-        a.set([mod(o.s, loop), o.x, o.y ?? 0, o.k ?? 1], i * 4);
-        b.set([o.yaw ?? 0, r.next(), r.next(), r.next()], i * 4);
-      }
+        return [mod(o.s, loop), o.x, o.y ?? 0, o.k ?? 1, o.yaw ?? 0, r.next(), r.next(), r.next()] as const;
+      });
+      // Near before far, so that what is hidden is mostly not painted first. The loop cuts the line at one place, no more. Glass keeps its order.
+      if ((spec.blend ?? 'opaque') === 'opaque') spots.sort((p, q) => p[0] - q[0]);
+      spots.forEach((p, i) => {
+        a.set(p.slice(0, 4), i * 4);
+        b.set(p.slice(4), i * 4);
+      });
       const geo = instanced(base, count);
       geo.setAttribute('iA', new THREE.InstancedBufferAttribute(a, 4));
       geo.setAttribute('iB', new THREE.InstancedBufferAttribute(b, 4));
