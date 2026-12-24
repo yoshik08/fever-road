@@ -173,6 +173,8 @@ function tidy(s: Save): Save {
   if (!whole(o.fps, 999)) o.fps = 0;
   o.controls = cleanBindings(o.controls);
   if (typeof s.autoQuality !== 'string' || !Object.hasOwn(QUALITIES, s.autoQuality)) s.autoQuality = null;
+  // Until 2026-12-24 the game moved strong cards up to Ultra by itself.
+  if (s.autoQuality === 'ultra') s.autoQuality = 'high';
   if (!whole(s.nights, LAST)) s.nights = 0;
   const c = s.checkpoint;
   s.checkpoint = isObject(c) && whole(c.night, LAST) && whole(c.stop, LENGTH - 1) ? { night: c.night, stop: c.stop, score: num(c.score), unders: num(c.unders), seconds: num(c.seconds) } : null;

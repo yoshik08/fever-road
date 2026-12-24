@@ -17,7 +17,7 @@ await session(async (page, { errors }) => {
   const run = (fn, a) => page.evaluate(fn, a);
   say((await run(() => window.__FEVER_DEBUG__.game.quality.id)) !== undefined, 'a save with an unknown quality ("banana") starts the game');
   const kept = await run(() => { const s = window.__FEVER_DEBUG__.game.save; return [s.settings.quality, s.autoQuality]; });
-  say(kept[0] === 'auto' && ['low', 'high', 'ultra', null].includes(kept[1]), `and is mended: quality ${kept[0]}, learned ${kept[1]}`);
+  say(kept[0] === 'auto' && ['low', 'high', null].includes(kept[1]), `and is mended: quality ${kept[0]}, learned ${kept[1]}`);
   await run(() => window.__FEVER_DEBUG__.game.paved());
 
   const cube = await run(() => {

@@ -1,11 +1,10 @@
 import { FORMS } from '../flips/illusions';
-import { DepthOfFieldEffect, Effect, EffectComposer, EffectPass, Pass, RenderPass } from 'postprocessing';
+import { EffectComposer, Pass, RenderPass } from 'postprocessing';
 import * as THREE from 'three';
 import { damp, lerp } from '../core/math';
 import type { Look } from '../flips/types';
 import { TRANSITIONS, type TransitionId } from '../sim/director';
 import { NOISE } from './glsl';
-import { REACH } from './camera';
 import { FULLSCREEN, GlowPass, screenMaterial } from './glow';
 import { lensMaterial } from './lens';
 import { Loom } from './loom';
@@ -24,7 +23,7 @@ const WARP = /* glsl */ `${FORMS}
 uniform vec4 warpT; // fever: how much, which pattern, how far it has flowed
 uniform vec4 warpA; // wave, melt, fisheye, kaleido
 uniform vec4 warpB; // pixel, mirror, glitch, calm
-uniform vec4 warpC; // time, aberration, blur, stylised edge lines
+uniform vec4 warpC; // time, aberration, 0, stylised edge lines
 uniform vec2 warpF; // vanishing point
 float wh(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*43758.5);}
 float wn(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(wh(vec2(i,1.)),wh(vec2(i+1.,1.)),f);}
@@ -49,16 +48,7 @@ void warp(inout vec2 uv){
 vec3 look(vec2 uv){
   vec2 d=uv-.5;float r2=dot(d,d);
   vec2 off=d*r2*.022*warpC.y;
-#if TAPS>3
-  vec2 e=uv-warpF;float car=smoothstep(.05,.30,length((uv-vec2(.5,.30))*vec2(1.5,1.)));
-  vec2 bl=e*warpC.z*.075*car*smoothstep(.02,.4,length(e));
-  vec3 s=vec3(0.),w=vec3(0.);float j=wh(uv*resolution);
-  for(int i=0;i<TAPS;i++){float t=(float(i)+j)/float(TAPS);vec3 k=vec3(smoothstep(.75,0.,t),1.-abs(t-.5)*1.6,smoothstep(.25,1.,t));
-    s+=min(texture2D(inputBuffer,uv+off*(t-.5)*2.-bl*t).rgb,vec3(48.))*k;w+=k;}
-  vec3 c=s/w;
-#else
   vec3 c=vec3(texture2D(inputBuffer,uv+off).r,texture2D(inputBuffer,uv).g,texture2D(inputBuffer,uv-off).b);
-#endif
   if(warpC.w>0.){
     vec2 px=texelSize*1.6;vec3 L=vec3(.3,.5,.2);
     float a=dot(texture2D(inputBuffer,uv+vec2(px.x,0.)).rgb,L),b=dot(texture2D(inputBuffer,uv-vec2(px.x,0.)).rgb,L);
@@ -155,7 +145,7 @@ class FinishPass extends Pass {
   readonly lens = lensMaterial();
   private print = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false });
 
-  constructor(taps: number, glow: GlowPass) {
+  constructor(glow: GlowPass) {
     super('FinishPass');
     this.needsSwap = false;
     const four = (names: readonly string[]): Record<string, U> => Object.fromEntries(names.map((k) => [k, { value: new THREE.Vector4() }]));
@@ -168,7 +158,6 @@ class FinishPass extends Pass {
         gradeGlow: { value: glow.texture }, gradeBeam: { value: glow.beams }, gradeBack: { value: null }, gradeNow: { value: null }, gradeSmooth: { value: null },
         ...four(['gradeA', 'gradeB', 'gradeC', 'gradeD', 'gradeE', 'gradeS', 'gradeX', 'gradeN']), ...three(['gradeLo', 'gradeHi', 'gradeFlash', 'gradeSun', 'gradeNext']),
       },
-      { TAPS: taps },
     );
   }
 
@@ -543,29 +532,22 @@ export class Post {
   ) {
     renderer.toneMapping = THREE.NoToneMapping;
     this.composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: quality.msaa });
-    // Only the blur of Ultra reads how far away things are. Without a reader the four depths of every point need not be boiled down to one.
-    if (!quality.cinematic) this.composer.inputBuffer.resolveDepthBuffer = this.composer.outputBuffer.resolveDepthBuffer = false;
+    // Nobody asks how far away things are, so the four depths of every point need not be boiled down to one. There is no blur of any kind on
+    // purpose: whoever drives looks far ahead and at what is right in front of him, and wants both sharp.
+    this.composer.inputBuffer.resolveDepthBuffer = this.composer.outputBuffer.resolveDepthBuffer = false;
     // Only the world has edges to smooth. The second buffer holds finished pictures during a transition, and four samples of each are waste.
     this.composer.outputBuffer.samples = 0;
     this.composer.outputBuffer.depthBuffer = false;
     this.renderPass = new RenderPass(scene, camera);
-    this.glow = new GlowPass(renderer, quality.bloomLevels, quality.level === 0 ? 8 : quality.cinematic ? 24 : 14);
-    this.finish = new FinishPass(quality.cinematic ? 8 : 3, this.glow);
+    this.glow = new GlowPass(renderer, quality.bloomLevels, [8, 14, 24][quality.level] as number);
+    this.finish = new FinishPass(this.glow);
     this.finish.mix.uniforms['gradeBack']!.value = this.tear.snap.texture;
     this.finish.mix.uniforms['gradeNow']!.value = this.steady.now.texture;
     this.finish.mix.uniforms['gradeSmooth']!.value = this.steady.smooth;
     this.composer.addPass(this.renderPass);
-    if (quality.msaa === 0 && !quality.cinematic) this.composer.addPass(new ForgetPass());
+    if (quality.msaa === 0) this.composer.addPass(new ForgetPass());
     this.composer.addPass(this.tear);
     this.composer.addPass(this.steady);
-    if (quality.cinematic) {
-      const dof = new DepthOfFieldEffect(camera, { worldFocusDistance: 14, worldFocusRange: 46, bokehScale: 2.2, resolutionScale: 0.5 });
-      // It asks for the reach of the lens once, now. In the bedroom that is the one for close-ups, and whoever chose Ultra there had a blurred car.
-      const coc = dof.cocMaterial.uniforms;
-      coc['cameraNear']!.value = REACH[0];
-      coc['cameraFar']!.value = REACH[1];
-      this.composer.addPass(new EffectPass(camera, dof));
-    }
     this.composer.addPass(this.glow);
     this.composer.addPass(this.finish);
   }
@@ -596,11 +578,10 @@ export class Post {
     this.inner.set(x, y);
     this.composer.inputBuffer.setSize(x, y);
     this.composer.outputBuffer.setSize(x, y);
-    (this.composer as unknown as { depthRenderTarget: THREE.WebGLRenderTarget | null }).depthRenderTarget?.setSize(x, y);
     for (const p of this.composer.passes) p.setSize(x, y);
     this.phantom?.setSize(x, y);
-    // Whoever has less to show gets it sharper.
-    this.finish.lens.uniforms['uLens']!.value.x = show > ratio * 1.05 ? 0.9 : 0.45;
+    // Whoever has less to show gets it sharper. More points than the screen has are averaged instead.
+    this.finish.lens.uniforms['uLens']!.value.x = show > ratio * 1.05 ? 0.9 : ratio > show * 1.05 ? -0.3 : 0.45;
   }
 
   /** Grade targets of the current flip plus its modifiers. */
@@ -671,8 +652,8 @@ export class Post {
     const look = (o: unknown, deep: number): void => {
       if (o instanceof THREE.Material) found.add(o);
       else if (Array.isArray(o)) for (const v of o) look(v, deep);
-      else if (deep > 0 && (o instanceof Pass || o instanceof Effect)) {
-        if (o instanceof Pass && o !== this.renderPass) look(o.fullscreenMaterial, 0);
+      else if (deep > 0 && o instanceof Pass) {
+        if (o !== this.renderPass) look(o.fullscreenMaterial, 0);
         for (const v of Object.values(o)) look(v, deep - 1);
       }
     };
@@ -722,8 +703,8 @@ export class Post {
     const v = (n: string): THREE.Vector4 => f.at<THREE.Vector4>(n);
     v('warpA').set(zero(k.wave + this.swim), zero(k.melt), Math.abs(k.fisheye) < 0.004 ? 0 : k.fisheye, zero(k.kaleido));
     v('warpB').set(zero(k.pixel - 0.02), zero(k.mirror), zero(k.glitch), calm);
-    // Colours come apart at the edges of a cheap lens. At rest just enough to be felt; on a blow for all to see.
-    v('warpC').set(time, k.aberration * (0.3 + this.speed * 0.35 + this.punch * 4.5 * (1 - calm * 0.8)), this.speed * (1 - calm * 0.5), zero(k.ink));
+    // Colours come apart at the edges of a cheap lens. Just enough to be felt, also for whoever hammers the boost: every press is a punch.
+    v('warpC').set(time, k.aberration * (0.22 + this.speed * 0.08 + this.punch * 1.3 * (1 - calm * 0.8)), 0, zero(k.ink));
     v('warpT').set(zero(this.trip) * (1 - calm * 0.75), time / 9, time * 0.05 * (1 - calm * 0.6), 0);
     v('gradeA').set(k.exposure, k.contrast, k.saturation, k.tint);
     v('gradeB').set(k.vignette + this.speed * 0.12, k.bloom * lerp(1, 1.25, this.fever), k.rays * this.sunUv.z, time);

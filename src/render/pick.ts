@@ -13,12 +13,13 @@ export const guessQuality = (card: string): QualityId => (WEAK.test(card) ? 'low
 
 /**
  * What the next launch should start with, after a dream on `now` that cost the card `gpu` milliseconds a frame at `scale`
- * of the resolution. Presets are only ever changed between launches: building one takes seconds, and nobody waits for that.
+ * of the resolution. Presets are only ever changed between launches: building one takes seconds, and nobody waits for that. Ultra has to be
+ * chosen: it would fit into sixty pictures a second on many cards, but not into the 144 or 165 their screens can show.
  */
 export function learnQuality(now: QualityId, gpu: number, scale: number): QualityId {
   if (gpu <= 0) return scale < 0.62 && now !== 'low' ? 'low' : now;
   const full = gpu / (scale * scale);
-  if (now === 'ultra') return full > 11 ? 'high' : 'ultra';
-  if (now === 'high') return full > 17 ? 'low' : full < 2.6 ? 'ultra' : 'high';
+  if (now === 'ultra') return 'high';
+  if (now === 'high') return full > 17 ? 'low' : 'high';
   return full < 3.2 ? 'high' : 'low';
 }

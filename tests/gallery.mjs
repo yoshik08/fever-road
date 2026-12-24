@@ -1,5 +1,5 @@
 // Every dream at the same moment, always the same picture from the same build: node tests/gallery.mjs [--dir=dist] [--q=high] [--t=6] [--tag=name] [--part=1/3] [--cols=2] [--cell=960] [dream ...]
-// --phone=1 looks at it the way a phone does: small page, many pixels. Pictures land in test-shots/g-<tag>-<dream>.jpg and on sheets of six.
+// --boost=1 is the moment in which somebody hammers the boost, the hardest test for a sharp picture. --phone=1 looks at it the way a phone does: small page, many pixels. Pictures land in test-shots/g-<tag>-<dream>.jpg and on sheets of six.
 import { session, shotDir } from './harness.mjs';
 import { sheet } from './sheet.mjs';
 
@@ -18,7 +18,7 @@ await session(async (page, { errors }) => {
   ids = ids.filter((_, i) => i % of === part - 1);
   await page.evaluate(() => document.head.append(Object.assign(document.createElement('style'), { textContent: '#ui{visibility:hidden}' })));
   for (const id of ids) {
-    const info = await page.evaluate(async ({ id, q, t }) => {
+    const info = await page.evaluate(async ({ id, q, t, boost }) => {
       const d = window.__FEVER_DEBUG__;
       const g = d.game;
       g.losing = false;
@@ -43,13 +43,14 @@ await session(async (page, { errors }) => {
         g.car.settle();
       }
       g.world.quality = { ...g.world.quality, mirror: 0 };
+      if (boost) { const p = g.post; const draw = p.render.bind(p); p.render = (dt, time) => { p.speed = 1; p.punch = 0.45; draw(dt, time); }; }
       d.skip(t);
       for (let k = 0; k < 100; k++) {
         g.tick(1 / 60);
         if (k % 10 === 9) await new Promise((r) => setTimeout(r, 4));
       }
       return { calls: g.stats.calls, tris: g.stats.triangles, size: [g.drawingSize.x, g.drawingSize.y] };
-    }, { id, q, t: Number(opt.t ?? 6) });
+    }, { id, q, t: Number(opt.t ?? 6), boost: opt.boost === '1' });
     await page.waitForTimeout(120);
     await page.screenshot({ path: `${shotDir}g-${tag}-${id}.jpg`, type: 'jpeg', quality: 92 });
     made.push(id);
