@@ -27,13 +27,14 @@ export const CHALLENGES: readonly Challenge[] = [
     progress: (g, m) => grew(g, 'airTime', m) / 3,
   },
   {
-    id: 'lava', title: 'The ground is a rumour. 5 s without it', seconds: 14, reward: 3,
-    fits: (g) => g.flip.phys.gravity < 26 || g.flip.phys.airJumps > 1 || g.flip.phys.glide < 0.4,
+    id: 'lava', title: 'The ground is a rumour. 2 s without it', seconds: 14, reward: 2,
+    // Where one held jump, with every extra one taken at the last moment, comes close to that. A ramp or a trampoline does the rest.
+    fits: ({ flip: { phys: p } }) => (p.jump / p.gravity) * (1 + 1 / Math.sqrt(p.glide)) * (1 + 0.86 * p.airJumps) > 1.55,
     check: (g, m, t) => {
       if (g.car.grounded) m['since'] = t;
-      return t - (m['since'] ?? 0) >= 5 ? 'won' : 'going';
+      return t - (m['since'] ?? 0) >= 2 ? 'won' : 'going';
     },
-    progress: (_g, m, t) => (t - (m['since'] ?? 0)) / 5,
+    progress: (_g, m, t) => (t - (m['since'] ?? 0)) / 2,
   },
   {
     id: 'close', title: 'Scare yourself 3 times', seconds: 14, reward: 2,
@@ -67,7 +68,8 @@ export const CHALLENGES: readonly Challenge[] = [
   },
   {
     id: 'polite', title: 'Hit nothing. Be polite. 10 s', seconds: 10, reward: 1, timeoutWins: true,
-    fits: () => true,
+    // Not in a pinball machine, where hitting things is the whole point and costs nothing.
+    fits: (g) => !g.flip.def.bumpers,
     start: (g, m) => { m['base'] = g.stats.crashes; },
     check: (g, m) => (g.stats.crashes > (m['base'] ?? 0) ? 'lost' : 'going'),
     progress: (_g, _m, t) => t / 10,

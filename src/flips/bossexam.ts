@@ -66,7 +66,7 @@ export default defineFlip({
     if (e.kind !== 'pad' || e.tag < 9) return;
     // One answer per question.
     for (const o of g.entities) if (o.kind === 'pad' && o.tag >= 9 && Math.abs(o.s - e.s) < 2) o.passed = true;
-    if (g.car.boosting) {
+    if (g.car.boosting || g.car.kicks > 0) {
       g.hurtBoss();
       g.flip.mem['hurt'] = g.flip.t;
     } else g.events.push({ type: 'cue', name: 'unsure' });

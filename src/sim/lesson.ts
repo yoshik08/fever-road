@@ -124,8 +124,9 @@ export class Lesson {
       g.events.push({ type: 'lesson', step: step.id, phase: 'done' });
       this.rest = step.id === 'window' ? 6 : 1.1;
     } else if (step.missed?.(g, this.mem)) {
-      // Keep what was already managed; only the props come back.
+      // Keep what was already managed; only the props come back. And they are solid again by then, or he would learn to drive through them.
       this.mem.things = [];
+      g.car.invuln = Math.min(g.car.invuln, 1);
       step.lay?.(g, g.car.s + AHEAD, this.mem);
     }
   }

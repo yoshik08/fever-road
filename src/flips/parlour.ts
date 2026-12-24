@@ -1,4 +1,5 @@
 import { M } from '../render/kit';
+import { isHazard } from '../sim/types';
 import { defineFlip } from './types';
 
 export default defineFlip({
@@ -43,7 +44,7 @@ export default defineFlip({
       m['full'] = 0;
       m['q'] = 0;
       g.events.push({ type: 'cue', name: 'zap' });
-      for (const e of g.entities) if (e.hit < 0 && !e.passed && e.s > c.s && e.s < c.s + 72 && Math.abs(g.dx(e.x)) < 7 + e.w && e.kind !== 'mote' && e.kind !== 'shard' && e.kind !== 'ring' && e.kind !== 'pad' && e.kind !== 'ramp' && e.kind !== 'bounce' && e.kind !== 'door') g.smash(e);
+      for (const e of g.entities) if (e.hit < 0 && !e.passed && e.s > c.s && e.s < c.s + 72 && Math.abs(g.dx(e.x)) < 7 + e.w && isHazard(e.kind)) g.smash(e);
     }
   },
   update(w) {

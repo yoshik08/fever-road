@@ -90,6 +90,11 @@ export interface CarState {
   ghost: number;
 }
 
+const newCar = (): CarState => ({
+  s: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 34, grounded: true, coyote: 0, buffer: 0, jumpsLeft: 0, cruise: 34, boosting: false,
+  kicks: 0, kicked: 9, airTime: 0, ground: 1, invuln: 2, fell: false, hop: false, wheel: 0, flow: 0, ride: null, slip: null, charge: SLIPS, ghost: 0,
+});
+
 /** A flight is a fixed line over the road, not a throw, so it meets its rings at any speed. */
 export interface Ride {
   /** Distance at which the car leaves the lip. */
@@ -285,10 +290,7 @@ export class Sim {
       distance: 0, nears: 0, airTime: 0, bestAir: 0, flips: 0, smashes: 0, motes: 0, shards: 0, peakFever: FEVER_LOW, topSpeed: 0,
       challenges: 0, crashes: 0, bosses: 0, sheep: 0, rings: 0, chain: 0, phases: 0, memories: [], seen: [], mods: [],
     };
-    this.car = {
-      s: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 34, grounded: true, coyote: 0, buffer: 0, jumpsLeft: 0, cruise: 34, boosting: false,
-      kicks: 0, kicked: 9, airTime: 0, ground: 1, invuln: 2, fell: false, hop: false, wheel: 0, flow: 0, ride: null, slip: null, charge: SLIPS, ghost: 0,
-    };
+    this.car = newCar();
     this.prev = { s: 0, x: 0, y: 0 };
     if (mode === 'lesson') this.lesson = new Lesson(3.4);
     this.enterFlip(0);
@@ -316,6 +318,8 @@ export class Sim {
     const nominal = (48 + Math.min(plan.level, 14) * 2.4) * phys.speed;
     const old = this.flip as ActiveFlip | undefined;
     const c = this.car;
+    // As high over the new road as it was over the old one, whatever hill that was on.
+    const above = old && index > 0 && !again ? Math.max(0, c.y - this.heightAt(c.x, c.s)) : 0;
     // Keep the car where it was across the road, scaled to the new width.
     if (old && index > 0) {
       const from = old.def.road.halfWidth;
@@ -329,7 +333,8 @@ export class Sim {
       course: new Course(def.road.shape, plan.seed), windows: [], quiet: null, remembered: false,
     };
     c.s = 0;
-    c.y = Math.max(c.y, 0) + this.heightAt(c.x, 0);
+    c.y = above + this.heightAt(c.x, 0);
+    c.grounded &&= above < 0.2;
     c.vx *= 0.3;
     c.fell = false;
     c.ride = null;
@@ -392,7 +397,9 @@ export class Sim {
     this.feverHold = this.delirium = this.clean = 0;
     this.chain = this.pot = this.chainT = 0;
     this.challenge = null;
-    Object.assign(this.car, { x: 0, y: 0, vx: 0, vy: 0, grounded: true, boosting: false, kicks: 0, kicked: 9, airTime: 0, flow: 0, wheel: 0, ride: null, charge: SLIPS, invuln: 2.4 });
+    // Nothing of the way he went under, not the hill under the wheels nor a finger on the jump, reaches into the next try.
+    this.groundV = 0;
+    Object.assign(this.car, newCar());
     this.note('again');
     this.enterFlip(this.flip.plan.index, true);
     this.car.speed = this.flip.nominal * 0.75;
@@ -509,7 +516,15 @@ export class Sim {
     if (this.awake) return;
     if (f.t >= this.doorAt) {
       this.doorAt = Infinity;
-      this.spawn('door', c.s + f.nominal * 2.6, f.dice.range(-0.5, 0.5) * f.def.road.halfWidth);
+      // The road there has been laid already. The first of a dozen places a car fits through.
+      let s = 0;
+      let x = 0;
+      for (let i = 0; i < 12; i++) {
+        s = c.s + f.nominal * (2.6 + i * 0.1);
+        x = f.dice.range(-0.5, 0.5) * f.def.road.halfWidth;
+        if (this.passable(s, x)) break;
+      }
+      this.spawn('door', s, x);
     }
     if (f.t < f.plan.duration) return;
     if (this.final) {
@@ -520,10 +535,21 @@ export class Sim {
     } else this.enterFlip(f.plan.index + 1);
   }
 
-  /** Extra speed, in m/s. It fades far above what the road was made for. Returns how much of it arrived, 0..1. */
+  /** Road under the wheels, and nothing solid there or right before it. */
+  private passable(s: number, x: number): boolean {
+    for (const d of [-7, 0, 7]) if (!this.solidAt(x, s + d)) return false;
+    const at = this.dx(x);
+    return !this.entities.some((e) => isHazard(e.kind) && e.hit < 0 && Math.abs(e.s - s) < 15 && Math.abs(this.dx(e.x0) - at) < e.w + e.amp + 1.6);
+  }
+
+  /**
+   * Extra speed, in m/s. It fades far above what the road was made for. Returns how much of it arrived, 0..1.
+   * No hands get further than 120 above cruise. A mouse wheel on the boost would, without end, so at 160 nothing is left.
+   */
   shove(v: number): number {
     const c = this.car;
-    const power = clamp(1 - (c.speed - c.cruise - 55) / 50, 0.15, 1);
+    const over = c.speed - c.cruise;
+    const power = clamp(1 - (over - 55) / 50, 0.15, 1) * clamp(4 - over / 40, 0, 1);
     c.speed += v * power;
     return power;
   }
@@ -621,6 +647,7 @@ export class Sim {
         c.coyote = COYOTE;
         c.vy = Math.min(this.groundV, 20);
         c.airTime = 0;
+        c.hop = false;
         this.groundV = 0;
       } else {
         this.groundV = clamp(vg, -60, 60);
@@ -636,7 +663,8 @@ export class Sim {
       c.coyote = 0;
       c.grounded = false;
       c.airTime = 0;
-      c.vy = p.jump + clamp(this.groundV, 0, 8) * 0.5;
+      // Off a hill it goes higher, also in the moment after the hill has let go.
+      c.vy = Math.max(c.vy, p.jump + clamp(Math.max(this.groundV, c.vy), 0, 8) * 0.5);
       c.hop = true;
       this.groundV = 0;
       c.jumpsLeft = p.airJumps;
@@ -699,9 +727,11 @@ export class Sim {
     const r = c.ride as Ride;
     const d = c.s - r.s0;
     if (!r.flying) {
-      // Still climbing. Sliding off the side simply ends it.
+      // Still climbing. Whoever slides off the side falls the rest.
       if (Math.abs(this.dx(r.aim)) > 4.2) {
         c.ride = null;
+        c.grounded = c.y < ground + 0.2;
+        c.airTime = 0;
         return false;
       }
       const up = clamp((d + 2 * RAMP_HALF) / (2 * RAMP_HALF), 0, 1);
@@ -857,6 +887,8 @@ export class Sim {
 
   /** An eye closes. Flips may call this for dangers that are not on the road. */
   hurt(): void {
+    // Whoever has beaten a boss cannot go under any more before the dream lets go of him.
+    if (this.bossMax > 0 && this.bossHp <= 0) return;
     this.stats.crashes++;
     this.clean = 0;
     if (this.chain > 0) {
@@ -942,6 +974,8 @@ export class Sim {
     const list = this.entities;
     const hook = this.flip.def.hazard;
     const t = this.flip.t;
+    // Whoever has been asked not to eat the lights does not have them thrown at him.
+    const magnet = this.powers.magnet && this.challenge?.def.id !== 'fasting';
     let n = 0;
     for (let i = 0; i < list.length; i++) {
       const e = list[i] as Entity;
@@ -953,7 +987,7 @@ export class Sim {
       if (e.hit >= 0) continue;
       if (e.vs !== 0 && e.s - this.car.s < 260) e.s += e.vs * DT;
       // With his ears free the lights come by themselves.
-      if (this.powers.magnet && (e.kind === 'mote' || e.kind === 'shard')) {
+      if (magnet && (e.kind === 'mote' || e.kind === 'shard')) {
         const ds = e.s - this.car.s;
         if (ds > -3 && ds < 46) {
           const k = Math.min(1, DT * 7 * (1 - ds / 46));
@@ -995,6 +1029,8 @@ export class Sim {
       if (reach && adx < e.w * 0.88 + CAR_W && overlapY) {
         if (this.delirium > 0) {
           this.smash(e);
+          // A sheep counts, however it was met.
+          if (this.flip.def.bumpers) this.flip.def.bumped?.(e, this);
           continue;
         }
         if (c.ghost > 0) {
@@ -1048,6 +1084,7 @@ export class Sim {
     c.vx = (Math.sign(-this.dx(e.x)) || 1) * 24;
     c.vy = 9;
     c.grounded = false;
+    c.hop = false;
     c.airTime = 0;
     c.invuln = 0.28;
     e.phase = this.flip.t;
@@ -1109,13 +1146,16 @@ export class Sim {
         this.heat(0.16);
       } else if (e.kind === 'memory') {
         this.flip.remembered = true;
+        // In a short dream the second one stands before the first is reached. It is one door, so that one goes.
+        for (const o of this.entities) if (o.kind === 'memory' && o !== e) o.s = -1e6;
         if (!this.stats.memories.includes(this.flip.def.id)) this.stats.memories.push(this.flip.def.id);
         this.link(1000);
         if (this.lucidity < this.maxLucidity) this.lucidity++;
         c.invuln = Math.max(c.invuln, 1.2);
         this.note(`memory ${this.flip.def.id}`);
       } else if (e.kind === 'pad') {
-        c.speed = Math.min(c.speed + 26, this.flip.nominal * 1.9);
+        // Never a brake for whoever comes faster than that.
+        c.speed = Math.max(c.speed, Math.min(c.speed + 26, this.flip.nominal * 1.9));
       } else if (e.kind === 'door') {
         this.score += 1000 * this.multiplier;
         this.events.push({ type: 'door' });
@@ -1180,7 +1220,9 @@ export class Sim {
       this.stats.bosses++;
       this.stats.shards += 5;
       this.events.push({ type: 'boss', phase: 'dead', hp: 0 });
-      // Leave a few seconds to enjoy it.
+      // Everything it had put in the way falls over with it, and nothing new comes. A few seconds to enjoy that.
+      for (const e of this.entities) if (e.hit < 0 && isHazard(e.kind)) e.hit = this.time;
+      this.flip.nextRow = Infinity;
       this.flip.plan = { ...this.flip.plan, duration: this.flip.t + 4.5 };
     } else this.events.push({ type: 'boss', phase: 'hurt', hp: this.bossHp });
   }
