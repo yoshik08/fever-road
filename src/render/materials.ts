@@ -16,6 +16,8 @@ export interface MatOptions {
   shade?: boolean;
   /** Lies under everything, so it is not in the map of the shadows itself. */
   ground?: boolean;
+  /** Smooth roads show what stands on them. */
+  mirror?: boolean;
 }
 
 const VARY = /* glsl */ `
@@ -47,7 +49,7 @@ function make(o: MatOptions, vertexShader: string, fragmentShader: string, extra
   const m = new THREE.ShaderMaterial({
     vertexShader: SALT ? vertexShader.replace(/\}\s*$/, `gl_Position.x+=${SALT}*1e-10;}`) : vertexShader,
     fragmentShader: SALT ? fragmentShader.replace(/\}\s*$/, `gl_FragColor.r+=${SALT}*1e-10;}`) : fragmentShader,
-    defines: { QL: o.level, ...(o.shade && blend !== 'add' ? { SUNMAP: 1, FINE: 1 } : {}), ...(o.ground ? { GROUND: 1 } : {}) },
+    defines: { QL: o.level, ...(o.shade && blend !== 'add' ? { SUNMAP: 1, FINE: 1 } : {}), ...(o.ground ? { GROUND: 1 } : {}), ...(o.mirror ? { MIRROR: 1 } : {}) },
     side: o.double || blend !== 'opaque' ? THREE.DoubleSide : THREE.FrontSide,
     transparent: blend !== 'opaque',
     depthWrite: blend === 'opaque',
@@ -70,8 +72,9 @@ const SURF_INIT = /* glsl */ `
   o.r=vR;o.l=vL;o.sd=vSd;o.u=vU;o.w=vW;o.v=normalize(uCam-vW);
 `;
 
-const NORMAL = (flat: boolean): string =>
-  flat ? 'o.n=normalize(cross(dFdx(vW),dFdy(vW)));if(dot(o.n,o.v)<0.)o.n=-o.n;' : 'o.n=normalize(vN);if(!gl_FrontFacing)o.n=-o.n;';
+const NORMAL = (flat: boolean, own = false): string =>
+  // In the picture in the road left and right are swapped, and so are front and back. three.js knows for all but the car.
+  flat ? 'o.n=normalize(cross(dFdx(vW),dFdy(vW)));if(dot(o.n,o.v)<0.)o.n=-o.n;' : own ? 'o.n=normalize(vN);if(gl_FrontFacing==(uFlip<0.))o.n=-o.n;' : 'o.n=normalize(vN);if(!gl_FrontFacing)o.n=-o.n;';
 
 const OUT = (blend: Blend): string =>
   blend === 'opaque'
@@ -102,7 +105,8 @@ void main(){
   p.xz=vec2(p.x*cy+p.z*sy,-p.x*sy+p.z*cy);n.xz=vec2(n.x*cy+n.z*sy,-n.x*sy+n.z*cy);
   vR=vec3(a.y+p.x,a.z+p.y,a.x-p.z);
   vN=n;vW=${o.bendy ? 'bend(vR,vN)' : 'plant(a.yzx,p,vN)'};vU=u;
-  gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);
+  vec3 at=vW;if(uFlip<0.){vec3 z=n;at=${o.bendy ? 'bend(vR*vec3(1.,-1.,1.),z)' : 'plant(a.yzx*vec3(1.,-1.,1.),p*vec3(1.,-1.,1.),z)'};}
+  gl_Position=projectionMatrix*viewMatrix*vec4(at,1.);
 }`,
     `${fragmentHead(o)}${lib}
 void propF(inout Surf o){${frag}}
@@ -132,9 +136,10 @@ void main(){
   p*=iB.x;
   float cy=cos(a.w),sy=sin(a.w);
   p.xz=vec2(p.x*cy+p.z*sy,-p.x*sy+p.z*cy);n.xz=vec2(n.x*cy+n.z*sy,-n.x*sy+n.z*cy);
-  vR=vec3(a.y+p.x,a.z+p.y,a.x-p.z);vR.y+=roadY(vec2(a.y,a.x));
+  float high=roadY(vec2(a.y,a.x));
+  vR=vec3(a.y+p.x,a.z+p.y+high,a.x-p.z);
   vN=n;vW=bend(vR,vN);vU=u;
-  gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);
+  gl_Position=projectionMatrix*viewMatrix*vec4(uFlip<0.?bend(vec3(vR.x,high*2.-vR.y,vR.z)):vW,1.);
 }`,
     `${fragmentHead(o)}${lib}
 void skinF(inout Surf o){${frag}}
@@ -153,7 +158,7 @@ export function objectMaterial(o: MatOptions, car: boolean, vert: string, frag: 
     o,
     `${head(o)}${VARY}
 attribute vec3 aCol;attribute vec4 aMat;
-${car ? 'attribute vec4 aSpin;uniform vec4 uParts;uniform float uMorph;' : ''}
+${car ? 'attribute vec4 aSpin;uniform vec4 uParts;uniform float uMorph;uniform mat4 uGlass;' : ''}
 ${lib}
 void objV(inout vec3 p,inout vec3 n,inout vec4 u){${vert}}
 void main(){
@@ -163,11 +168,12 @@ void main(){
   ${car ? `if(uMorph<1.){float m=1.-uMorph;vec3 d=h33(floor(position*2.3))-.5;p+=d*m*m*7.+n*m*.4;p.xy=rot(m*m*4.)*p.xy;}` : ''}
   vec4 w=modelMatrix*vec4(p,1.);
   vR=p;vW=w.xyz;vN=normalize(mat3(modelMatrix)*n);vU=u;
+  ${car ? 'if(uFlip<0.)w=uGlass*w;' : ''}
   gl_Position=projectionMatrix*viewMatrix*w;
 }`,
     `${fragmentHead(o)}${lib}${car ? 'uniform vec4 uParts;uniform float uMorph;uniform float uGhost;' : ''}
 void objF(inout Surf o){${frag}}
-void main(){${SURF_INIT}${NORMAL(o.flat ?? false)}objF(o);vec3 N=normalize(o.n);vec3 c=light(o,N,o.v);
+void main(){${SURF_INIT}${NORMAL(o.flat ?? false, car)}objF(o);vec3 N=normalize(o.n);vec3 c=light(o,N,o.v);
   ${car
     ? `// Always readable: a soft fill from behind the camera and a rim in the accent colour.
   float nv=sat(dot(N,o.v));c+=o.alb*(1.-o.metal*.6)*nv*.16;c+=uAcc*pow(1.-nv,3.)*(.2+uDrive.w*.6);

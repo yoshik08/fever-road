@@ -16,6 +16,7 @@ import { Path } from './path';
 import { Puppet, type Skeleton } from './puppet';
 import { invite, type Guest } from './visitors';
 import type { Quality } from './quality';
+import { MIRROR_UNIFORMS } from './mirror';
 import { caster, SHADE_UNIFORMS, type Caster } from './shade';
 
 export const v3 = (x = 0, y = 0, z = 0): THREE.IUniform<THREE.Vector3> => ({ value: new THREE.Vector3(x, y, z) });
@@ -192,6 +193,8 @@ export class World {
   extras: ((dt: number) => void)[] = [];
   /** Everything the sun throws a shadow of. */
   casters: Caster[] = [];
+  /** Everything a smooth road shows. */
+  mirrored: Caster[] = [];
   guest: Guest | null = null;
   /** The running simulation, for flips whose look follows their own rules. */
   sim: Sim | null = null;
@@ -233,11 +236,12 @@ export class World {
       uPath: { value: this.path.texture }, uPathInfo: { value: this.path.info },
       uSunDir: { value: sun }, uSun: { value: colorOf(p.sun, p.sunPower ?? 1.6) }, uAmb: { value: p.ambient ?? 1 }, uFog: { value: colorOf(p.fog) },
       uFogP: { value: new THREE.Vector2(1 / p.fogFar, p.fogTint ?? 0.25) }, uEnv: { value: this.env.texture }, uHoles: { value: holes },
-      uGround: v4(0, 1, 0.9, 1),
+      uGround: v4(0, 1, 0.9, 1), uFlip: { value: 1 }, uGlass: { value: new THREE.Matrix4() },
     };
     this.mem = this.u['uMem']!.value as THREE.Vector4;
     const shade = quality.shade > 0 && def.kind !== 'scene' && (p.shade ?? 1) > 0;
     if (shade) Object.assign(this.u, SHADE_UNIFORMS);
+    this.glass = quality.glass > 0 && def.kind !== 'scene' && !def.road.none && (def.road.mirror ?? 1) > 0;
     this.mat = { uniforms: this.u, level: quality.level, shade, roadY: def.road.height ? def.road.height.glsl : 'return 0.;' };
     this.carUniforms = { parts: v4(), morph: { value: 1 }, ghost: { value: 0 } };
     this.fx = new Fx(this);
@@ -291,9 +295,18 @@ export class World {
     return m;
   }
 
-  /** From now on the sun sees it, too. */
-  private throws(m: THREE.Mesh, on = true): void {
-    if (on && this.mat.shade && !this.shell) this.casters.push(caster(m));
+  /** The road shows what stands on it. */
+  private glass: boolean;
+
+  /** From now on the sun sees it, too, and so does the road. */
+  private throws(m: THREE.Mesh, shadow = true, image = true): void {
+    if (this.shell) return;
+    if (shadow && this.mat.shade) this.casters.push(caster(m));
+    if (!image || !this.glass) return;
+    const twin = new THREE.Mesh(m.geometry, m.material);
+    twin.frustumCulled = twin.matrixAutoUpdate = twin.matrixWorldAutoUpdate = false;
+    twin.renderOrder = m.renderOrder;
+    this.mirrored.push({ mesh: m, twin });
   }
 
   // ---------------------------------------------------------------- authoring API for flips
@@ -425,7 +438,7 @@ export class World {
         spec.vert ?? '', spec.frag ?? '', spec.lib ?? '', spec.uniforms ?? {},
       );
       const m = this.addMesh(shape, mat, spec.order ?? 0);
-      this.throws(m, spec.cast ?? (spec.blend ?? 'opaque') === 'opaque');
+      this.throws(m, spec.cast ?? (spec.blend ?? 'opaque') === 'opaque', false);
       spec.ready?.(m);
     });
   }
@@ -548,7 +561,7 @@ export class World {
     geo.setAttribute('aRow', new THREE.Float32BufferAttribute(aRow, 1));
     geo.setIndex(aRow.length > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
     fakePosition(geo, aRow.length);
-    this.addMesh(geo, roadMaterial(this.mat, road.surface, road.lib ?? '', { uStep: { value: new THREE.Vector2(step, 0) }, uGlow: this.glow, ...this.roadUniforms }), 2);
+    this.addMesh(geo, roadMaterial({ ...this.mat, mirror: this.glass }, road.surface, road.lib ?? '', { uStep: { value: new THREE.Vector2(step, 0) }, uGlow: this.glow, ...(this.glass ? MIRROR_UNIFORMS : {}), ...this.roadUniforms }), 2);
   }
 
   private buildCar(): void {
@@ -596,6 +609,7 @@ export class World {
       if (c.mesh === this.car) (c.twin.material as THREE.Material).dispose();
       return c.mesh !== this.car;
     });
+    this.mirrored = this.mirrored.filter((c) => c.mesh !== this.car);
     for (const old of [this.car, this.ghost]) {
       if (!old) continue;
       this.scene.remove(old);
@@ -806,7 +820,7 @@ export class World {
       (m.material as THREE.Material).dispose();
     }
     for (const c of this.casters) (c.twin.material as THREE.Material).dispose();
-    this.casters.length = 0;
+    this.casters.length = this.mirrored.length = 0;
     this.scene.clear();
     this.envScene.clear();
     this.drawables.length = 0;

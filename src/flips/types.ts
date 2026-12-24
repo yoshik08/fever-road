@@ -40,6 +40,8 @@ export interface RoadSpec {
   lib?: string;
   /** Film sets without a road. */
   none?: boolean;
+  /** How much of what stands on the road is seen in it, 0 to 1. `rough` in the surface decides how sharp it is and how much light comes back. */
+  mirror?: number;
 }
 
 export interface Palette {

@@ -12,6 +12,7 @@ import type { Modifier } from './flips/types';
 import { CameraRig, REACH, SHOTS } from './render/camera';
 import { CarRig } from './render/carrig';
 import { Loom } from './render/loom';
+import { Mirror } from './render/mirror';
 import { Pantry, type Recipe } from './render/pantry';
 import { Phantom } from './render/phantom';
 import { canAsk } from './render/ready';
@@ -74,6 +75,7 @@ export class Game {
   onFalseWake: (on: boolean) => void = () => {};
   post!: Post;
   shade: Shade | null = null;
+  mirror: Mirror | null = null;
   loom!: Loom;
   world!: World;
   home!: World;
@@ -261,6 +263,8 @@ export class Game {
     this.post?.dispose();
     this.shade?.dispose();
     this.shade = this.quality.shade > 0 ? new Shade(this.quality.shade) : null;
+    this.mirror?.dispose();
+    this.mirror = this.quality.glass > 0 ? new Mirror(this.quality.glass) : null;
     this.phantom?.dispose();
     for (const w of new Set([this.world, this.home, this.room, this.next, ...(this.reel?.worlds ?? [])])) w?.dispose();
     const reel = this.reel?.film;
@@ -682,6 +686,7 @@ export class Game {
     // The last pass draws on every point the screen has, as far as that is cheap.
     const show = this.fixedSize ? 1 : Math.max(ratio, Math.min(devicePixelRatio || 1, Math.sqrt((this.quality.show * 1e6) / (w * h))));
     this.post.setSize(w, h, ratio, show);
+    this.mirror?.setSize(this.post.inner.x, this.post.inner.y);
     this.toys.resize(w, h, this.renderer.getDrawingBufferSize(new THREE.Vector2()));
     this.rig.camera.aspect = w / h;
     this.rig.aspectPull = w / h < 1 ? lerp(4.5, 0, clamp(w / h, 0.45, 1)) : 0;
@@ -1395,6 +1400,7 @@ export class Game {
 
     w.probe(this.renderer);
     this.shade?.draw(this.renderer, w);
+    this.mirror?.draw(this.renderer, w, this.rig.camera);
     p.render(Math.max(dt, 1e-4), this.time);
     this.beat = [0, 0, 0, 0];
   }

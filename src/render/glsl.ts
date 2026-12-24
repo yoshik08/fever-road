@@ -55,6 +55,7 @@ uniform float uHw;
 uniform float uWrap;
 uniform float uCalm;
 uniform vec4 uMem;    // four free values per flip
+uniform float uFlip;  // -1 while the picture in the road is drawn
 uniform vec3 uHaz;
 uniform vec3 uEdge;
 uniform vec3 uAcc;
@@ -163,6 +164,16 @@ float sunlit(vec3 w,vec3 N,float ndl){
   return mix(1.,s,rim*uShadeP.z);
 }
 #endif
+#ifdef MIRROR
+uniform sampler2D uMirror;
+uniform vec4 uMirrorP; // 1 / size of the picture, strength, softest copy
+/** What stands on the road, in the road. Rough asphalt draws it out towards the eye, as rain does with lamps. */
+vec3 mirrored(vec3 sky,float rough,vec3 n){
+  if(uMirrorP.z<=0.)return sky;
+  vec2 uv=gl_FragCoord.xy*uMirrorP.xy+vec2(n.x,-n.z)*.07;float l=min(rough*1.3,1.)*uMirrorP.w,d=.002+rough*.035;vec4 c=vec4(0.);
+  for(int i=0;i<4;i++)c+=textureLod(uMirror,uv+vec2(0.,(float(i)-1.5)*d),l);
+  c*=.25*uMirrorP.z;return sky*(1.-c.a)+c.rgb;}
+#endif
 vec3 light(Surf o,vec3 N,vec3 V){
   float nv=sat(dot(N,V));
   vec3 R=reflect(-V,N);
@@ -177,7 +188,7 @@ vec3 light(Surf o,vec3 N,vec3 V){
   float a=max(o.rough*o.rough,.004);float nh=max(dot(N,H),0.);
   float dd=nh*nh*(a*a-1.)+1.;
   float spec=min(a*a/(PI*dd*dd)*.25*sat(ndl*4.),40.);
-  vec3 sun=uSun;float sky=1.;
+  vec3 sun=uSun,seen=envL(R,o.rough);float sky=1.;
 #ifdef SUNMAP
 #ifdef GROUND
   float sh=sunlit(o.w,N,ndl);
@@ -191,7 +202,10 @@ vec3 light(Surf o,vec3 N,vec3 V){
   sky=.42+.58*sh;
 #endif
 #endif
-  return o.alb*(1.-o.metal)*(irr+sun*wrap)*o.ao+envL(R,o.rough)*F*mix(1.,o.ao,.6)*sky+sun*spec*F+o.emi;
+#ifdef MIRROR
+  seen=mirrored(seen,o.rough,o.n);
+#endif
+  return o.alb*(1.-o.metal)*(irr+sun*wrap)*o.ao+seen*F*mix(1.,o.ao,.6)*sky+sun*spec*F+o.emi;
 }
 /** Holds HDR in a range the bloom chain can digest and swallows NaN. */
 vec3 safe(vec3 c){return min(max(c,vec3(0.)),vec3(48.));}
