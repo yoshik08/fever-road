@@ -31,8 +31,8 @@ export default defineFlip({
     const m = g.flip.mem;
     const t = g.flip.t;
     if (t > (m['next'] ?? 0)) {
-      m['next'] = t + g.flip.rng.range(1.6, 3);
-      m['to'] = g.flip.rng.range(-0.72, 0.72) * g.flip.def.road.halfWidth;
+      m['next'] = t + g.flip.dice.range(1.6, 3);
+      m['to'] = g.flip.dice.range(-0.72, 0.72) * g.flip.def.road.halfWidth;
     }
     m['x'] = damp(m['x'] ?? 0, m['to'] ?? 0, 1.5, dt);
     const lit = Math.abs(g.car.x - (m['x'] ?? 0)) < 2.9;

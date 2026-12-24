@@ -41,8 +41,8 @@ export default defineFlip({
     const m = g.flip.mem;
     const t = g.flip.t;
     if (t > (m['next'] ?? 2)) {
-      m['next'] = t + g.flip.rng.range(3.4, 5.4);
-      m['to'] = (m['to'] ?? 0) + g.flip.rng.sign() * g.flip.rng.range(0.35, 0.8) * R * Math.PI;
+      m['next'] = t + g.flip.dice.range(3.4, 5.4);
+      m['to'] = (m['to'] ?? 0) + g.flip.dice.sign() * g.flip.dice.range(0.35, 0.8) * R * Math.PI;
     }
     m['down'] = damp(m['down'] ?? 0, m['to'] ?? 0, 1.1, dt);
     const d = -g.dx(m['down'] ?? 0);

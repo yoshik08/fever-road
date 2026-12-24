@@ -56,8 +56,8 @@ export default defineFlip({
     const t = g.flip.t;
     // Blink every few seconds, then pick a new place to stare.
     if (t > (m['next'] ?? 0) + 0.5) {
-      m['next'] = t + g.flip.rng.range(2.6, 4.2);
-      m['to'] = g.flip.rng.range(-1, 1);
+      m['next'] = t + g.flip.dice.range(2.6, 4.2);
+      m['to'] = g.flip.dice.range(-1, 1);
     }
     const until = (m['next'] ?? 0) - t;
     const open = until > 0 ? smooth(0, 0.18, until) * smooth(0, 0.3, 4.6 - until) : smooth(0.3, 0.5, -until);

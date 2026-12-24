@@ -28,8 +28,8 @@ export default defineFlip({
     const m = g.flip.mem;
     const t = g.flip.t;
     if (t > (m['next'] ?? 2.5)) {
-      m['next'] = t + g.flip.rng.range(2.2, 4);
-      m['pull'] = g.flip.rng.sign() * g.flip.rng.range(24, 44);
+      m['next'] = t + g.flip.dice.range(2.2, 4);
+      m['pull'] = g.flip.dice.sign() * g.flip.dice.range(24, 44);
       g.events.push({ type: 'cue', name: 'squeak' });
     }
     if (g.car.grounded) g.flip.force = (m['pull'] ?? 0) * (0.7 + 0.3 * Math.sin(t * 9));

@@ -33,7 +33,7 @@ export default defineFlip({
     const u = (g.flip.t + 2) % SHAKE;
     if (n !== g.flip.mem['n'] && n > 0) {
       g.flip.mem['n'] = n;
-      g.flip.mem['dir'] = g.flip.rng.sign();
+      g.flip.mem['dir'] = g.flip.dice.sign();
       g.events.push({ type: 'cue', name: 'shake' });
       if (g.car.grounded && !g.car.ride) g.launch(15);
     }

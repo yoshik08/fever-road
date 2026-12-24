@@ -109,7 +109,10 @@ export interface ActiveFlip {
   def: Flip;
   mods: Modifier[];
   phys: Physics;
+  /** Rolls the road and nothing else. Rows are laid by distance, so a roll taken at some moment would give fast drivers another road. */
   rng: Rng;
+  /** For everything that is rolled at a moment: where the eye looks, which way the wheel pulls, what is asked of him. */
+  dice: Rng;
   /** Simulation seconds inside this flip. */
   t: number;
   nominal: number;
@@ -319,8 +322,9 @@ export class Sim {
       const wrapped = old.def.road.edge === 'wrap' ? mod(c.x + from, 2 * from) - from : c.x;
       c.x = clamp(wrapped / from, -0.6, 0.6) * def.road.halfWidth;
     }
+    const rng = this.play.fork(plan.seed);
     this.flip = {
-      plan, def, mods: plan.mods, phys, rng: this.play.fork(plan.seed), t: 0, nominal, difficulty: sat((plan.level - 1 - (again ? this.mercy * 2.5 : 0)) / 14),
+      plan, def, mods: plan.mods, phys, rng, dice: rng.fork('dice'), t: 0, nominal, difficulty: sat((plan.level - 1 - (again ? this.mercy * 2.5 : 0)) / 14),
       nextRow: index === 0 ? 190 : nominal * 3.4, lastPattern: '', mem: {}, timeScale: 1, force: 0, push: 1,
       course: new Course(def.road.shape, plan.seed), windows: [], quiet: null, remembered: false,
     };
@@ -505,7 +509,7 @@ export class Sim {
     if (this.awake) return;
     if (f.t >= this.doorAt) {
       this.doorAt = Infinity;
-      this.spawn('door', c.s + f.nominal * 2.6, f.rng.range(-0.5, 0.5) * f.def.road.halfWidth);
+      this.spawn('door', c.s + f.nominal * 2.6, f.dice.range(-0.5, 0.5) * f.def.road.halfWidth);
     }
     if (f.t < f.plan.duration) return;
     if (this.final) {
@@ -779,12 +783,11 @@ export class Sim {
     return out;
   }
 
-  /** The lit window: one memory per dream, on a stretch where nothing else asks for attention. */
-  lightWindow(at: number): void {
+  /** The lit window: one memory per dream, on a stretch where nothing else asks for attention. `side` is -1 to 1. */
+  lightWindow(at: number, side: number): void {
     const f = this.flip;
-    const hw = f.def.road.halfWidth;
     const s = f.def.windowAt?.(at) ?? at;
-    const x = f.rng.range(-0.5, 0.5) * hw;
+    const x = side * f.def.road.halfWidth;
     const e = this.spawn('memory', s, x, 0);
     f.quiet = { from: s - 24, to: s + f.nominal * 1.7, e };
     const q = f.quiet;
@@ -1133,7 +1136,7 @@ export class Sim {
       this.challengeAt = Infinity;
       const options = CHALLENGES.filter((d) => d.fits(this) && f.plan.duration - f.t > d.seconds + 2);
       if (options.length === 0) return;
-      const def = f.rng.pick(options);
+      const def = f.dice.pick(options);
       this.challenge = { def, t: 0, mem: {}, reward: def.reward };
       def.start?.(this, this.challenge.mem);
       this.note(`challenge ${def.id}`);

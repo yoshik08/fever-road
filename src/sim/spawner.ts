@@ -26,7 +26,9 @@ export function spawnAhead(g: Sim): void {
     const w = f.windows[0];
     if (w !== undefined && s + 60 > w) {
       f.windows.shift();
-      if (!f.remembered) g.lightWindow(w);
+      // Rolled either way, or whoever has opened the first would get another road from here on.
+      const side = f.rng.range(-0.5, 0.5);
+      if (!f.remembered) g.lightWindow(w, side);
     }
     // Stop populating what the car can no longer reach before the flip.
     const custom = f.def.spawn.custom;
