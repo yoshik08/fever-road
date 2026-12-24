@@ -185,6 +185,7 @@ export function run(g: Sim, id: PatternId, s: number): number {
     }
     case 'trampolines': {
       let x = lane() * 0.7;
+      let top = x;
       const step = metres(g, 0.95);
       const n = r.int(2, 4);
       for (let i = 0; i < n; i++) {
@@ -197,10 +198,13 @@ export function run(g: Sim, id: PatternId, s: number): number {
           const u = k / 4;
           g.spawn('mote', e.s + step * u, x + (next - x) * Math.min(1, u * 1.35), flight(step * u, step, e.rise, 0.5) - 0.2);
         }
+        if (i === 0) top = lerp(x, next, 0.67);
         x = next;
       }
-      if (r.chance(0.4)) g.spawn('shard', s + step * 0.5, x, 6.5);
-      return (n - 1) * step;
+      // Over the first hop, where that one is highest.
+      if (r.chance(0.4)) g.spawn('shard', s + step * 0.5, top, 6.5);
+      // The next row starts counting here, but he is still in the air for one more step, and wants to see what he comes down in front of.
+      return (n - 1) * step + metres(g, 0.3);
     }
   }
 }

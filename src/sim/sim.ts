@@ -1159,8 +1159,9 @@ export class Sim {
       } else if (e.kind === 'door') {
         this.score += 1000 * this.multiplier;
         this.events.push({ type: 'door' });
-        // The next dream is already warm, so a door simply ends this one.
-        this.flip.plan = { ...this.flip.plan, duration: this.flip.t };
+        // A door simply ends this dream, but not in this very step: a slow machine may still be building the next one, and time waits
+        // for that only in the last tenth of a second.
+        this.flip.plan = { ...this.flip.plan, duration: this.flip.t + 0.15 };
       }
     }
     this.flip.def.pickup?.(e, this);
