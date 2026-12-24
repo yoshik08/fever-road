@@ -13,10 +13,12 @@ export interface Quality {
   mirror: number;
   cinematic: boolean;
   bloomLevels: number;
+  /** Most points on the screen the last pass fills, in millions. */
+  show: number;
 }
 
 export const QUALITIES: Record<QualityId, Quality> = {
-  low: { id: 'low', level: 0, density: 0.45, pixelRatio: 0.72, msaa: 0, env: 64, mirror: 70, cinematic: false, bloomLevels: 5 },
-  high: { id: 'high', level: 1, density: 1, pixelRatio: 1, msaa: 4, env: 128, mirror: 32, cinematic: false, bloomLevels: 7 },
-  ultra: { id: 'ultra', level: 2, density: 1.4, pixelRatio: 1.5, msaa: 4, env: 256, mirror: 15, cinematic: true, bloomLevels: 8 },
+  low: { id: 'low', level: 0, density: 0.45, pixelRatio: 0.72, msaa: 0, env: 64, mirror: 70, cinematic: false, bloomLevels: 5, show: 2.8 },
+  high: { id: 'high', level: 1, density: 1, pixelRatio: 1, msaa: 4, env: 128, mirror: 32, cinematic: false, bloomLevels: 7, show: 4.2 },
+  ultra: { id: 'ultra', level: 2, density: 1.4, pixelRatio: 1.5, msaa: 4, env: 256, mirror: 15, cinematic: true, bloomLevels: 8, show: 8.4 },
 };

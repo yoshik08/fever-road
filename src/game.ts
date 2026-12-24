@@ -674,9 +674,10 @@ export class Game {
     const device = Math.min(this.fixedSize ? 1 : devicePixelRatio || 1, 2);
     // A phone packs three pixels into every one the page knows about, so what is plenty on a desk is a mosaic there.
     const most = this.fixedSize === null && Math.min(w, h) < 560 ? (this.quality.level === 0 ? 2 : 1.6) : 1.25;
-    const ratio = this.quality.pixelRatio <= 1 ? Math.min(device, most) * this.quality.pixelRatio : Math.min(device, Math.max(most, this.quality.pixelRatio));
-    this.renderer.setPixelRatio(ratio * this.renderScale);
-    this.post.setSize(w, h);
+    const ratio = (this.quality.pixelRatio <= 1 ? Math.min(device, most) * this.quality.pixelRatio : Math.min(device, Math.max(most, this.quality.pixelRatio))) * this.renderScale;
+    // The last pass draws on every point the screen has, as far as that is cheap.
+    const show = this.fixedSize ? 1 : Math.max(ratio, Math.min(devicePixelRatio || 1, Math.sqrt((this.quality.show * 1e6) / (w * h))));
+    this.post.setSize(w, h, ratio, show);
     this.toys.resize(w, h, this.renderer.getDrawingBufferSize(new THREE.Vector2()));
     this.rig.camera.aspect = w / h;
     this.rig.aspectPull = w / h < 1 ? lerp(4.5, 0, clamp(w / h, 0.45, 1)) : 0;

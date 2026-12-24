@@ -9,3 +9,6 @@ test-shots/
 .claude/worktrees/
 press/trailer-short.webm
 dist-before/
+dist-a/
+dist-b/
+dist-c/

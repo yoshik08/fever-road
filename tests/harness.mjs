@@ -47,7 +47,8 @@ const TIMED = /(ab|boot|check|cost|freeze|hitch|jank|lead|moments|pace|parts|qua
 
 /** Runs `fn(page, ctx)` and always closes browser and server. Resolves to the collected problems. */
 export async function session(fn, { width = 1920, height = 1080, query = 'debug=1', save = {}, args = [], init, limit = 50, dir = 'dist', timed = TIMED } = {}) {
-  const leave = await slot(timed);
+  // `timed: null`: a second browser of somebody who already has the place.
+  const leave = timed === null ? () => {} : await slot(timed);
   if (soft) {
     const k = Math.min(1, 640 / Math.max(width, height));
     [width, height] = [Math.round(width * k), Math.round(height * k)];

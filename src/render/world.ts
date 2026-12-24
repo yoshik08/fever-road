@@ -213,6 +213,9 @@ export class World {
       type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false,
     });
     this.cube = new THREE.CubeCamera(0.1, 10, this.env);
+    // three.js turns the six cameras only in its own `update`, which is never called here. Without this all of them look straight ahead.
+    this.cube.coordinateSystem = THREE.WebGLCoordinateSystem;
+    this.cube.updateCoordinateSystem();
     const p = def.palette;
     const sun = new THREE.Vector3(...p.sunDir).normalize();
     const holes = Array.from({ length: 6 }, () => new THREE.Vector4(1, -1, 0, 0));
