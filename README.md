@@ -25,6 +25,10 @@ Robin has been asleep for five nights. His sister sits at the bed and reads to h
 
 You steer, you jump, and you **hammer the boost**. There is no fuel. The faster your thumb, the faster the toaster.
 
+<p align="center">
+  <a href="https://fever-road.vercel.app"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/clip-main-still.webp"><img src="docs/readme/clip-main.webp" width="100%" alt="Nine seconds of the game: a rubber duck races over a breakfast table, the world is torn away in strips, a sofa flies through rings between lava lamps, the world is cut to pieces, a rocket flies among jellyfish, and it shatters back to breakfast"></picture></a>
+</p>
+
 <br>
 
 <img src="docs/readme/h-dreams.svg" width="100%" alt="Some of the dreams">
@@ -80,6 +84,13 @@ Thirty doors, and every scene is staged twice. Win a night and a string is cut. 
 | **Hold your breath** | <kbd>Esc</kbd> | menu button | the button at the top |
 
 Every key can be changed. Headphones are a good idea.
+
+<p align="center">
+<a href="https://fever-road.vercel.app"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/clip-boost-still.webp"><img src="docs/readme/clip-boost.webp" width="32%" alt="Hammering the boost beside a black hole"></picture></a>
+<a href="https://fever-road.vercel.app"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/clip-fly-still.webp"><img src="docs/readme/clip-fly.webp" width="32%" alt="A sled takes a ramp on the ice and flies through four rings"></picture></a>
+<a href="https://fever-road.vercel.app"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/clip-slip-still.webp"><img src="docs/readme/clip-slip.webp" width="32%" alt="A lawn mower slips sideways past a no entry sign, twice"></picture></a>
+<br><sub>Hammer the boost. Fly through the rings. Slip out of the way.</sub>
+</p>
 
 - **Three eyes** are all you have. A crash closes one. Drive cleanly and it opens again.
 - **Fever** multiplies your score. At 42 degrees you are delirious, and for eight seconds nothing can stop you.
