@@ -3,6 +3,7 @@ process.env.PLAYWRIGHT_BROWSERS_PATH ??= '0';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { slot } from './slots.mjs';
 
 export const root = fileURLToPath(new URL('..', import.meta.url));
 export const shotDir = fileURLToPath(new URL('../test-shots/', import.meta.url));
@@ -41,8 +42,12 @@ export function gpuLoad() {
   }
 }
 
+/** Tests whose numbers are times. They get the machine to themselves, see `slots.mjs`. */
+const TIMED = /(ab|boot|check|cost|freeze|hitch|jank|lead|moments|pace|parts|quality|shaders|soak|stall|start)\.mjs$/.test(process.argv[1] ?? '') || process.argv.some((a) => /^--(time|alone)=1$/.test(a));
+
 /** Runs `fn(page, ctx)` and always closes browser and server. Resolves to the collected problems. */
-export async function session(fn, { width = 1920, height = 1080, query = 'debug=1', save = {}, args = [], init, limit = 50, dir = 'dist' } = {}) {
+export async function session(fn, { width = 1920, height = 1080, query = 'debug=1', save = {}, args = [], init, limit = 50, dir = 'dist', timed = TIMED } = {}) {
+  const leave = await slot(timed);
   if (soft) {
     const k = Math.min(1, 640 / Math.max(width, height));
     [width, height] = [Math.round(width * k), Math.round(height * k)];
@@ -114,6 +119,7 @@ export async function session(fn, { width = 1920, height = 1080, query = 'debug=
     // Keep-alive sockets would otherwise hold the port open.
     server?.httpServer.closeAllConnections?.();
     await server?.close();
+    leave();
     if (Date.now() - t0 > 3000) console.log(`slow shutdown: browser ${t1 - t0} ms, server ${Date.now() - t1} ms`);
   }
   return { errors, warnings };
