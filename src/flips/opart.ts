@@ -61,6 +61,9 @@ export default defineFlip({
     });
     const spiral = 'float a=atan(o.l.z,o.l.x),y=o.l.y;float m=smoothstep(-.1,.1,sin(a*3.+y*5.5));o.alb=mix(vec3(.98,.05,.09),vec3(1.,.90,.84),m*.92);o.emi=vec3(1.,.04,.06)*(.18+.5*(1.-m));o.rough=.2;';
     w.skin('block', { geo: (k) => k.ball(1.32, { p: [0, 1.32, 0], c: 0xff1a2e, m: M.gloss }, 30, 22), frag: spiral });
+    // Without these two a wall and a barrier would be the bare block that every dream starts from.
+    w.skin('wall', { geo: (k, hw) => k.rbox(hw, 4.6, 1.2, 0.35, { c: 0xff1a2e, m: M.gloss, p: [0, 2.3, 0] }, 4), frag: spiral });
+    w.skin('bar', { geo: (k, hw) => { k.capsule(0.42, hw * 2 - 0.84, { r: [0, 0, Math.PI / 2], p: [0, 0.62, 0], c: 0xff1a2e, m: M.gloss }, 6, 18); }, frag: spiral });
     w.skin('tower', { geo: (k) => k.lathe([[0.9, 0], [0.55, 1.2], [0.8, 2.6], [0.5, 4.2], [0.72, 5.6], [0.4, 7], [0.01, 7.8]], { c: 0xff1a2e, m: M.gloss }, 26), frag: spiral });
     w.skin('mover', { geo: (k) => k.torus(1.05, 0.46, { p: [0, 1.5, 0], c: 0xff1a2e, m: M.gloss }, 16, 36), vert: 'p.y-=1.5;p.xz=rot(uTime*2.+b.y*9.)*p.xz;p.y+=1.5;', frag: spiral });
   },

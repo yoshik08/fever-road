@@ -23,7 +23,10 @@ npm run check        # headless: 60 s drive, FPS, feel, input, saves, seed diff,
 npm run shots        # headless: screenshots into ./test-shots
 npm run leak         # headless: 20-flip leak check
 node tests/jank.mjs  # headless: slow frames in transitions, with cause
-node tests/calm.mjs  # headless: flash meter for calm mode
+node tests/calm.mjs  # headless: flash meter for calm mode (name the dreams, at most ten at a time)
+node tests/fixes.mjs # headless: one check for every bug of the review
+node tests/fuzz.mjs  # no browser: hours of driving against the rules
+node tests/duel.mjs dist-before dist home storm  # what a picture costs in two builds
 node tests/ride.mjs  # headless: every ramp in every dream, steering numbers
 node tests/story.mjs # headless: lesson, controls, windows, ending (or one part by name)
 node tests/peek.mjs jelly iris --t=6   # headless: quick look at some flips

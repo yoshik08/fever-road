@@ -13,7 +13,7 @@ export default defineFlip({
   twist: 'The gusts come with the leaves. Lean into them, or jump, hold on, and let them carry you.',
   order: 9.5,
   car: 'paper',
-  palette: { sunDir: [0.55, 0.26, -0.8], sun: 0xffd08a, sunPower: 1.9, ambient: 1, fog: 0xf0b070, fogTint: 0.35, fogFar: 330, hazard: 0x2a3ad8, edge: 0xfff2d8, accent: 0xff5a2a, road: 0x6a4a38 },
+  palette: { sunDir: [0.55, 0.26, -0.8], sun: 0xffd08a, sunPower: 3.4, ambient: 0.8, fog: 0xf0b070, fogTint: 0.35, fogFar: 330, hazard: 0x2a3ad8, edge: 0xfff2d8, accent: 0xff5a2a, road: 0x6a4a38 },
   look: { exposure: 0.8, shadows: 0x7a5ab8, highlights: 0xffe6b0, tint: 0.24, bloom: 0.5, contrast: 1.1, saturation: 1.12, vignette: 0.3, rays: 1.2 },
   sky: `float y=d.y,a=atan(d.x,-d.z);vec3 c=mix(vec3(1.10,.62,.28),vec3(.95,.66,.48),smoothstep(-.02,.12,y));c=mix(c,vec3(.40,.60,.82),smoothstep(.08,.5,y));c=mix(c,vec3(.14,.32,.64),smoothstep(.4,1.,y));float s=acos(clamp(dot(d,uSunDir),-1.,1.));c+=vec3(1.8,1.2,.6)*smoothstep(.07,.06,s)+vec3(1.,.55,.2)*exp(-s*3.)*.7;
     if(y<=.03||y>=.95)return c;float cl=fbm(vec2(a*1.6+uTime*.03,y*5.));if(cl<.36)return c;float c2=fbm(vec2(a*5.+uTime*.05,y*17.));c=mix(c,mix(vec3(.95,.62,.50),vec3(1.35,1.12,.92),smoothstep(.5,.8,c2)),smoothstep(.48,.72,cl+.12*c2)*smoothstep(.03,.14,y)*smoothstep(.95,.35,y)*.85);return c;`,
@@ -46,7 +46,7 @@ export default defineFlip({
     });
     // Tall grass that shows where the wind is
     w.props({
-      count: 1400, loop: 190, double: true, fixed: false,
+      cast: false, count: 1400, loop: 190, double: true, fixed: false,
       geo: (k) => { for (let i = 0; i < 6; i++) k.at([Math.cos(i * 2.4) * 0.35, 0, Math.sin(i * 2.4) * 0.35], [0, i * 1.1, 0], 1, (q) => q.ext([[-0.045, 0], [0.045, 0], [0.012, 1.5 + (i % 3) * 0.35]], 0.01, 0, { c: 0xd8a84a, m: M.matte })); },
       place: (_i, r) => ({ s: r.range(0, 190), x: r.sign() * (8.2 + Math.pow(r.next(), 1.7) * 26), y: -0.5, k: r.range(0.7, 1.5), yaw: r.range(0, 6) }),
       vert: 'float h=p.y*p.y*.20;p.x+=(uMem.x*.8+sin(uTime*3.+a.x*.3+sd.x*6.)*.25)*h;p.z+=cos(uTime*2.3+a.y*.4+sd.y*6.)*.18*h;u.x=p.y;', frag: 'o.alb=mix(vec3(.34,.20,.06),mix(vec3(.95,.70,.28),vec3(.90,.42,.14),o.sd.x),sat(o.u.x*.55));o.emi=o.alb*.18*o.u.x;',

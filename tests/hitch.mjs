@@ -38,7 +38,7 @@ await session(async (page, { context }) => {
   console.log(`night ${night}, ${secs} s: ${r.all} pictures, ${r.late.length} later than 34 ms, ${r.late.filter((l) => l[0] > 60).length} later than 60, worst ${Math.max(0, ...r.late.map((l) => l[0]))} ms`);
   for (const l of [...r.late].sort((a, b) => b[0] - a[0]).slice(0, 14)) console.log(`   ${l.join(' ')}`);
   console.log(`the longest pieces of work: ${r.jobs.map(([k, ms, n]) => `${k} ${ms}${n > 1 ? ` (${n}x)` : ''}`).join(', ')}`);
-}, { limit: 130, width: 1280, height: 600, init: () => {
+}, { dir: process.argv[4] ?? 'dist', limit: 130, width: 1280, height: 600, init: () => {
   const p = WebGL2RenderingContext.prototype;
   const ext = p.getExtension;
   p.getExtension = function (n) { return /parallel_shader_compile/.test(n) ? null : ext.call(this, n); };

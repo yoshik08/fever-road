@@ -33,7 +33,8 @@ export default defineFlip({
     vec3 c=mix(ball,ir,iris);c=mix(c,vec3(.002),pupil);c+=vec3(2.6)*smoothstep(.055,.03,length(e-vec2(-.11,.13)))+vec3(1.)*smoothstep(.03,.01,length(e-vec2(.09,-.10)));
     c*=smoothstep(.0,.16,lidU-q.y)*.65+.35;
     return mix(lid,c,in_);}`,
-  sky: 'return eye(d)*1.05;',
+  // It is behind you as well. Whatever is made of chrome looks at you with it.
+  sky: 'd.z=-abs(d.z);return eye(d)*1.05;',
   road: {
     halfWidth: 8.5, edge: 'rail', thickness: 0.5,
     shape: { yaw: 0.6, yawLen: 560, pitch: 0.2, pitchLen: 340, bank: 1.2 },

@@ -350,7 +350,7 @@ export class World {
       const m = this.addMesh(geo, mat, spec.order ?? ((spec.blend ?? 'opaque') === 'opaque' ? 0 : 20));
       // A thousand clapping hands three times over are more than a phone can carry, and far from the road nobody misses their shadows.
       const light = (count * (base.index?.count ?? 0)) / 3 < CROWD;
-      this.throws(m, spec.cast ?? ((spec.blend ?? 'opaque') === 'opaque' && !spec.bendy && light), light);
+      this.throws(m, spec.cast ?? ((spec.blend ?? 'opaque') === 'opaque' && !spec.bendy && light), light && this.quality.sights);
     });
   }
 

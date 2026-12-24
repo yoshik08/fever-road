@@ -63,7 +63,8 @@ hands off the wheel the car settles onto their line.
 | Modifiers | `src/flips/mods.ts` | Only physics, palette, camera or effects. Never road, sky or car. |
 | World | `src/render/world.ts` | Everything one flip owns on the GPU. Built in slices, warmed up, disposed on exit. |
 | Path | `src/render/path.ts` | The road is simulated straight and bent on the GPU by a texture of frames. |
-| Post | `src/render/post.ts` | One merged EffectPass (warp, bloom, grade, rays, grain, vignette, tone map). |
+| Post | `src/render/post.ts` | Glow and rays small (`glow.ts`), one pass for bending, colour and film, then the lens at screen resolution (`lens.ts`): edges, sharpness, grain. |
+| Light | `src/render/shade.ts`, `mirror.ts` | Shadows of the sun and the image in the road: the same meshes and shaders drawn again. `palette.shade`, `road.mirror`, `cast` on props switch them off. |
 | Audio | `src/audio` | Generative; lookahead scheduler; one master bus with a real clipper. |
 | UI | `src/ui` | DOM overlay with its own stroke font. |
 

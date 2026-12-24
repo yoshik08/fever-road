@@ -256,7 +256,9 @@ export class Game {
       this.cinema = null;
       this.queuedFilm = [film.film, this.afterFilm];
     }
-    this.quality = QUALITIES[id];
+    // Phones and Firefox pay most for every single thing that is drawn.
+    const helped = canAsk(this.renderer.getContext() as WebGL2RenderingContext);
+    this.quality = helped ? QUALITIES[id] : { ...QUALITIES[id], sights: false };
     this.renderScale = 1;
     this.loom?.dispose();
     this.post?.dispose();
@@ -274,7 +276,7 @@ export class Game {
     if (code) this.sim.reset(code);
     this.loom = new Loom(this.renderer, this.rig.camera, this.quality);
     this.pantry?.dispose();
-    this.pantry = canAsk(this.renderer.getContext() as WebGL2RenderingContext) ? null : new Pantry(this.renderer, this.rig.camera, this.quality);
+    this.pantry = helped ? null : new Pantry(this.renderer, this.rig.camera, this.quality);
     this.home = this.world = this.weave(this.sim.director.at(0));
     this.room = this.stage(ROOM, 0);
     // The menus need the bedroom and nothing else. The road is woven while somebody reads them.
