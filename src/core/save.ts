@@ -1,6 +1,9 @@
-import { defaultBindings, type Bindings } from './bindings';
-import type { QualityId } from '../render/quality';
-import type { CarId } from '../render/cars';
+import { cleanBindings, defaultBindings, type Bindings } from './bindings';
+import { clamp } from './math';
+import { MOODS } from '../meta';
+import { LAST, LENGTH } from '../nights';
+import { CARS, type CarId } from '../render/cars';
+import { QUALITIES, type QualityId } from '../render/quality';
 
 const KEY = 'fever-road';
 export const SAVE_VERSION = 4;
@@ -140,25 +143,72 @@ function merge<T>(base: T, raw: unknown): T {
   return out as T;
 }
 
-export function loadSave(): Save {
+const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0);
+const whole = (v: unknown, most: number): boolean => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= most;
+const words = (list: unknown[]): string[] => [...new Set(list.filter((v) => typeof v === 'string'))];
+const counts = (o: Loose): Record<string, number> => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, num(v)]));
+const best = (v: unknown): Best | null => (isObject(v) && num(v['score']) > 0 ? { score: num(v['score']), distance: num(v['distance']), flips: num(v['flips']), code: String(v['code']) } : null);
+/** Every entry of a record that `make` can make something of. */
+function each<T>(o: Loose, make: (v: unknown) => T | null): Record<string, T> {
+  const out: Record<string, T> = {};
+  for (const [k, v] of Object.entries(o)) {
+    const made = make(v);
+    if (made !== null) out[k] = made;
+  }
+  return out;
+}
+
+/**
+ * The places that are empty in a fresh save, and everything that is a choice out of a list. A save that was edited, cut off or
+ * written by another version may lose what makes no sense in it, but it must never keep anybody out of the game.
+ */
+function tidy(s: Save): Save {
+  const o = s.settings;
+  if (!Object.hasOwn(QUALITIES, o.quality)) o.quality = 'auto';
+  if (!Object.hasOwn(CARS, o.costume)) o.costume = 'dream';
+  if (!Object.hasOwn(MOODS, o.mood)) o.mood = 'fever';
+  if (!['soft', 'normal', 'sharp'].includes(o.steering)) o.steering = 'normal';
+  o.music = clamp(o.music, 0, 1);
+  o.sfx = clamp(o.sfx, 0, 1);
+  if (!whole(o.fps, 999)) o.fps = 0;
+  o.controls = cleanBindings(o.controls);
+  if (typeof s.autoQuality !== 'string' || !Object.hasOwn(QUALITIES, s.autoQuality)) s.autoQuality = null;
+  if (!whole(s.nights, LAST)) s.nights = 0;
+  const c = s.checkpoint;
+  s.checkpoint = isObject(c) && whole(c.night, LAST) && whole(c.stop, LENGTH - 1) ? { night: c.night, stop: c.stop, score: num(c.score), unders: num(c.unders), seconds: num(c.seconds) } : null;
+  s.results = each(s.results, (r) => (isObject(r) && typeof r['rank'] === 'string' ? { rank: r['rank'], score: num(r['score']), unders: num(r['unders']), seconds: num(r['seconds']), windows: num(r['windows']) } : null));
+  s.best = best(s.best);
+  s.daily = each(s.daily, best);
+  for (const k of ['seen', 'mods', 'totals'] as const) Object.assign(s, { [k]: counts(s[k]) });
+  for (const k of ['secrets', 'memories', 'shelf'] as const) s[k] = words(s[k]);
+  for (const k of ['shards', 'runs', 'home'] as const) s[k] = num(s[k]);
+  return s;
+}
+
+function read(): Save {
   try {
-    const text = localStorage.getItem(KEY);
-    if (!text) return freshSave();
-    let raw = JSON.parse(text) as unknown;
+    let raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as unknown;
     if (!isObject(raw)) return freshSave();
-    let version = typeof raw['version'] === 'number' ? raw['version'] : 1;
-    while (version < SAVE_VERSION) {
-      const up = MIGRATIONS[version];
-      if (!up) return freshSave();
-      raw = up(raw as Loose);
-      version++;
-    }
-    const s = merge(freshSave(), raw);
-    s.version = SAVE_VERSION;
-    return s;
+    // Without a number that makes sense it is taken for one of today. The steps up only clear what an old save cannot have.
+    const v = raw['version'];
+    for (let n = whole(v, SAVE_VERSION) && v !== 0 ? (v as number) : SAVE_VERSION; n < SAVE_VERSION; n++) raw = MIGRATIONS[n]!(raw as Loose);
+    return tidy({ ...merge(freshSave(), raw), version: SAVE_VERSION });
   } catch {
     return freshSave();
   }
+}
+
+export function loadSave(): Save {
+  const s = read();
+  // Two tabs, one sleeper. What the other one writes down holds here too, or the older of the two would write over it some day.
+  addEventListener('storage', (e) => {
+    if (e.key !== KEY && e.key !== null) return;
+    const { settings, ...rest } = read();
+    // An open settings screen holds on to this very object.
+    Object.assign(s, rest);
+    Object.assign(s.settings, settings);
+  });
+  return s;
 }
 
 let forgotten = false;
@@ -175,11 +225,21 @@ export function forgetAll(): void {
 
 export function storeSave(s: Save): void {
   if (forgotten) return;
+  // Only the last 14 nights are worth remembering.
+  const nights = Object.keys(s.daily).sort();
+  while (nights.length > 14) delete s.daily[nights.shift() as string];
+  const text = JSON.stringify(s);
   try {
-    // Only the last 14 nights are worth remembering.
-    const nights = Object.keys(s.daily).sort();
-    while (nights.length > 14) delete s.daily[nights.shift() as string];
-    localStorage.setItem(KEY, JSON.stringify(s));
+    // Some sites give all their games one storage between them. When it is full, first the ghost goes and then the pictures, but never a night.
+    for (const spare of ['ghost', 'polaroids']) {
+      try {
+        localStorage.setItem(KEY, text);
+        return;
+      } catch {
+        localStorage.removeItem(`${KEY}-${spare}`);
+      }
+    }
+    localStorage.setItem(KEY, text);
   } catch {
     // Private windows may refuse; the dream simply stays forgotten.
   }
