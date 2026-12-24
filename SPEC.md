@@ -83,39 +83,6 @@ feeds the accumulator; they never change a step.
 (slice, mask, rip, drift, collapse, shatter; bleed in calm mode) over the already warm new world. The Lull itself is drawn into some
 of them from a small stage of its own (`render/phantom.ts`). Picture, sound and camera share one moment of impact (`HIT`).
 
-## Definition of done
-
-### Phase 1: the drive
-- [x] Endless curved road, car, scenery and sky, all procedural.
-- [x] Keyboard, gamepad (deadzone) and touch (`touch-action: none`), pause on blur, clamped dt.
-- [x] Coyote time 100 ms, jump buffer 120 ms, inner crash box, outer near-miss box.
-- [x] Body roll, nose pitch, suspension squash, FOV kick, sparks.
-- [x] HalfFloat composer, `NoToneMapping`, one ToneMappingEffect last, one merged EffectPass.
-- [x] F3 overlay, `?debug=1` hook, headless check with FPS, p95 and console errors.
-- [x] High at 1080p: p95 < 18 ms, < 150 draw calls.
-
-### Phase 2: flips
-- [x] Flip interface, FlipDirector, warm-up spread over frames, 4+ transitions, 8 flips.
-- [x] Calm mode and photosensitivity notice.
-- [x] No transition frame over 33 ms; same seed gives an identical event log.
-
-### Phase 3: the game
-- [x] Score, fever, shards, mini-challenges, versioned save, title / pause / game-over menus.
-
-### Phase 4: the flood
-- [x] Table of all flips and car forms below. 30+ flips, 10+ cars, modifiers stacked 0-2.
-- [x] Contact sheet; the 5 weakest or most alike redone.
-
-### Phase 5: sound and memory
-- [x] Generative score per flip, engine, effects; pre-clipper peak < 1.0; no NaN.
-- [x] Codex with "???" and daily seed.
-
-### Phase 6: polish
-- [x] Low / High / Ultra with first-launch test. Leak check within 2. README.
-
-### Phase 7: free round
-- [x] Bosses, secrets, hidden modes, whatever is wildest.
-
 ## The flips
 
 | # | Flip | Kind | Driving twist | Geometry or shader of its own | Colour mood | Silhouette | Car |
@@ -206,7 +173,7 @@ of them from a small stage of its own (`render/phantom.ts`). Picture, sound and 
 | **Night Sled** (`sled`) | purr | Pulled by something polite. |
 | **Roller Skate** (`skate`) | cart | Size forty-four hundred. |
 | **Anvil** (`anvil`) | hum | Aerodynamics: declined. |
-| **Unclaimed Suitcase** (`suitcase`) | cart | Contents: unknown. Ticking: yes. |
+| **Unclaimed Suitcase** (`suitcase`) | cart | Contents: unknown. Humming: yes. |
 | **Gramophone** (`gramophone`) | organ | Drives in the key of the road. |
 | **Surfboard, Occupied** (`board`) | bubble | The dog has better balance than you. |
 | **Eggcup** (`egg`) | squeak | Came first. |

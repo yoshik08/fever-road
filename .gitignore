@@ -1,14 +1,14 @@
 node_modules/
 dist/
-dist-web/
+dist-*/
 fever-road-web.zip
 test-shots/
+press/trailer-short.webm
 *.log
+
+# Stays on this computer
 .vite/
 .wt/
-.claude/worktrees/
-press/trailer-short.webm
-dist-before/
-dist-a/
-dist-b/
-dist-c/
+.claude/
+.yield
+notes/

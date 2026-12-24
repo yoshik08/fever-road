@@ -1,6 +1,6 @@
 # FEVER ROAD: text for the page
 
-Everything here can be pasted as it is, except the notes in brackets. Written for itch.io and for the company's own site. The pictures belong next to it: `press/*.jpg`.
+Everything here can be pasted as it is, except the notes in brackets. Written for itch.io and for a site of its own. The pictures belong next to it: `press/*.jpg`.
 
 ## One line
 
@@ -56,6 +56,6 @@ Every key can be changed. A phone can be steered with the thumbs alone as well. 
 ## For itch.io
 
 - Kind of project: HTML. Upload `fever-road-web.zip`, tick "This file will be played in the browser".
-- Size of the frame: 1280 x 720, with the full screen button on. Mobile friendly: off, until somebody has tried it on a phone.
+- Size of the frame: 1280 x 720, with the full screen button on. Mobile friendly: on. It has been driven on one Android phone; nobody has tried an iPhone or iPad yet.
 - Tags: driving, surreal, psychedelic, atmospheric, narrative, 3D, procedural, dark, arcade, singleplayer
 - Release status: prototype.

@@ -10,7 +10,8 @@ Vite + TypeScript + Three.js 0.187.0 + postprocessing 6.39.6 (pinned; three 0.18
 - Simulation code (`src/sim`, `tick` in flips) uses only the gameplay RNG and simulation time.
 - Everything procedural. No asset downloads.
 - Timing tests need the machine to themselves: never build or run a second browser next to them.
-- After a restart or in a new chat read SPEC.md first.
+- After a restart, compaction or in a new chat read SPEC.md. Working notes, where there are any, are in `notes/`, which is not part of the repository; `notes/plan.md` first.
+- This repository is public. Nothing about people, their computers or their phones goes into files or commit messages.
 
 ## Commands
 ```
@@ -30,6 +31,7 @@ node tests/duel.mjs dist-before dist home storm  # what a picture costs in two b
 node tests/ride.mjs  # headless: every ramp in every dream, steering numbers
 node tests/story.mjs # headless: lesson, controls, windows, ending (or one part by name)
 node tests/peek.mjs jelly iris --t=6   # headless: quick look at some flips
+node tools/readme.mjs # writes the moving pictures of README.md from docs/readme/shots
 ```
 
 Debug: F3 overlay; `?debug=1` exposes `window.__FEVER_DEBUG__`.

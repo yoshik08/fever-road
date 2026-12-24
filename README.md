@@ -1,142 +1,189 @@
-# FEVER ROAD
+<p align="center">
+  <a href="https://fever-road.vercel.app"><img src="docs/readme/hero.svg" width="100%" alt="FEVER ROAD. Eight dreams from the game, torn one over the other, each with its name"></a>
+</p>
 
-![The Lull holds Robin by his strings, and Wren reads to him](press/cover.jpg)
+<p align="center">
+  <a href="https://fever-road.vercel.app"><img src="docs/readme/play.svg" width="430" alt="Play it now, in the browser"></a>
+</p>
 
-You have been asleep for five nights, and something would like to keep it that way. It holds you by five strings. Every night is a road
-through six dreams with somebody waiting at the end. Win, and a string is cut and a part of you wakes up: hands, ears, voice, eyes.
+<p align="center">
+  <a href="https://fever-road.vercel.app"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/driving-dark.svg"><img src="docs/readme/driving-light.svg" width="100%" alt="You have a fever, and you are driving a toaster. Or a baby grand, a rubber duck, a lost slipper, a walking teapot, a snail, a ride-on mower, an anvil, an unclaimed suitcase"></picture></a>
+</p>
 
-Somewhere in every dream there is a door. Drive straight through it: behind it is something you have locked away, and whoever waits at the end gets weaker.
-After the fifth night there is only the road home. There is also an endless dream, for when you just want to drive.
+<p align="center">
+  Every half minute the world tears open and becomes another one.<br>
+  The road goes on. So do you.
+</p>
 
-Everything is made at runtime: geometry, textures, skies, lettering, music. There are no asset files.
+<p align="center"><sub>⚠️ Flashing lights and fast patterns. The game asks before the first one, and it has a calm mode.</sub></p>
 
-## Play
+<br>
 
-```
-npm install
-npm run build
-npm run preview      # then open the address it prints
-```
+<img src="docs/readme/h-what.svg" width="100%" alt="What is going on">
 
-`npm run dev` starts a development server instead. Neither opens a browser by itself.
+Robin has been asleep for five nights. His sister sits at the bed and reads to him, and the fever turns every sentence into a road: a bowl of cereal the size of a lake, a museum whose skeleton gives chase, a sky that is an eye. The car is whatever the dream has at hand.
 
-The first "Fall asleep" plays the opening (press twice to skip) and then a lesson: eight small things, one at a time, in your own keys.
-Enter skips it. Settings brings both back.
+You steer, you jump, and you **hammer the boost**. There is no fuel. The faster your thumb, the faster the toaster.
+
+<br>
+
+<img src="docs/readme/h-dreams.svg" width="100%" alt="Some of the dreams">
+
+<!-- dreams -->
+<p align="center">
+<img src="docs/readme/dream-ice.svg" width="49%" alt="The Lake Remembers: there is another you, exactly one ice thickness down">
+<img src="docs/readme/dream-lava.svg" width="49%" alt="Groovy Convection: warm goo rises, that is all we know">
+<img src="docs/readme/dream-iris.svg" width="49%" alt="The Chrome Stare: it was not looking at anything else anyway">
+<img src="docs/readme/dream-piano.svg" width="49%" alt="Nocturne in Asphalt: the road has perfect pitch, unlike you">
+<img src="docs/readme/dream-horizon.svg" width="49%" alt="Event Horizon, No Parking: light tried to leave, you can see the marks">
+<img src="docs/readme/dream-cereal.svg" width="49%" alt="Breakfast at Terminal Velocity: part of a balanced nightmare">
+<img src="docs/readme/dream-jelly.svg" width="49%" alt="Medusa Drift: a ribbon, a galaxy, several opinions about gravity">
+<img src="docs/readme/dream-theatre.svg" width="49%" alt="Standing Ovation: you have forgotten every line">
+<img src="docs/readme/dream-opart.svg" width="49%" alt="Nothing Is Moving: it is printed on. look away from it">
+<img src="docs/readme/dream-storm.svg" width="49%" alt="It Rains Upwards: the sea is returning its deposit">
+<img src="docs/readme/dream-fungus.svg" width="49%" alt="Spore Cathedral: breathe out only">
+<img src="docs/readme/dream-suburb.svg" width="49%" alt="Cul-de-sac Forever: the neighbours are above you now">
+</p>
+<!-- /dreams -->
+
+<details>
+<summary><b>Show me all of them</b></summary>
+<br>
+<img src="docs/readme/all-dreams.svg" width="100%" alt="Forty-eight dreams on one sheet, sorted by colour">
+<p><sub>Forty-seven dreams, and the road that always comes first. Seven more are not in the picture. You meet them when you meet them.</sub></p>
+</details>
+
+<br>
+
+<img src="docs/readme/h-lying.svg" width="100%" alt="Somebody is lying">
+
+<img src="docs/readme/lull.webp" width="100%" alt="The bedroom is torn open from top to bottom, right through a pale porcelain face">
+
+Something with a porcelain face and a doll's hands holds Robin by five strings. It is called **the Lull**, and it would like him to stay asleep.
+
+Somewhere in every dream stands a door. Drive straight through it, and before the night is over you see what really happened. Miss it, and the Lull tells you what was behind it. He is very polite about it. None of it is true.
+
+<img src="docs/readme/truth.svg" width="100%" alt="The same scene twice. As it was: I looked at the clock. If I opened those doors, I would be late. As the Lull tells it: You did nothing.">
+
+Thirty doors, and every scene is staged twice. Win a night and a string is cut. Cut all five and he wakes up. Probably.
+
+<br>
+
+<img src="docs/readme/h-drive.svg" width="100%" alt="How to drive">
 
 | | Keyboard and mouse | Gamepad | Phone or tablet |
-| --- | --- | --- | --- |
-| Steer | Arrows or A D | Left stick, d-pad | Lean it like a steering wheel |
-| Boost | Shift, right click or Down | Right trigger | Right thumb: hold it, or hammer it |
-| Jump | Space, Up or left click | A | Left thumb |
-| Slip, after the first night | E, Ctrl or middle click | X | Flick sideways |
-| This dream again, or a new endless one | R | Y | |
-| Pause | Esc or P | Menu | The two bars at the top |
+| :-- | :-- | :-- | :-- |
+| **Steer** | <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> | left stick | lean it like a wheel |
+| **Boost**<br><sub>hold it, or hammer it</sub> | <kbd>Shift</kbd>, right click or <kbd>↓</kbd> | right trigger | right thumb |
+| **Jump** | <kbd>Space</kbd>, left click or <kbd>↑</kbd> | <kbd>A</kbd> | left thumb |
+| **Slip** through things<br><sub>after the first night</sub> | <kbd>E</kbd> or <kbd>Ctrl</kbd> | <kbd>X</kbd> | flick sideways |
+| **Hold your breath** | <kbd>Esc</kbd> | menu button | the button at the top |
 
-On a phone, however you hold it at the start is straight ahead. Whoever would rather not lean it steers with the thumbs, under Settings, Phone.
+Every key can be changed. Headphones are a good idea.
 
-**All of it can be changed** under Settings, Controls: three keys or mouse buttons and one gamepad button for each action,
-all of them working at the same time. A key that is already in use moves over and the screen says so. Settings also has
-three kinds of steering, soft, normal and sharp.
+- **Three eyes** are all you have. A crash closes one. Drive cleanly and it opens again.
+- **Fever** multiplies your score. At 42 degrees you are delirious, and for eight seconds nothing can stop you.
+- **Near misses, rings and slips** hang together in a chain. A crash takes all of it.
+- **One dream a day** is the same for everybody. Your best drive haunts it.
 
-Also: T drives the same dream again after waking, F9 takes a photograph, F3 shows the debug overlay.
+<br>
 
-## How it works on you
+<img src="docs/readme/h-nothing.svg" width="100%" alt="Made of nothing">
 
-- **Five nights**, each with a checkpoint at every dream. Finished nights can be driven again for a better rank, S to D.
-- **Doors**: one per dream, under a tall golden light, open for good the moment you go through. Every two of a night take a hit off its boss.
-  After the night you see what was behind them, tonight's or from the first one on. A door you missed is told by somebody else, and he lies.
-- **Eyes**: some dreams play tricks on them, and above 38.7 degrees all of them do. One hides a picture in its sky that you only see by looking through it.
-- **Chains**: near misses, rings, smashes and slips add up in a pot that grows with every link. It is paid out when the chain ends by itself.
-  A crash takes it. Lights keep it alive.
-- **Slip** takes you sideways straight through things. Two charges, near misses bring them back faster.
-- **Ramps** carry the car through their rings by themselves. Steering in the air still works.
-- **Boost** has no fuel. Hold it for a steady push, or hammer it: every press is a kick, and they add up. Lights and rings push as well.
-- **Momentum**: clean driving slowly makes the car faster, near misses more so, a crash costs most of it. Speed from a boost
-  or a hill fades slowly. Fast corners push the car outwards.
-- **Three eyes** are your lucidity. A crash closes one, surviving a flip opens one, and so do 14 seconds of clean driving. Close all three and you are pulled under: back to the start of the dream in a story night, out of it in an endless one.
-- **Fever** runs from 37 to 42 degrees and multiplies your score. Near misses, air time and lights raise it.
-  At 42 you are delirious: for eight seconds you go straight through everything.
-- **Shards** unlock flips, cars and colour moods by themselves. There is no shop.
-- **Dream codes** such as `VELVET-OTTER-42:3` replay the same dream on any machine. The number is how deep the
-  dream goes, that is, how many flips it may use.
-- **Tonight's dream** is one road a day, the same for everyone. Your best drive haunts it as a ghost.
-- The title screen can hear you typing.
-- **The shelf** in the bedroom fills up with sixteen things that Wren finds about the house while you sleep. Each stands for something you did.
+<img src="docs/readme/nothing.svg" width="100%" alt="0 pictures, 0 sounds, 0 fonts, 0 models. 54 dreams, 32 cars, 30 doors, 5 nights, 1 road">
 
-## What it needs
+There is no picture, sound, font or model file in this game. Every shape, sky, song and letter is worked out while you drive, and all of it reaches you as half a megabyte of script. The letters on this page are the game's own: each one is the centre line of a road, so it can be paved, dashed and driven along. (One photograph does travel with it, for link previews. It is a photograph of the game.)
 
-Chrome or Edge on a computer with a graphics card is what it is made for. Firefox draws the same picture but stutters while it builds each new dream, and says so before the first
-drive. Without a graphics card the picture gets coarser by itself. Nothing is sent anywhere: the build for players carries a policy that makes the browser refuse every connection.
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/readme/light-sun.svg" width="100%" alt="One frame without and with the shadows of the sun"><br><b>The sun is real.</b> The world is drawn once more from where the sun stands, with the same shaders, so a shadow bends along with whatever throws it.</td>
+<td width="50%" valign="top"><img src="docs/readme/light-mirror.svg" width="100%" alt="One frame without and with the mirror in the road"><br><b>The ice remembers.</b> Everything near the road is drawn again, upside down underneath it. The image follows the road over hills and through loops.</td>
+</tr>
+</table>
 
-## Publish
+- **The road is straight.** The rules of the game drive down a straight strip. A small table of positions and turns bends all of it on the graphics card, so a loop or a corkscrew costs the game nothing.
+- **One code, one road.** `VELVET-OTTER-42:3` is the same dream on every machine. Whatever is only there to look at rolls dice of its own.
+- **The next dream is built during this one**, a slice at a time, while you drive. When the world tears, the other one is already standing behind it.
+- **Every dream has its own band.** Key, tempo and instruments change with the world, and the music is made up as it goes along.
+- **Some of it is science.** The drifting discs, the shapes behind closed eyelids and the picture hidden in a sky follow published work on how eyes go wrong. <sub>Kitaoka and Ashida 2003 · Bressloff, Cowan and others 2001 · Thimbleby, Inglis and Witten 1994</sub>
 
-```
-npm run build:web            # makes dist-web and fever-road-web.zip, index.html at the top
+On a laptop with an RTX 3050 it draws 173 pictures a second, in 1080p on High.
+
+<br>
+
+<img src="docs/readme/h-open.svg" width="100%" alt="Open it up">
+
+```sh
+npm install
+npm run dev        # http://127.0.0.1:5173
+npm run build      # types, then dist
 ```
 
-That is the version for players: no debug handle, no overlay, licences included. Company name, contact and links go into `src/company.ts`; empty ones stay hidden.
-Pictures and text for the page are in `press/`.
-
-## Comfort
-
-The first launch asks. **Calm mode** replaces violent wipes with slow ones, steadies the camera and limits how
-fast any part of the screen may change brightness. `tests/calm.mjs` measures it: at most 2 flashes in any second
-on the eight harshest flips, where the accessibility guideline allows 3. It lowers the risk; it is not a medical guarantee.
-
-## Add a flip
-
-Create `src/flips/<id>.ts`. That is the whole registration.
+**A dream is one file.** Put it into `src/flips` and it exists: it is rolled, scored, set to music and torn down like all the others.
 
 ```ts
+import { M } from '../render/kit';
 import { defineFlip } from './types';
 
 export default defineFlip({
-  id: 'soup', name: 'Soup of the Day', tagline: 'it was yesterday', twist: 'The one-line rule for the codex.',
-  order: 38, car: 'tub',
-  palette: { /* sun, fog, hazard, edge, accent, road */ },
-  sky: 'return mix(vec3(1.), vec3(0.), d.y);',             // GLSL, direction in d
-  road: { halfWidth: 8, edge: 'soft', shape: { /* curves */ }, surface: 'o.alb = vec3(.2);' },
-  physics: { gravity: 30 }, music: { /* bpm, scale, instruments */ },
-  build(w) { w.terrain({ /* ... */ }); w.props({ /* ... */ }); w.skin('block', { /* ... */ }); },
-  tick(g, dt) { /* gameplay: simulation time and g.flip.rng only */ },
-  update(w, dt) { /* looks */ },
+  id: 'toast',
+  name: 'Burnt Side Down',
+  tagline: 'it always lands like this',
+  twist: 'Butter is slippery.',
+  order: 99,
+  car: 'toaster',
+  palette: {
+    sunDir: [0.4, 0.3, -0.9], sun: 0xffc27a, fog: 0xffa050, fogFar: 400,
+    hazard: 0x2a1408, edge: 0xffe08a, accent: 0xffb03a, road: 0x8a4a1c,
+  },
+  look: { bloom: 0.5, saturation: 1.2 },
+  sky: 'return mix(vec3(1.,.62,.25),vec3(.35,.08,.12),smoothstep(-.1,.7,d.y));',
+  road: {
+    halfWidth: 8,
+    edge: 'void',
+    shape: { yaw: 0.5, yawLen: 500, pitch: 0.2, pitchLen: 300, bank: 0.6 },
+    surface: 'o.alb=vec3(.62,.34,.12)*(.7+.5*fbm(o.r.xz*2.));o.rough=.35;',
+  },
+  physics: { grip: 5 },
+  music: { bpm: 126, root: 45, scale: 'dorian', pad: 'reed', bass: 'pluck', lead: 'keys', drums: 'shuffle' },
+  spawn: { weights: { single: 3, slalom: 2, ramp: 2 } },
+  captions: ['Somebody has left the crusts.'],
+  build(w) {
+    w.props({
+      count: 60,
+      loop: 600,
+      geo: (k) => k.rbox(6, 7, 1.4, 0.8, { p: [0, 3.5, 0], c: 0xd98e3f, m: M.matte }),
+      place: (_i, r) => ({ s: r.range(0, 600), x: r.sign() * r.range(14, 60) }),
+    });
+  },
 });
 ```
 
-`SPEC.md` lists every flip, car and modifier, and explains road space, determinism and warm-up.
+| Where | What |
+| :-- | :-- |
+| `src/sim` | The rules, 120 steps a second. No clock, no pictures, no chance but the seed. |
+| `src/flips` | The dreams, one file each. |
+| `src/render` | Bending, light, shadows, the mirror, the tearing of worlds, the toys that show your score. |
+| `src/audio` | Engine, music, noises and voices, all synthesised. |
+| `src/scenes` | The bedroom and everything behind the doors. |
+| `tests` | It is played, photographed, timed and fuzzed without a window. `npm run check` starts with a minute of driving. |
 
-## Checks
+[`SPEC.md`](SPEC.md) explains how it holds together, and gives the whole story away. The moving pictures on this page are written by [`tools/readme.mjs`](tools/readme.mjs).
 
-All headless, on the production build, through a Chromium that lives inside `node_modules`.
+<br>
 
-```
-PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium --no-shell
-npm run check                # everything below that can pass or fail, about four minutes
-npm run leak                 # 20 flips and back, memory within 2
-npm run shots                # one picture per flip, contact sheet, transition bursts
-node tests/jank.mjs [ids]    # slow frames in transitions, with their cause
-node tests/calm.mjs          # flash meter for calm mode
-node tests/fair.mjs          # crash rates per flip, simulated
-node tests/ride.mjs          # every ramp in every dream, steering and momentum, in numbers
-node tests/story.mjs [part]  # lesson, controls, doors and the way home, played through
-node tests/human.mjs         # how far three clumsy driver models get in a night
-node tests/moments.mjs       # frame times around the one-off moments
-node tests/pace.mjs [night]  # all five nights, driven by three clumsy models
-node tests/film.mjs <film> 3,8  # stills from an animated scene
-node tests/cuts.mjs [mode]   # the changes between dreams, held still
-node tests/first.mjs --shots # first launch, played through
-node tests/quality.mjs       # presets side by side
-node tests/ui.mjs            # every screen
-node tests/extras.mjs        # secrets, ghosts, photographs
-node tests/shell.mjs [--web] # quick hands, blocked storage, no graphics, privacy, forgetting everything
-node tests/sizes.mjs         # every menu at eight window sizes, and whether anything is cut off
-node tests/phone.mjs         # leaning, thumbs and the question of an iPhone, with a simulated sensor
-node tests/browsers.mjs      # the first minutes in Firefox and in Safari's engine
-node tests/boot.mjs          # what a new player waits for
-node tests/wake.mjs          # mornings that are not one
-node tests/shelf.mjs         # the sixteen things, each earned the way it says
-node tests/press.mjs         # cover and pictures for the page
-```
+<img src="docs/readme/h-small.svg" width="100%" alt="Small print">
 
-Stack: Vite 8, TypeScript 7, three.js 0.187.0, postprocessing 6.39.6. Keep those two pinned together: three 0.188 is
-outside the range postprocessing supports.
+**What it needs.** Chrome or Edge, and a graphics card helps. It has been driven on an Android phone; no iPhone has tried it yet. Firefox draws the same picture, but stutters when it builds a new dream.
+
+**What it is about.** Exhausted people who ask to be taken away, and one who changes their mind. It can be read as a story about suicide. There is no blood and no violence, every scene can be skipped, and it ends with somebody who stayed.
+
+**If lights bother you.** Calm mode takes out most flashes, steadies the camera and slows every change. It lowers the risk, it does not remove it. Captions are on from the start.
+
+**What it knows about you.** Nothing. No account, no cookies, no tracking. The page carries a rule that makes your browser refuse to talk to anybody else, and your nights are kept in that browser.
+
+**Whose it is.** © 2026 [yoshik08](https://github.com/yoshik08). The code is here to be read and learnt from; the game, its story and its looks are not free to republish. It stands on [three.js](https://threejs.org) (MIT) and [postprocessing](https://github.com/pmndrs/postprocessing) (Zlib).
+
+<br>
+
+<a href="https://fever-road.vercel.app"><img src="docs/readme/footer.svg" width="100%" alt="The title screen can hear you typing"></a>
