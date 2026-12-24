@@ -1,4 +1,4 @@
-import { titleCode, type Game } from '../game';
+import { titleCode, type Game, type Phase } from '../game';
 import type { Command } from '../core/input';
 import { dailyCode, parseCode, type DreamCode } from '../core/rng';
 import { ACTIONS, ACTION_NAMES, defaultBindings, labelOf, PAD_SLOT, RESERVED, type Action } from '../core/bindings';
@@ -145,6 +145,8 @@ export class Ui {
     }, 2500);
     game.roomState = () => this.bedroom();
     game.onUnder = (n) => this.hud.sunk(n);
+    /** Unless something else has begun by then. */
+    const later = (p: Phase, then: () => void): void => void setTimeout(() => game.phase === p && then());
     game.onPhase = (p) => {
       this.hud.show((p === 'drive' || p === 'pause') && game.falseWake <= 0);
       this.host.classList.toggle('driving', p === 'drive');
@@ -152,9 +154,9 @@ export class Ui {
       else if (p === 'drive') this.open('none');
       else if (p === 'pause') this.open('pause');
       // These arrive in the middle of a frame, and what they lead to swaps the world. One breath later it is safe.
-      else if (p === 'over') setTimeout(() => this.over());
-      else if (p === 'ending') setTimeout(() => this.arrive());
-      else if (p === 'rest' && !game.lounge) setTimeout(() => this.won());
+      else if (p === 'over') later(p, () => this.over());
+      else if (p === 'ending') later(p, () => this.arrive());
+      else if (p === 'rest' && !game.lounge) later(p, () => this.won());
       else if (p === 'title') {
         // The bedroom has arrived behind whatever is being read.
         const early = this.early && this.screen !== 'none';
@@ -1230,6 +1232,19 @@ export class Ui {
   get overIsFresh(): boolean {
     return (this.screen === 'over' || this.screen === 'night') && performance.now() - this.overSince < 700;
   }
+
+  /**
+   * On a result nothing may be left by accident. Shortly after it has appeared nobody means it, and whoever hammers Back is still
+   * hammering what he hammered on the road: only a press after a moment of quiet leaves.
+   */
+  deaf(c: Command): boolean {
+    if (c !== 'confirm' && c !== 'back' && c !== 'pause') return false;
+    const now = performance.now();
+    const quiet = now - this.lastBack;
+    if (c !== 'confirm') this.lastBack = now;
+    return this.overIsFresh || (c !== 'confirm' && (this.screen === 'over' || this.screen === 'night') && quiet < 700);
+  }
+  private lastBack = -1e9;
 
   private codeScreen(): Node[] {
     const input = h('input', { type: 'text', maxlength: 44, placeholder: 'VELVET-OTTER-42', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Dream code', 'data-first': true });

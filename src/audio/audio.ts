@@ -56,7 +56,8 @@ export class Sound {
   /** Call from a user gesture. */
   wake(): void {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended' && !document.hidden) void this.ctx.resume();
+      // An iPhone calls it "interrupted" after a phone call.
+      if (this.ctx.state !== 'running' && !document.hidden) void this.ctx.resume();
       return;
     }
     const ctx = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
@@ -90,22 +91,44 @@ export class Sound {
     this.room = gain(ctx, verb, 0.55);
     verb.connect(this.tone);
     // The room can join a moment later, when nothing is waiting for it.
-    setTimeout(() => void roomImpulse(ctx, 1.9).then((b) => (verb.buffer = b)), 700);
+    this.late(700, () => void roomImpulse(ctx, 1.9).then((b) => (verb.buffer = b)));
     this.noise = noiseBuffer(ctx);
     this.engine = new EngineSound(ctx, this.sfx, this.noise);
     this.foley = new Foley(ctx, this.noise, this.sfx, this.music, this.room);
     this.volumes();
-    setInterval(() => this.pump(), 40);
+    this.beat = setInterval(() => this.pump(), 40);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         this.fade.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
-        setTimeout(() => document.hidden && void ctx.suspend(), 140);
+        this.late(140, () => document.hidden && void ctx.suspend());
       } else {
         void ctx.resume();
         this.fade.gain.setTargetAtTime(1, ctx.currentTime, 0.12);
       }
     });
     if (this.plan) this.flip(this.plan);
+  }
+
+  private beat = 0;
+  private dues = new Set<number>();
+
+  /** In a moment, unless the sound has been put away by then. */
+  private late(ms: number, then: () => void): void {
+    const id = setTimeout(() => {
+      this.dues.delete(id);
+      then();
+    }, ms);
+    this.dues.add(id);
+  }
+
+  /** Puts everything away. The next touch would start it anew. */
+  dispose(): void {
+    clearInterval(this.beat);
+    for (const id of this.dues) clearTimeout(id);
+    this.dues.clear();
+    this.song?.fade(0);
+    void this.ctx?.close();
+    this.ctx = null;
   }
 
   volumes(): void {
@@ -342,7 +365,7 @@ export class Sound {
       case 'wake':
         // In the story nobody wakes up. The strings go tight and the floor goes away.
         if (this.game.night) {
-          for (let i = 0; i < 4; i++) setTimeout(() => this.foley.string(i, 0.7), i * 70);
+          for (let i = 0; i < 4; i++) this.late(i * 70, () => this.foley.string(i, 0.7));
           tone(c, t + 0.1, { type: 'sawtooth', f: 260, to: 22, v: 0.24, a: 0.01, d: 0.12, time: 0.7, out });
           tone(c, t + 1.05, { f: 120, to: 30, v: 0.8, a: 0.002, d: 0.2, time: 0.6, out });
         } else this.alarm(t + 0.5);

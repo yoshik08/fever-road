@@ -79,7 +79,7 @@ vec3 lit(vec3 alb,vec3 N,float gloss,float fuzz){
   float e=pow(1.-sat(N.z),2.6);c+=mix(uC1,vec3(1.),.35)*e*fuzz*.42;
   vec3 H=normalize(L+vec3(0.,0.,1.));float s=pow(sat(dot(N,H)),mix(14.,190.,gloss));c+=vec3(1.,.97,.92)*s*gloss*(.35+gloss);
   return c;}
-vec4 done(vec3 c,float a){c=max(c,0.);c=mix(c,vec3(1.)-exp(-c*1.55),.38);a*=uOpen;return vec4(pow(c,vec3(1./2.2))*a,a);}
+vec4 done(vec3 c,float a){c=max(c,0.);c=mix(c,vec3(1.)-exp(-c*1.55),.38);a*=uOpen;return vec4(pow(max(c,0.),vec3(1./2.2))*a,a);}
 /** Spots, stripes, gingham and plain, in the colours of the dream. */
 vec3 cloth(vec2 q,float id,vec3 base,vec3 ink){
   float k=mod(id,4.);float m=0.;

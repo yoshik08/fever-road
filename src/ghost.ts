@@ -37,7 +37,12 @@ export class Haunting {
 
   begin(code: string): void {
     this.n = 0;
-    this.current = [this.last, this.night].find((g) => g?.code === code) ?? null;
+    this.current = this.of(code);
+  }
+
+  /** Whoever has driven this code before. */
+  of(code: string): Ghost | null {
+    return [this.last, this.night].find((g) => g?.code === code) ?? null;
   }
 
   record(g: Sim): void {

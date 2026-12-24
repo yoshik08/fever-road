@@ -380,8 +380,11 @@ export class Sim {
     this.note(`weak ${off}`);
   }
 
-  /** Pulled under: the same dream from the top, with everything earned since then taken back. */
-  again(): void {
+  /**
+   * Pulled under: the same dream from the top, with everything earned since then taken back. Somebody who only wanted to begin again is not
+   * worn out, so `chosen` empties no road and tires no boss.
+   */
+  again(chosen = false): void {
     const m = this.mark;
     if (m) {
       this.score = m.score;
@@ -390,7 +393,7 @@ export class Sim {
       this.stats = { ...m.stats, memories, crashes: this.stats.crashes, seen: [...m.stats.seen], mods: [...m.stats.mods] };
     }
     this.unders++;
-    this.mercy++;
+    if (!chosen) this.mercy++;
     this.awake = false;
     this.lucidity = this.maxLucidity;
     this.fever = FEVER_LOW;

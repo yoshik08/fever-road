@@ -48,6 +48,8 @@ export async function onPhone(fn, { dir = 'dist', query = 'debug=1', save = {}, 
   let tidied = false;
   let taken = false;
   let watch;
+  /** Where the owner was when we came. */
+  let came = '';
   const http = async (path) => (await fetch(`http://127.0.0.1:${EYE}${path}`)).text();
   /** Whatever happens, the phone is left as it was found. */
   const tidy = async () => {
@@ -55,18 +57,25 @@ export async function onPhone(fn, { dir = 'dist', query = 'debug=1', save = {}, 
     tidied = true;
     clearInterval(watch);
     try {
-      if (volume !== undefined) sh(`cmd media_session volume --stream 3 --set ${volume}`);
-      rmSync(kept, { force: true });
+      if (volume !== undefined) {
+        // Somebody may have turned it up meanwhile, and then it is theirs.
+        if (loud() === '0') sh(`cmd media_session volume --stream 3 --set ${volume}`);
+        rmSync(kept, { force: true });
+      }
       if (target) await http(`/json/close/${target.id}`).catch(() => {});
       ws?.close();
-      // Home, but never out of something the owner has opened meanwhile.
-      if (!taken && front() === 'com.android.chrome') sh('input keyevent 3');
+      // Back to the home screen only if we came from there and nobody has touched the phone since.
+      if (!taken && target && /launcher/.test(came) && front() === 'com.android.chrome') sh('input keyevent 3');
+    } catch (e) {
+      console.log(`The phone may not be as it was: ${e.message}`);
     } finally {
       for (const a of [['forward', '--remove', `tcp:${EYE}`], ['reverse', '--remove', `tcp:${PORT}`]]) try { adb(...a); } catch { /* gone already */ }
       await server?.close();
       rmSync(lock, { force: true });
     }
   };
+  // The last resort, when even tidying up is cut short: nobody may be left listening in on the owner's Chrome.
+  process.on('exit', () => { if (!tidied) try { adb('forward', '--remove', `tcp:${EYE}`); } catch { /* gone already */ } });
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(s, () => void tidy().then(() => process.exit(1)));
   const guard = setTimeout(() => { console.log(`TIMEOUT after ${limit} s`); void tidy().then(() => process.exit(1)); }, limit * 1000);
   const errors = [];
@@ -74,8 +83,11 @@ export async function onPhone(fn, { dir = 'dist', query = 'debug=1', save = {}, 
     if (!/\tdevice\b/.test(adb('devices'))) throw new Error('no phone on the cable');
     if (!/mWakefulness=Awake/.test(sh('dumpsys power | grep mWakefulness='))) throw new Error('The phone is asleep. Do not wake it; go on with something else.');
     if (/isKeyguardShowing=true/.test(sh('dumpsys window | grep isKeyguardShowing'))) throw new Error('The phone is locked. Go on with something else.');
-    if (!/launcher|chrome/.test(front())) throw new Error('The owner is using the phone. Go on with something else.');
+    came = front();
+    if (!/launcher|chrome/.test(came)) throw new Error('The owner is using the phone. Go on with something else.');
     if (heat() > hot - 1) throw new Error(`The phone has ${heat()} °C. Let it cool down.`);
+    // Nobody's music is silenced, and nobody is hung up on.
+    if (/state=PlaybackState \{state=(PLAYING|3)\b/.test(sh('dumpsys media_session')) || /mCallState=[12]/.test(sh('dumpsys telephony.registry'))) throw new Error('The phone is playing something or in a call. Go on with something else.');
     // Somebody may have died before the volume was back.
     volume = existsSync(kept) ? readFileSync(kept, 'utf8') : loud();
     if (volume !== undefined) writeFileSync(kept, volume);

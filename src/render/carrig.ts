@@ -22,6 +22,10 @@ const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
 const q = new THREE.Quaternion();
+const frame = new THREE.Quaternion();
+const lift = new THREE.Vector3();
+const off = new THREE.Vector3();
+const size = new THREE.Vector3();
 
 /** Everything about the car that is pose and not physics: lean, squat, squash, tricks. */
 export class CarRig {
@@ -106,9 +110,8 @@ export class CarRig {
     if (this.morph < 1) this.morph = Math.min(1, this.morph + dt * 1.9);
 
     const car = w.car;
-    const frame = new THREE.Quaternion();
     w.path.toWorld(m.x, m.y + sink * 0.5 - this.under, m.s, w.curl, this.pos, frame);
-    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(frame);
+    lift.copy(Y).applyQuaternion(frame);
     // Sit on slopes when the road has a height of its own.
     const h = w.def.road.height;
     if (h && m.grounded) {
@@ -134,9 +137,8 @@ export class CarRig {
     const sx = s * (1 - sq * 0.45);
     // Tricks turn around the middle of the body, not the ground.
     const mid = this.trick ? 0.75 * s : 0;
-    const lift = up.multiplyScalar(mid);
-    const off = new THREE.Vector3(0, -mid, 0).applyQuaternion(frame);
-    car.matrix.compose(this.pos.clone().add(lift).add(off), frame, new THREE.Vector3(sx, sy, sx));
+    off.set(0, -mid, 0).applyQuaternion(frame);
+    car.matrix.compose(lift.multiplyScalar(mid).add(this.pos).add(off), frame, size.set(sx, sy, sx));
     car.matrixWorldNeedsUpdate = true;
     this.echoT += dt;
     w.echoes(this.echoT, m);

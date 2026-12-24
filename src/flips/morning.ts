@@ -1,4 +1,3 @@
-import type * as THREE from 'three';
 import { smooth } from '../core/math';
 import { CARS, type CarId } from '../render/cars';
 import { M } from '../render/kit';
@@ -68,8 +67,8 @@ export default defineFlip({
   update(w) {
     const g = w.sim;
     if (!g) return;
-    for (const [i, [, s, x, k]] of THINGS.entries()) {
-      const m = w.refs[`t${i}`] as THREE.Mesh | undefined;
+    for (const [id, s, x, k] of THINGS) {
+      const m = w.refs[id];
       if (!m) continue;
       const d = s - w.view.s;
       m.visible = d > -40 && d < 420;
@@ -96,8 +95,8 @@ export default defineFlip({
       geo: (k) => { k.tube([[0, 0, 0], [0, 8, 0], [0.3, 11, 0], [2, 12.6, 0], [4.4, 12.8, 0]], 0.17, { c: 0x5a5668, m: M.gloss }, 24, 8); k.dome(0.95, { p: [4.6, 12.3, 0], c: 0x5a5668, m: M.gloss }); k.ball(0.5, { p: [4.6, 12.2, 0], c: 0xfff2dc, m: M.glow(0.5) }); },
       place: (i) => ({ s: i * 26, x: i % 2 ? 10.6 : -10.6, y: -0.3, yaw: i % 2 ? Math.PI : 0 }),
     });
-    for (const [i, [id]] of THINGS.entries()) {
-      w.object({ geo: (k) => CARS[id].geo(k), frag: 'o.fog=.8;', ready: (m) => { m.visible = false; w.refs[`t${i}`] = m; } });
+    for (const [id] of THINGS) {
+      w.object({ geo: (k) => CARS[id].geo(k), frag: 'o.fog=.8;', ready: (m) => { m.visible = false; w.refs[id] = m; } });
     }
     w.object({
       ready: (m) => {

@@ -20,7 +20,6 @@ export class DebugOverlay {
   private el = document.createElement('pre');
   private on = false;
   private next = 0;
-  private lows: number[] = [];
 
   constructor(private game: Game) {
     this.el.className = 'debug';
@@ -35,14 +34,12 @@ export class DebugOverlay {
 
   update(now: number): void {
     if (!this.on) return;
-    this.lows.push(this.game.stats.ms);
     if (now < this.next) return;
     this.next = now + 200;
     const g = this.game;
     const s = g.sim;
     const m = g.renderer.info.memory;
     const size = g.drawingSize;
-    this.lows.length = 0;
     this.el.textContent = [
       `fps ${g.stats.fps.toFixed(0)}  ${g.stats.ms.toFixed(1)} ms`,
       `draws ${g.stats.calls}  tris ${(g.stats.triangles / 1000).toFixed(0)}k`,

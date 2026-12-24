@@ -19,6 +19,10 @@ export interface Subject {
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
+const Q = new THREE.Quaternion();
+const V = new THREE.Vector3();
+/** Hands that are not quite still. */
+const tremble = (time: number, o: number): number => Math.sin(time * 37 + o) * 0.6 + Math.sin(time * 61.7 + o * 2.3) * 0.4;
 /** Nearest and farthest thing the lens for roads can see. Films and the bedroom have one of their own. */
 export const REACH = [0.25, 3000] as const;
 
@@ -171,25 +175,23 @@ export class CameraRig {
     const free = Math.abs(theta) > 0.02;
     const cx = (free ? lerp(this.x, c.x, Math.min(1, Math.abs(sn) + (1 - cs))) : this.x) + sn * dist;
     const cam = this.camera;
-    const q = new THREE.Quaternion();
     let camY = this.y + height;
     const road = w.def.road;
     if (road.height) camY = Math.max(camY, road.height.js(cx, c.s - cs * dist, w.view.flipTime) + 0.9);
-    w.at(cx + kx * 0.04, camY + ky * 0.04, c.s - cs * dist, cam.position, q);
-    const up = UP.clone().applyQuaternion(q);
+    w.at(cx + kx * 0.04, camY + ky * 0.04, c.s - cs * dist, cam.position, Q);
+    const up = V.copy(UP).applyQuaternion(Q);
     this.up.lerp(up, 1 - Math.exp(-14 * dt)).normalize();
     if (this.up.dot(up) < 0.2) this.up.copy(up);
-    const target = w.at(lerp(this.x, c.x, 0.6) + c.vx * 0.07 * cs, this.y + targetLift + pitch, c.s + look);
+    const target = w.at(lerp(this.x, c.x, 0.6) + c.vx * 0.07 * cs, this.y + targetLift + pitch, c.s + look, V);
     cam.up.copy(this.up);
     cam.lookAt(target);
 
     this.rollS.step(-c.vx * 0.0035, dt);
     this.trauma = Math.max(0, this.trauma - dt * 1.7);
     const k = this.trauma * this.trauma;
-    const n = (o: number): number => Math.sin(time * 37 + o) * 0.6 + Math.sin(time * 61.7 + o * 2.3) * 0.4;
-    cam.rotateZ(roll + this.rollS.x + n(3) * k * 0.07);
-    cam.rotateX(n(1) * k * 0.035 + (this.calm ? 0 : fast * fast * 0.0016 * n(7)));
-    cam.rotateY(n(5) * k * 0.035 + (this.calm ? 0 : fast * fast * 0.0016 * n(9)));
+    cam.rotateZ(roll + this.rollS.x + tremble(time, 3) * k * 0.07);
+    cam.rotateX(tremble(time, 1) * k * 0.035 + (this.calm ? 0 : fast * fast * 0.0016 * tremble(time, 7)));
+    cam.rotateY(tremble(time, 5) * k * 0.035 + (this.calm ? 0 : fast * fast * 0.0016 * tremble(time, 9)));
 
     cam.fov = clamp(this.fov.step(fov, dt), 24, 128);
     cam.updateProjectionMatrix();

@@ -4,7 +4,9 @@ export const NOISE = /* glsl */ `
 #define PI 3.14159265
 #define TAU 6.2831853
 float sat(float v){return clamp(v,0.,1.);}
-// For squares of numbers below zero: pow leaves those to the maker of the chip.
+// Below zero pow is undefined, and one point of nothing becomes a black or white square as soon as it glows. A number that should end at 0 often ends
+// a hair below it (1.-abs(dot(n,v)) with n a little too long), so from here on no pow in any dream ever sees one. For squares there is pw2.
+#define pow(x,y) pow(max(x,0.),y)
 float pw2(float v){return v*v;}
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -55,6 +57,7 @@ uniform float uHw;
 uniform float uWrap;
 uniform float uCalm;
 uniform vec4 uMem;    // four free values per flip
+uniform vec4 uView;   // points of the picture across and down, how many of them make one of the page, points between the eyes' two looks
 uniform float uFlip;  // -1 while the picture in the road is drawn
 uniform vec3 uHaz;
 uniform vec3 uEdge;

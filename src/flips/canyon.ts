@@ -11,7 +11,7 @@ export default defineFlip({
   twist: 'Drive all the way round the walls. Down moves, and drags you with it. Follow the bright seam for speed.',
   order: 3,
   car: 'dreamer',
-  palette: { sunDir: [0.1, 0.3, -1], sun: 0xff4fa0, sunPower: 1.1, ambient: 1.2, fog: 0x2b0640, fogFar: 300, fogTint: 0.4, hazard: 0xffe11a, edge: 0x19e3ff, accent: 0x19e3ff, road: 0x0c0618 },
+  palette: { shade: 0, sunDir: [0.1, 0.3, -1], sun: 0xff4fa0, sunPower: 1.1, ambient: 1.2, fog: 0x2b0640, fogFar: 300, fogTint: 0.4, hazard: 0xffe11a, edge: 0x19e3ff, accent: 0x19e3ff, road: 0x0c0618 },
   look: { shadows: 0x3a2cff, highlights: 0xff8ad0, tint: 0.34, bloom: 0.8, aberration: 1.5 },
   sky: `float y=d.y;vec3 c=mix(vec3(1.2,.12,.5),vec3(.10,.02,.32),smoothstep(-.15,.5,abs(y)));float a=atan(d.x,-d.z);
     float city=0.;for(int i=0;i<3;i++){float f=float(i);float h=h11(floor(a*(18.+f*9.))+f*31.)*(.34-.07*f);city=max(city,step(abs(y),h)*(.4+f*.2));}

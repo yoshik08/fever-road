@@ -9,7 +9,7 @@ import { buildCar, type CarId } from './cars';
 import { Fx } from './fx';
 import { kit, Kit, M, speck } from './kit';
 import {
-  entityMaterial, LAMPS, objectMaterial, OCCLUDERS, propMaterial, roadMaterial, skyMaterial, stageMaterial, terrainMaterial, weatherMaterial,
+  entityMaterial, LAMPS, objectMaterial, OCCLUDERS, PLANKS, propMaterial, roadMaterial, skyMaterial, stageMaterial, terrainMaterial, weatherMaterial,
   type Blend, type MatOptions, type Uniforms,
 } from './materials';
 import { Path } from './path';
@@ -21,6 +21,8 @@ import { caster, SHADE_UNIFORMS, type Caster } from './shade';
 
 export const v3 = (x = 0, y = 0, z = 0): THREE.IUniform<THREE.Vector3> => ({ value: new THREE.Vector3(x, y, z) });
 export const v4 = (x = 0, y = 0, z = 0, w = 0): THREE.IUniform<THREE.Vector4> => ({ value: new THREE.Vector4(x, y, z, w) });
+/** The size of the picture, for everything that has to do with points: see `uView` in glsl.ts. One for all worlds. */
+export const VIEW: THREE.IUniform<THREE.Vector4> = v4(1920, 1080, 1, 118);
 export const colorOf = (hex: Hex, k = 1): THREE.Vector3 => {
   const c = new THREE.Color(hex);
   return new THREE.Vector3(c.r * k, c.g * k, c.b * k);
@@ -127,6 +129,8 @@ interface Batch {
 }
 
 const CAP: Partial<Record<Kind, number>> = { mote: 180, block: 90, tower: 48, ring: 40 };
+/** Triangles from which on a set of scenery is drawn only once a picture. */
+const CROWD = 90000;
 const QUAD = new THREE.PlaneGeometry(1, 1);
 
 /** What the frame loop knows about the car, interpolated between two simulation steps. */
@@ -148,7 +152,7 @@ export interface View {
  * assembled while the current one is still running.
  */
 /** What a shell leaves behind for the dream it was made for. */
-export type Stock = Map<number | string, THREE.BufferGeometry | HTMLCanvasElement>;
+export type Stock = Map<string, THREE.BufferGeometry | HTMLCanvasElement>;
 
 export class World {
   readonly scene = new THREE.Scene();
@@ -212,7 +216,7 @@ export class World {
     guest?: string,
     /** Only built for what goes into `stock`: shapes, pictures and shaders. See `pantry.ts`. */
     readonly shell = false,
-    /** Shapes and pictures by number, in the order they are made. A shell fills it, the dream itself empties it. */
+    /** Shapes and pictures by what they are for. A shell fills it, the dream itself empties it. */
     private stock: Stock | null = null,
   ) {
     this.rng = new Rng(plan.seed).fork('visual');
@@ -236,7 +240,7 @@ export class World {
       uPath: { value: this.path.texture }, uPathInfo: { value: this.path.info },
       uSunDir: { value: sun }, uSun: { value: colorOf(p.sun, p.sunPower ?? 1.6) }, uAmb: { value: p.ambient ?? 1 }, uFog: { value: colorOf(p.fog) },
       uFogP: { value: new THREE.Vector2(1 / p.fogFar, p.fogTint ?? 0.25) }, uEnv: { value: this.env.texture }, uHoles: { value: holes },
-      uGround: v4(0, 1, 0.9, 1), uFlip: { value: 1 }, uGlass: { value: new THREE.Matrix4() },
+      uGround: v4(0, 1, 0.9, 1), uFlip: { value: 1 }, uView: VIEW, uGlass: { value: new THREE.Matrix4() },
     };
     this.mem = this.u['uMem']!.value as THREE.Vector4;
     const shade = quality.shade > 0 && def.kind !== 'scene' && (p.shade ?? 1) > 0;
@@ -266,11 +270,16 @@ export class World {
     this.jobs.push({ name, run });
   }
 
-  private nth = 0;
+  private counted = new Map<string, number>();
 
-  /** A shape: from the store if somebody has made it already, which on a phone saves a tenth of a second in the middle of a drive. */
-  private made(shape: (k: Kit) => void, parts = false): THREE.BufferGeometry {
-    const n = this.nth++;
+  /**
+   * A shape: from the store if somebody has made it already, which on a phone saves a tenth of a second in the middle of a drive. It is asked
+   * for by name (`props`, `skin tower`, `ghost`) and the how manieth of these it is, so something extra in the dream never shifts the rest.
+   */
+  private made(what: string, shape: (k: Kit) => void, parts = false): THREE.BufferGeometry {
+    const nth = this.counted.get(what) ?? 0;
+    this.counted.set(what, nth + 1);
+    const n = `${what} ${nth}`;
     const have = this.shell ? undefined : (this.stock?.get(n) as THREE.BufferGeometry | undefined);
     if (have) {
       this.stock?.delete(n);
@@ -314,7 +323,7 @@ export class World {
   /** Repeating scenery. */
   props(spec: PropSpec): void {
     this.job('props', () => {
-      const base = this.made(spec.geo);
+      const base = this.made('props', spec.geo);
       const count = this.shell ? 1 : Math.max(1, Math.round(spec.count * (spec.fixed ? 1 : this.quality.density)));
       const loop = spec.loop ?? 640;
       const a = new Float32Array(count * 4);
@@ -339,7 +348,9 @@ export class World {
         { uLoop: { value: new THREE.Vector2(loop, spec.behind ?? 40) }, ...spec.uniforms },
       );
       const m = this.addMesh(geo, mat, spec.order ?? ((spec.blend ?? 'opaque') === 'opaque' ? 0 : 20));
-      this.throws(m, spec.cast ?? ((spec.blend ?? 'opaque') === 'opaque' && !spec.bendy));
+      // A thousand clapping hands three times over are more than a phone can carry, and far from the road nobody misses their shadows.
+      const light = (count * (base.index?.count ?? 0)) / 3 < CROWD;
+      this.throws(m, spec.cast ?? ((spec.blend ?? 'opaque') === 'opaque' && !spec.bendy && light), light);
     });
   }
 
@@ -430,9 +441,9 @@ export class World {
   }
 
   /** A single free-standing mesh with its own matrix. */
-  object(spec: { geo: (k: Kit) => void; vert?: string; frag?: string; lib?: string; blend?: Blend; double?: boolean; flat?: boolean; uniforms?: Uniforms; order?: number; cast?: boolean; ready?: (m: THREE.Mesh) => void }): void {
+  object(spec: { geo: (k: Kit) => void; vert?: string; frag?: string; lib?: string; blend?: Blend; double?: boolean; flat?: boolean; uniforms?: Uniforms; order?: number; cast?: boolean; /** Who this is, if it is not in this dream every time. */ tag?: string; ready?: (m: THREE.Mesh) => void }): void {
     this.job('object', () => {
-      const shape = this.made(spec.geo);
+      const shape = this.made(`object ${spec.tag ?? ''}`, spec.geo);
       const mat = objectMaterial(
         { ...this.mat, blend: spec.blend ?? 'opaque', double: spec.double ?? false, flat: spec.flat ?? false }, false,
         spec.vert ?? '', spec.frag ?? '', spec.lib ?? '', spec.uniforms ?? {},
@@ -456,7 +467,7 @@ export class World {
   prop(name: string, spec: StageSpec): void {
     this.rig();
     this.job(`prop ${name}`, () => {
-      const shape = this.made(spec.geo);
+      const shape = this.made(`prop ${name}`, spec.geo);
       const mat = stageMaterial(
         { ...this.mat, blend: spec.blend ?? 'opaque', double: spec.double ?? false, flat: spec.flat ?? false }, false,
         spec.vert ?? '', spec.frag ?? '', spec.lib ?? '', spec.uniforms ?? {},
@@ -473,7 +484,7 @@ export class World {
     this.rig();
     const p = (this.cast[name] = new Puppet(bones));
     this.job(`puppet ${name}`, () => {
-      const shape = this.made(spec.geo);
+      const shape = this.made(`puppet ${name}`, spec.geo);
       const mat = stageMaterial({ ...this.mat, double: spec.double ?? false }, true, spec.vert ?? '', spec.frag ?? '', spec.lib ?? '', { uBones: p.uniform, ...spec.uniforms });
       p.mesh = this.addMesh(shape, mat, spec.order ?? 0);
       p.mesh.name = name;
@@ -565,7 +576,7 @@ export class World {
   }
 
   private buildCar(): void {
-    const { geo, vert, frag } = buildCar(this.carId, (shape) => this.made(shape, true));
+    const { geo, vert, frag } = buildCar(this.carId, (shape) => this.made('car', shape, true));
     const mat = objectMaterial({ ...this.mat, double: true }, true, vert ?? '', frag ?? '', '', {
       uParts: this.carUniforms.parts, uMorph: this.carUniforms.morph, uGhost: this.carUniforms.ghost,
     });
@@ -623,7 +634,7 @@ export class World {
 
   /** The other you: same car, made of outline. */
   private buildGhost(): void {
-    const { geo, vert } = buildCar(this.carId, (shape) => this.made(shape, true));
+    const { geo, vert } = buildCar(this.carId, (shape) => this.made('ghost', shape, true));
     const mat = objectMaterial({ ...this.mat, blend: 'add' }, true, vert ?? '', 'float nv=abs(dot(normalize(o.n),o.v));float l=.6+.4*step(.4,fract(o.w.y*5.-uTime*2.));o.alb=vec3(0.);o.metal=0.;o.rough=1.;o.irid=0.;o.emi=vec3(.45,.85,1.1)*(pow(1.-nv,2.)*1.1+.05)*l;', '', {
       uParts: this.carUniforms.parts, uMorph: { value: 1 }, uGhost: { value: 0 },
     });
@@ -633,7 +644,7 @@ export class World {
   private buildBatch(kind: Kind): void {
     const spec = this.skins.get(kind) ?? fallbackSkin(kind, this.skins);
     const cap = CAP[kind] ?? 28;
-    const geo = instanced(this.made((k) => spec.geo(k, this.def.road.halfWidth)), cap);
+    const geo = instanced(this.made(`skin ${kind}`, (k) => spec.geo(k, this.def.road.halfWidth)), cap);
     const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     const b = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     a.setUsage(THREE.DynamicDrawUsage);
@@ -697,11 +708,13 @@ export class World {
       const b = this.batches.get(e.kind);
       if (!b) continue;
       const age = e.hit < 0 ? -1 : now - e.hit;
-      if (age > 1 || b.n >= b.cap) continue;
+      if (age > 1) continue;
+      if (b.n >= b.cap) this.grow(b);
       const i = b.n++;
       b.a.setXYZW(i, e.s, e.x, e.y, b.yaw ? b.yaw(e.seed, e.tag) : 0);
       b.b.setXYZW(i, 1, e.seed, age, e.tag);
-      if (isHazard(e.kind) && age < 0 && d.n < d.cap) {
+      if (isHazard(e.kind) && age < 0) {
+        if (d.n >= d.cap) this.grow(d);
         const j = d.n++;
         const lift = Math.max(0, e.y);
         d.a.setXYZW(j, e.s, e.x, 0, e.w * 0.92);
@@ -716,6 +729,19 @@ export class World {
       if (h) (holes[i] as THREE.Vector4).set(h.s0, h.s1, h.x, h.w);
       else (holes[i] as THREE.Vector4).set(1, -1, 0, 0);
     }
+  }
+
+  /** More of one kind than anybody expected. What cannot be seen can still hurt, so nothing is ever left out. */
+  private grow(b: Batch): void {
+    b.cap *= 2;
+    for (const k of ['a', 'b'] as const) {
+      const more = new THREE.InstancedBufferAttribute(new Float32Array(b.cap * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+      (more.array as Float32Array).set(b[k].array as Float32Array);
+      b[k] = more;
+      b.geo.setAttribute(k === 'a' ? 'iA' : 'iB', more);
+    }
+    // three.js remembers how many copies the old lists had room for.
+    delete (b.geo as { _maxInstanceCount?: number })._maxInstanceCount;
   }
 
   private flush(b: Batch): void {
@@ -917,8 +943,8 @@ const DEFAULT_SKINS: Record<Kind, SkinSpec> = {
     geo: (k) => {
       const f = { c: 0xf2e6cf, m: M.gloss };
       const dark = { c: 0x8a1c18, m: M.gloss };
-      // Everything is cut along one grid, 0.41 wide and split at 1.9, because that is how it comes apart in the shader.
-      const G = 0.41;
+      // Everything is cut along one grid, 0.41 wide and split at `PLANKS.split`, because that is how it comes apart in the shader.
+      const G = PLANKS.wide;
       for (const s of [-1, 1]) for (const [y, h] of [[0.93, 1.88], [2.67, 1.48]] as const) k.rbox(0.24, h, 0.34, 0.05, { ...f, p: [s * 1.2, y, 0] });
       for (let i = -3; i <= 3; i++) k.rbox(G - 0.008, 0.26, 0.4, 0.03, { ...f, p: [i * G, 3.46, 0] });
       k.rbox(2.9, 0.12, 0.8, 0.05, { ...f, p: [0, 0.06, 0.12] });
@@ -931,7 +957,7 @@ const DEFAULT_SKINS: Record<Kind, SkinSpec> = {
       k.cyl(0.16, 1.5, 60, { p: [0, 31, 0], m: M.glow(0.5) }, 14, 1, true);
     },
     double: true,
-    vert: 'if(position.y<4.){p*=1.38;p.xz=rot(sin(uTime*.9)*.14)*p.xz;}else p.xz*=1.7;',
+    vert: `if(position.y<4.){p*=${PLANKS.size};p.xz=rot(sin(uTime*.9)*.14)*p.xz;}else p.xz*=1.7;`,
     frag: `o.fog=.12;if(vM.z>.7){vec2 q=(o.l.xy-vec2(0.,2.45))*2.1;float cu=smoothstep(.75,1.2,abs(q.x)+.07*sin(q.y*9.));vec3 warm=mix(vec3(2.4,1.35,.42),vec3(1.5,.42,.16),cu);
       // Somebody is sitting inside, reading aloud
       float hd=smoothstep(.02,.0,length((q-vec2(.42,-.28))*vec2(1.,.9))-.27);float bd=smoothstep(.03,.0,length((q-vec2(.5,-1.25))*vec2(1.,.75))-.55);warm=mix(warm,vec3(.16,.05,.03),max(hd,bd)*.85);o.alb=vec3(0.);o.emi=warm*(1.05+.12*sin(uTime*7.)*(1.-uCalm));}

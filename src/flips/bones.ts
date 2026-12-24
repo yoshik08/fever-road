@@ -94,7 +94,7 @@ export default defineFlip({
   },
   update(w, dt) {
     const g = w.sim;
-    const [body, skull, jaw, l, r] = ['body', 'skull', 'jaw', 'legL', 'legR'].map((n) => w.refs[n]);
+    const { body, skull, jaw, legL: l, legR: r } = w.refs;
     if (!g || !body || !skull || !jaw || !l || !r) return;
     const gap = g.flip.mem['gap'] ?? 1;
     const since = w.view.flipTime - (g.flip.mem['bite'] ?? -9);

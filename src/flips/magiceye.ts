@@ -42,8 +42,8 @@ export default defineFlip({
   look: { exposure: 0.7, shadows: 0x6a4ac0, highlights: 0xfff4e0, tint: 0.1, bloom: 0.2, contrast: 1.05, saturation: 1.28, aberration: 0, grain: 0, rays: 0, vignette: 0.15 },
   skyLib: HIDDEN,
   sky: `vec3 e=mat3(viewMatrix)*d;vec2 s=e.xy/max(-e.z,.02);float k=1./max(abs(dFdx(s.x)),1e-5);
-    // Close to half the distance between two eyes, on most screens
-    float P=118.;float L=-11.*P;float x=s.x*k;float kind=mod(floor(uTime/16.),4.);
+    // Close to half the distance between two eyes on a desk, and as wide to the eye on a phone held nearer. Set in Game.resize.
+    float P=uView.w;float L=-11.*P;float x=s.x*k;float kind=mod(floor(uTime/16.),4.);
     for(int i=0;i<24;i++){if(x<L)break;float z=hidden((vec2((x-P*.5)/k,s.y)-vec2(0.,.31))/.27,kind);x-=P*(1.-.36*z)/(1.-.18*z);}
     return paper(vec2(fract((x-L)/P+8.),s.y*k/P))*.92;`,
   road: {

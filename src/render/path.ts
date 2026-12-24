@@ -10,6 +10,7 @@ const START = -150;
 
 const E = new THREE.Euler(0, 0, 0, 'YXZ');
 const Q = new THREE.Quaternion();
+const P = new THREE.Quaternion();
 const V = new THREE.Vector3();
 const TA = new THREE.Vector3();
 const TB = new THREE.Vector3();
@@ -58,7 +59,7 @@ export class Path {
         let x = V.x;
         let y = V.y;
         let z = V.z;
-        const P = new THREE.Quaternion(this.quat[k], this.quat[k + 1], this.quat[k + 2], this.quat[k + 3]);
+        P.fromArray(this.quat, k);
         V.set(0, 0, -DS / 2).applyQuaternion(P);
         x += V.x;
         y += V.y;

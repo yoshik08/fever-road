@@ -22,7 +22,7 @@ import { HIT, Post } from './render/post';
 import { Shade } from './render/shade';
 import { Toys } from './render/toys';
 import { QUALITIES, type Quality, type QualityId } from './render/quality';
-import { colorOf, World, type Stock } from './render/world';
+import { colorOf, VIEW, World, type Stock } from './render/world';
 import { Cinema } from './scenes/cinema';
 import type { Film, Frame, Line } from './scenes/film';
 import { asleep, FRAMES, pose, ROOM, shelf, type RoomState } from './scenes/room';
@@ -69,7 +69,6 @@ export class Game {
   /** Words spoken on the title screen, for this run only. */
   spells = new Set<Spell>();
   conjure: Flip | null = null;
-  /** Seconds left of a false awakening. */
   /** Seconds left of a morning that is not one. */
   falseWake = 0;
   onFalseWake: (on: boolean) => void = () => {};
@@ -343,8 +342,10 @@ export class Game {
     const morning = flipById('morning');
     const plans = mode === 'homeward' ? (morning ? [{ ...d.at(1), flip: morning, mods: [] }] : []) : Array.from({ length: terms.route?.stops.length ?? 3 }, (_, i) => d.at(i + 1));
     const sets = this.filmsAfter(night, mode).flatMap((f) => f.sets).filter((s) => s !== ROOM);
+    // Behind the menu nobody drives yet, so this is worked out as `start` will.
+    const ghost = mode === 'dream' && this.spells.size === 0 && this.conjure === null && this.haunting.of(code.text) !== null;
     return [
-      ...plans.map((p) => ({ key: this.label(p), make: (shelf: Stock) => this.weave(p, shelf) })),
+      ...plans.map((p) => ({ key: this.label(p, ghost), make: (shelf: Stock) => this.weave(p, shelf, ghost) })),
       ...sets.map((s) => ({ key: s.id, make: (shelf: Stock) => this.stage(s, 0, shelf) })),
     ];
   }
@@ -354,14 +355,20 @@ export class Game {
     if (!this.urge) this.pantry?.want(this.recipe(code, mode, terms, night));
   }
 
-  private label = (p: FlipPlan): string => [p.flip.id, ...p.mods.map((m) => m.id), this.save.settings.costume].join(' ');
+  /** Everything that decides which shapes and shaders a dream is made of. See `Recipe`. */
+  private label = (p: FlipPlan, ghost: boolean): string => [p.flip.id, ...p.mods.map((m) => m.id), p.seed, this.save.settings.costume, ghost ? 'ghost' : '', this.spells.has('goose') ? 'goose' : ''].join(' ');
+
+  /** Somebody has driven this road before and does so again. */
+  private get haunted(): boolean {
+    return this.haunting.current !== null && !this.attract;
+  }
 
   /** Builds a dream, or with a `shelf` only its shell. */
-  private weave(plan: FlipPlan, shelf?: Stock): World {
+  private weave(plan: FlipPlan, shelf?: Stock, ghost = this.haunted): World {
     const costume = this.save.settings.costume;
     return new World(
       plan.flip, plan, this.quality, this.calm, costume === 'dream' ? null : costume,
-      plan.flip === HOME || (this.haunting.current !== null && !this.attract), this.spells.has('goose') ? 'goose' : undefined, shelf !== undefined, shelf ?? this.pantry?.take(this.label(plan)) ?? null,
+      plan.flip === HOME || ghost, this.spells.has('goose') ? 'goose' : undefined, shelf !== undefined, shelf ?? this.pantry?.take(this.label(plan, ghost)) ?? null,
     );
   }
 
@@ -544,8 +551,16 @@ export class Game {
   }
 
   /** Resolves once the first road is there. */
-  async paved(): Promise<void> {
-    while (this.building || !this.home?.ready) await new Promise((r) => setTimeout(r, 60));
+  paved(): Promise<void> {
+    return new Promise((ok) => {
+      this.walkers.push(ok);
+      this.open();
+    });
+  }
+  private walkers: (() => void)[] = [];
+
+  private open(): void {
+    if (this.walkers.length > 0 && !this.building && this.home?.ready) for (const go of this.walkers.splice(0)) go();
   }
 
   /** One frame of the bedroom. `ease` is how fast the camera goes to where `view` wants it. */
@@ -687,6 +702,10 @@ export class Game {
     const show = this.fixedSize ? 1 : Math.max(ratio, Math.min(devicePixelRatio || 1, Math.sqrt((this.quality.show * 1e6) / (w * h))));
     this.post.setSize(w, h, ratio, show);
     this.mirror?.setSize(this.post.inner.x, this.post.inner.y);
+    // Points of the page are made to look the same size at a desk and in a hand. On a very wide or a very small screen the two looks of the
+    // stereogram move apart or together a little, so that neither the pattern nor what is hidden in it falls through.
+    const look = clamp(118, w / 22, w / 7);
+    VIEW.value.set(this.post.inner.x, this.post.inner.y, ratio, look * ratio);
     this.toys.resize(w, h, this.renderer.getDrawingBufferSize(new THREE.Vector2()));
     this.rig.camera.aspect = w / h;
     this.rig.aspectPull = w / h < 1 ? lerp(4.5, 0, clamp(w / h, 0.45, 1)) : 0;
@@ -747,6 +766,7 @@ export class Game {
       this.conjure = null;
     }
     this.sinking = -1;
+    this.chosen = false;
     this.sim.immortal = this.spells.has('lucid') || this.testing;
     if (this.spells.has('feverish')) this.sim.fever = 41.5;
     if (this.conjure) this.sim.director.force(1, this.conjure, []);
@@ -940,6 +960,7 @@ export class Game {
 
   frame = (now: number): void => {
     requestAnimationFrame(this.frame);
+    this.open();
     if (this.losing) return;
     if (this.phase === 'boot') {
       // Nothing to draw yet, but the menus are there, and a gamepad has to be asked.
@@ -1085,6 +1106,11 @@ export class Game {
     this.acc += dt * scale;
     let n = 0;
     while (this.acc >= DT && n < 16) {
+      // Whatever ends a dream, a door too: nobody goes through before the next one stands.
+      if (g.flip.t + DT * 2 >= g.flip.plan.duration && !g.final && !g.won && !this.next?.ready) {
+        this.acc = 0;
+        break;
+      }
       this.acc -= DT;
       n++;
       const bot = this.attract || this.autopilot;
@@ -1148,9 +1174,10 @@ export class Game {
       case 'crash':
       case 'smash': {
         const big = e.type === 'crash';
-        fx.burst(big ? 80 : 50, e.x, e.y + 1, e.s, { color: p.hazard, speed: 17, life: 0.9, size: 0.2, along: c.speed * 0.6, up: 5, power: 4 });
-        fx.burst(30, e.x, e.y + 1, e.s, { color: 0xffffff, speed: 11, life: 0.5, size: 0.12, along: c.speed * 0.5, power: 5 });
-        fx.ring(e.x, 0, e.s, big ? 9 : 6, p.hazard, 0.6, 3);
+        const soft = this.calm ? 0.2 : 1;
+        fx.burst(big ? 80 : 50, e.x, e.y + 1, e.s, { color: p.hazard, speed: 17, life: 0.9, size: 0.2, along: c.speed * 0.6, up: 5, power: 4 * soft });
+        fx.burst(30, e.x, e.y + 1, e.s, { color: 0xffffff, speed: 11, life: 0.5, size: 0.12, along: c.speed * 0.5, power: 5 * soft });
+        fx.ring(e.x, 0, e.s, big ? 9 : 6, p.hazard, 0.6, 3 * soft);
         this.rig.shake(big ? 0.85 : 0.3);
         this.rig.kick(0, big ? 14 : 5);
         this.post.punch = Math.max(this.post.punch, big ? 1 : 0.4);
@@ -1452,7 +1479,8 @@ export class Game {
     this.sinking = -1;
     p.begin(this.calm ? 'bleed' : 'collapse', this.calm ? 1.1 : 0.95, new THREE.Vector3(0.3, 0.2, 1.2), this.sim.unders * 13 + 7);
     this.car.under = 0;
-    this.sim.again();
+    this.sim.again(this.chosen);
+    this.chosen = false;
     this.acc = 0;
     this.drain();
   }
@@ -1464,9 +1492,12 @@ export class Game {
   redo(): void {
     if (!this.night || this.phase !== 'drive' || this.sim.awake || this.sim.won || this.post.tearing) return;
     this.sim.awake = true;
+    this.chosen = true;
     this.hitstop = 0;
     this.sinking = 0.5;
   }
+  /** He goes under because the player asked for it, not because he had to. */
+  private chosen = false;
   /** The Lull has him. Counted from 1. */
   onUnder: (times: number) => void = () => {};
 

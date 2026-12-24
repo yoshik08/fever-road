@@ -75,7 +75,8 @@ export class Shade {
   /** Before the picture itself. A dream without a sun, a film and the bedroom go without. */
   draw(r: THREE.WebGLRenderer, w: World): void {
     const u = SHADE_UNIFORMS;
-    const strength = w.def.palette.shade ?? 0.85;
+    // Calm mode: what passes overhead at speed must not flicker on the road.
+    const strength = (w.def.palette.shade ?? 0.85) * (w.u['uCalm']!.value > 0 ? 0.55 : 1);
     const list = w.casters.filter((c) => c.mesh.visible);
     if (strength <= 0 || list.length === 0) {
       u.uShadeP.value.z = 0;

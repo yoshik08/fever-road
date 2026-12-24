@@ -75,11 +75,11 @@ export const CARS = {
     geo: (k) => {
       const wire: Mat = [1, 0.12, 0, 0];
       const c = 0xdfe6ee;
-      const at = (t: number, y: number): [number, number] => [0.62 + y * 0.22 + t * 0, 0];
+      const wide = (y: number): number => 0.62 + y * 0.22;
       const zf = (y: number): number => -1.35 - y * 0.42;
       for (let i = 0; i <= 5; i++) {
         const y = 0.75 + i * 0.17;
-        const w = at(0, i * 0.17)[0];
+        const w = wide(i * 0.17);
         k.tube([[-w, y, 1.25], [w, y, 1.25], [w * 0.86, y, zf(i * 0.17)], [-w * 0.86, y, zf(i * 0.17)]].map((p) => p as [number, number, number]), 0.022, { c, m: wire }, 40, 6, true);
       }
       for (let i = 0; i < 9; i++) {

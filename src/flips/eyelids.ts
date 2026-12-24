@@ -12,7 +12,7 @@ export default defineFlip({
   twist: 'Tunnel, spiral, honeycomb, cobweb. When it turns into a spiral it takes the road with it: lean against it.',
   order: 8.2,
   car: 'nautilus',
-  palette: { sunDir: [0, 0.5, -0.8], sun: 0xff8ad0, sunPower: 0.6, ambient: 0.9, fog: 0x14020e, fogTint: 0.75, fogFar: 330, hazard: 0xfff04a, edge: 0x5affd8, accent: 0xff4ad0, road: 0x08020c },
+  palette: { shade: 0, sunDir: [0, 0.5, -0.8], sun: 0xff8ad0, sunPower: 0.6, ambient: 0.9, fog: 0x14020e, fogTint: 0.75, fogFar: 330, hazard: 0xfff04a, edge: 0x5affd8, accent: 0xff4ad0, road: 0x08020c },
   look: { exposure: 0.92, shadows: 0x5a0a5a, highlights: 0xd8fff0, tint: 0.18, bloom: 0.72, contrast: 1.12, saturation: 1.2, vignette: 0.45, rays: 0, grain: 0.9 },
   skyLib: FORMS,
   sky: `vec3 g=normalize(vec3(0.,.09,-1.)),u=normalize(cross(vec3(0.,1.,0.),g)),v=cross(g,u);float r=acos(clamp(dot(d,g),-1.,1.)),th=atan(dot(d,v),dot(d,u));

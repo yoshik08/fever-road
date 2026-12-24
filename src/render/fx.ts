@@ -2,26 +2,31 @@ import * as THREE from 'three';
 import type { Rng } from '../core/rng';
 import type { Hex } from '../flips/types';
 import { rawMaterial, vertexHead, commonHead } from './materials';
-import { colorOf, fakePosition, instanced, type World } from './world';
+import { fakePosition, instanced, type World } from './world';
 
 const BURST = 768;
+/** Numbers per spark: place and birth, speed and life, colour and size, and four to make a matrix of it. */
+const PER = 16;
 const TRAIL = 36;
 const TRAIL_STEP = 1.5;
+const INK = new THREE.Color();
 
 /** Sparks, shock rings, speed lines and light trails. One of each per world. */
 export class Fx {
-  private p = new Float32Array(BURST * 4);
-  private v = new Float32Array(BURST * 4);
-  private c = new Float32Array(BURST * 4);
-  private attrs: THREE.InstancedBufferAttribute[] = [];
+  private sparks = new THREE.InstancedBufferAttribute(new Float32Array(BURST * PER), PER).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+  private burning: THREE.Mesh | null = null;
+  private streaks: THREE.Mesh | null = null;
+  /** Next free place, and how many have been taken since the last spark went out. */
   private head = 0;
-  private dirty = false;
-  private trail = Array.from({ length: TRAIL }, () => new THREE.Vector4(0, -50, 0, 0));
+  private lit = 0;
+  /** When the last one goes out. */
+  private until = -1e9;
+  /** x, y, s and strength, newest first. */
+  private trail = new Float32Array(TRAIL * 4);
   private trailAt = -1e9;
   private rng: Rng;
 
   constructor(private w: World) {
-    this.p.fill(-1e6);
     this.rng = w.rng.fork('fx');
   }
 
@@ -29,15 +34,13 @@ export class Fx {
     const w = this.w;
     w.job('fx bursts', () => {
       const geo = instanced(new THREE.PlaneGeometry(1, 1), BURST);
-      for (const [name, data] of [['iP', this.p], ['iV', this.v], ['iC', this.c]] as const) {
-        const a = new THREE.InstancedBufferAttribute(data, 4);
-        a.setUsage(THREE.DynamicDrawUsage);
-        geo.setAttribute(name, a);
-        this.attrs.push(a);
-      }
+      geo.setAttribute('iS', this.sparks);
       const mat = rawMaterial(
         { ...w.mat, blend: 'add' },
-        `${vertexHead(w.mat)}attribute vec4 iP;attribute vec4 iV;attribute vec4 iC;varying vec2 vQ;varying vec4 vK;
+        `${vertexHead(w.mat)}attribute mat4 iS;varying vec2 vQ;varying vec4 vK;
+#define iP iS[0]
+#define iV iS[1]
+#define iC iS[2]
 vec3 sim(float a){vec3 q=vec3(iP.x,iP.y,iP.z)+iV.xyz*a*(1.-.25*a/iV.w);q.y-=iC.w>0.?11.*a*a:0.;q.y=max(q.y,.06);return q;}
 void main(){
   float a=uTime-iP.w,t=a/iV.w;
@@ -62,7 +65,8 @@ void main(){float r=length(vQ);
   if(vK.a<0.){float f=smoothstep(.12,.0,abs(r-.88));gl_FragColor=vec4(vK.rgb*f*-vK.a*1.4,0.);return;}
   float f=exp(-r*r*3.5)-.03;gl_FragColor=vec4(vK.rgb*max(f,0.)*(.4+vK.a*1.6),0.);}`,
       );
-      w.addMesh(geo, mat, 50);
+      this.burning = w.addMesh(geo, mat, 50);
+      this.burning.visible = false;
     });
 
     w.job('fx lines', () => {
@@ -93,7 +97,7 @@ void main(){
         `${commonHead(w.mat)}varying vec2 vQ;varying float vK;
 void main(){float f=max(1.-vQ.y*vQ.y,0.)*max(1.-abs(vQ.x),0.);gl_FragColor=vec4(mix(uAcc,vec3(1.),.5)*f*vK*.75,0.);}`,
       );
-      w.addMesh(geo, mat, 45);
+      this.streaks = w.addMesh(geo, mat, 45);
     });
 
     w.job('fx trails', () => {
@@ -132,63 +136,92 @@ void main(){float f=max(1.-vQ.y,0.)*max(1.-vQ.x*vQ.x,0.);gl_FragColor=vec4(mix(v
 
   /** Emits `n` sparks in road space. */
   burst(n: number, x: number, y: number, s: number, o: { color: Hex; speed: number; up?: number; along?: number; life?: number; size?: number; power?: number; spread?: number }): void {
-    const now = this.w.u['uTime']!.value as number;
-    const c = colorOf(o.color, o.power ?? 3);
+    const k = o.power ?? 3;
     const life = o.life ?? 0.6;
     const sp = o.spread ?? 0.3;
-    for (let k = 0; k < n; k++) {
-      const i = this.head * 4;
-      this.head = (this.head + 1) % BURST;
-      const a = this.rng.next() * 6.283;
-      const z = this.rng.next() * 2 - 1;
-      const q = Math.sqrt(1 - z * z) * o.speed * (0.35 + 0.65 * this.rng.next());
-      this.p[i] = x + (this.rng.next() - 0.5) * sp;
-      this.p[i + 1] = y + this.rng.next() * sp;
-      this.p[i + 2] = s + (this.rng.next() - 0.5) * sp;
-      this.p[i + 3] = now;
-      this.v[i] = Math.cos(a) * q;
-      this.v[i + 1] = Math.abs(z) * o.speed * 0.7 + (o.up ?? 0);
-      this.v[i + 2] = Math.sin(a) * q + (o.along ?? 0);
-      this.v[i + 3] = life * (0.5 + this.rng.next() * 0.7);
-      this.c[i] = c.x;
-      this.c[i + 1] = c.y;
-      this.c[i + 2] = c.z;
-      this.c[i + 3] = (o.size ?? 0.14) * (0.5 + this.rng.next());
+    const r = this.rng;
+    INK.set(o.color);
+    for (let j = 0; j < n; j++) {
+      const a = r.next() * 6.283;
+      const z = r.next() * 2 - 1;
+      const q = Math.sqrt(1 - z * z) * o.speed * (0.35 + 0.65 * r.next());
+      const px = x + (r.next() - 0.5) * sp;
+      const py = y + r.next() * sp;
+      const ps = s + (r.next() - 0.5) * sp;
+      const last = life * (0.5 + r.next() * 0.7);
+      this.spark(px, py, ps, Math.cos(a) * q, Math.abs(z) * o.speed * 0.7 + (o.up ?? 0), Math.sin(a) * q + (o.along ?? 0), last, k, (o.size ?? 0.14) * (0.5 + r.next()));
     }
-    this.dirty = true;
   }
 
   ring(x: number, y: number, s: number, radius: number, color: Hex, life = 0.5, power = 2): void {
-    const i = this.head * 4;
-    this.head = (this.head + 1) % BURST;
-    const c = colorOf(color, power);
-    this.p.set([x, y, s, this.w.u['uTime']!.value as number], i);
-    this.v.set([0, 0, 0, life], i);
-    this.c.set([c.x, c.y, c.z, -radius], i);
-    this.dirty = true;
+    INK.set(color);
+    this.spark(x, y, s, 0, 0, 0, life, power, -radius);
   }
 
+  /** One more, in the colour of `INK`. Only what is new goes to the card. */
+  private spark(x: number, y: number, s: number, vx: number, vy: number, vs: number, life: number, power: number, size: number): void {
+    const now = this.w.u['uTime']!.value as number;
+    const i = this.head * PER;
+    const d = this.sparks.array as Float32Array;
+    d[i] = x;
+    d[i + 1] = y;
+    d[i + 2] = s;
+    d[i + 3] = now;
+    d[i + 4] = vx;
+    d[i + 5] = vy;
+    d[i + 6] = vs;
+    d[i + 7] = life;
+    d[i + 8] = INK.r * power;
+    d[i + 9] = INK.g * power;
+    d[i + 10] = INK.b * power;
+    d[i + 11] = size;
+    this.head = (this.head + 1) % BURST;
+    this.lit = Math.min(BURST, this.lit + 1);
+    this.until = Math.max(this.until, now + life);
+    this.fresh++;
+  }
+  private fresh = 0;
+
   update(x: number, y: number, s: number, glow: number): void {
-    if (this.dirty) {
-      this.dirty = false;
-      for (const a of this.attrs) a.needsUpdate = true;
+    const { view, u } = this.w;
+    if (this.fresh > 0) {
+      const n = Math.min(this.fresh, BURST);
+      const from = (this.head - n + BURST) % BURST;
+      this.sparks.addUpdateRange(from * PER, Math.min(n, BURST - from) * PER);
+      if (from + n > BURST) this.sparks.addUpdateRange(0, (from + n - BURST) * PER);
+      this.sparks.needsUpdate = true;
+      this.fresh = 0;
     }
+    if (this.burning) {
+      this.burning.visible = (u['uTime']!.value as number) <= this.until;
+      if (!this.burning.visible) this.head = this.lit = 0;
+      (this.burning.geometry as THREE.InstancedBufferGeometry).instanceCount = this.lit;
+    }
+    // The same sum as in its shader. Below this nobody sees anything.
+    if (this.streaks) this.streaks.visible = (view.speed - 48) / 64 + view.boost * 0.45 > 0.02;
+    const t = this.trail;
     if (s < this.trailAt - 5 || s > this.trailAt + 60) {
       this.trailAt = s;
-      for (const t of this.trail) t.set(x, y, s, 0);
+      for (let i = 0; i < TRAIL; i++) this.mark(i, x, y, s, 0);
     }
     while (s - this.trailAt > TRAIL_STEP) {
       this.trailAt += TRAIL_STEP;
-      const last = this.trail.pop() as THREE.Vector4;
-      last.set(x, y, this.trailAt, glow);
-      this.trail.splice(1, 0, last);
+      t.copyWithin(8, 4, t.length - 4);
+      this.mark(1, x, y, this.trailAt, glow);
     }
-    (this.trail[0] as THREE.Vector4).set(x, y, s - 1.7, glow);
+    this.mark(0, x, y, s - 1.7, glow);
+  }
+
+  private mark(i: number, x: number, y: number, s: number, glow: number): void {
+    const t = this.trail;
+    t[i * 4] = x;
+    t[i * 4 + 1] = y;
+    t[i * 4 + 2] = s;
+    t[i * 4 + 3] = glow;
   }
 
   clear(): void {
-    for (let i = 3; i < this.p.length; i += 4) this.p[i] = -1e6;
-    this.dirty = true;
-    this.trailAt = -1e9;
+    this.until = this.trailAt = -1e9;
+    this.head = this.lit = this.fresh = 0;
   }
 }

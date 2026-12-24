@@ -11,7 +11,7 @@ export default defineFlip({
   twist: 'You are on an X-ray. Every heartbeat shoves you forward and sends a swell down the vessel: leave its crest to fly.',
   order: 15,
   car: 'pill',
-  palette: { sunDir: [0, 0.2, -1], sun: 0x9adfff, sunPower: 0.5, ambient: 0.7, fog: 0x020a14, fogTint: 0.8, fogFar: 190, hazard: 0xff6a1a, edge: 0x9adfff, accent: 0xffb05a, road: 0x04101a },
+  palette: { shade: 0, sunDir: [0, 0.2, -1], sun: 0x9adfff, sunPower: 0.5, ambient: 0.7, fog: 0x020a14, fogTint: 0.8, fogFar: 190, hazard: 0xff6a1a, edge: 0x9adfff, accent: 0xffb05a, road: 0x04101a },
   look: { shadows: 0x1a5a9a, highlights: 0xe8fbff, tint: 0.4, bloom: 0.95, saturation: 1.1, contrast: 1.25, grain: 1.8, vignette: 0.6, rays: 0 },
   sky: `float r=length(d.xy);vec3 c=vec3(.004,.012,.022);
     // The heart, a long way down the corridor

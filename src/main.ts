@@ -35,7 +35,7 @@ ui.onGuest = (s) => sound.say(s);
 
 game.input.onCommand = (c) => {
   if (c === 'debug') overlay?.toggle();
-  else if ((c !== 'confirm' && c !== 'back') || !ui.overIsFresh) ui.command(c);
+  else if (!ui.deaf(c)) ui.command(c);
 };
 game.onEvent = (e) => {
   ui.event(e);
@@ -86,6 +86,7 @@ game.onPhase = (p) => {
   void keepLit();
 };
 document.addEventListener('visibilitychange', () => void keepLit());
+addEventListener('pagehide', (e) => !e.persisted && sound.dispose());
 game.onDrawn = () => {
   ui.afterFrame();
   overlay?.update(performance.now());
@@ -117,13 +118,25 @@ let building: Promise<void> | null = null;
 const rebuild = (q: QualityId): Promise<void> => {
   target = q;
   building ??= (async () => {
-    while (game.quality.id !== target) await game.setup(target, null);
-    building = null;
+    try {
+      while (game.quality.id !== target) await game.setup(target, null);
+    } catch (e) {
+      // What has just failed must not be tried again by itself on the next visit.
+      save.settings.quality = 'auto';
+      save.autoQuality = 'low';
+      save.measured = true;
+      game.persist();
+      console.error(e);
+      sorry('The picture would not change, and now there is none. It is set back to automatic. Closing other tabs with games or videos often helps.');
+    } finally {
+      building = null;
+    }
   })();
   return building;
 };
 let standing = false;
 ui.onQuality = () => void (standing && rebuild(wanted()));
+if (__WORKSHOP__) Object.assign(window, { __change: () => void rebuild(wanted()) });
 
 game.lounge = true;
 const sorry = (text: string): void => {

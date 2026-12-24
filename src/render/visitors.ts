@@ -106,7 +106,7 @@ export function invite(w: World, forced?: string): void {
   const at = r.range(8, 15);
   w.guest = { id, at, line: v.line, sound: v.sound, announced: false };
   w.object({
-    geo: v.geo, vert: v.vert, frag: `${v.frag ?? ''}o.fog=.35;`, double: true,
+    tag: id, geo: v.geo, vert: v.vert, frag: `${v.frag ?? ''}o.fog=.35;`, double: true,
     ready: (m: THREE.Mesh) => {
       m.visible = false;
       w.extras.push(() => {

@@ -53,8 +53,12 @@ export default defineFlip({
       m['b'] = m['a'];
       m['lane'] = lane;
       m['a'] = 1;
-      g.score += 15 * g.multiplier;
-      g.heat(0.012);
+      // A melody pays, a trill does not: a key is worth something again once three others have been.
+      if (![m['p1'], m['p2'], m['p3']].includes(lane)) {
+        [m['p3'], m['p2'], m['p1']] = [m['p2'] ?? -1, m['p1'] ?? -1, lane];
+        g.score += 15 * g.multiplier;
+        g.heat(0.012);
+      }
       g.events.push({ type: 'note', lane });
     }
   },

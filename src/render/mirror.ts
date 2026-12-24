@@ -36,7 +36,7 @@ export class Mirror {
 
   draw(r: THREE.WebGLRenderer, w: World, camera: THREE.Camera): void {
     const u = MIRROR_UNIFORMS;
-    const strength = w.def.road.mirror ?? 1;
+    const strength = (w.def.road.mirror ?? 1) * (w.u['uCalm']!.value > 0 ? 0.5 : 1);
     u.uMirrorP.value.z = strength;
     if (strength <= 0 || w.mirrored.length === 0) return;
     const list: THREE.Object3D[] = this.scene.children;

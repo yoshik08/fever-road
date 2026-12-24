@@ -20,6 +20,12 @@ export interface MatOptions {
   mirror?: boolean;
 }
 
+/**
+ * How the lit door comes apart: planks along a grid this wide, split at this height, with a sill below and light (`aMat.z`) that just goes out.
+ * `DEFAULT_SKINS.memory` in world.ts cuts its boards along the same lines. Whoever changes one of these numbers changes both.
+ */
+export const PLANKS = { wide: 0.41, split: 1.9, sill: 0.125, glow: 0.3, size: 1.38 } as const;
+
 const VARY = /* glsl */ `
 varying vec3 vW;varying vec3 vN;varying vec3 vR;varying vec3 vL;varying vec3 vC;varying vec4 vM;varying vec4 vSd;varying vec4 vU;
 `;
@@ -129,10 +135,10 @@ void main(){
   float age=max(iB.z,0.);
   ${hazard === 'planks'
     // Wood: long pieces, thrown forwards and to the sides, tumbling. The light over it just goes out.
-    ? `if(iB.z>=0.){if(position.y<.125||aMat.z>.3)p*=0.;else{float up=step(1.9,position.y);vec3 c=vec3(floor(position.x/.41+.5)*.41,mix(.98,2.65,up),0.);vec3 h=h33(vec3(c.x*3.1+7.,up*5.+iB.y*9.,iB.y*3.));float t=age;vec3 q=p-c*1.38;float a1=(h.x-.5)*20.*t,a2=(h.y-.25)*24.*t;q.yz=rot(a2)*q.yz;n.yz=rot(a2)*n.yz;q.xy=rot(a1)*q.xy;n.xy=rot(a1)*n.xy;p=c*1.38+q*(1.-smoothstep(.10,.40,t));p.x+=(c.x*6.+(h.z-.5)*7.)*t;p.y+=(3.+8.*h.x)*t-15.*t*t;p.z-=(52.+38.*h.y)*t;}}`
+    ? `if(iB.z>=0.){if(position.y<${PLANKS.sill}||aMat.z>${PLANKS.glow})p*=0.;else{float up=step(${PLANKS.split},position.y);vec3 c=vec3(floor(position.x/${PLANKS.wide}+.5)*${PLANKS.wide},mix(.98,2.65,up),0.);vec3 h=h33(vec3(c.x*3.1+7.,up*5.+iB.y*9.,iB.y*3.));float t=age;vec3 q=p-c*${PLANKS.size};float a1=(h.x-.5)*20.*t,a2=(h.y-.25)*24.*t;q.yz=rot(a2)*q.yz;n.yz=rot(a2)*n.yz;q.xy=rot(a1)*q.xy;n.xy=rot(a1)*n.xy;p=c*${PLANKS.size}+q*(1.-smoothstep(.10,.40,t));p.x+=(c.x*6.+(h.z-.5)*7.)*t;p.y+=(3.+8.*h.x)*t-15.*t*t;p.z-=(52.+38.*h.y)*t;}}`
     : hazard
-    ? `if(iB.z>=0.){vec3 d=h33(floor(position*1.7)+iB.y*9.)-.5;p+=d*age*vec3(16.,12.,10.)+n*age*3.;p.y+=age*5.-age*age*13.;p*=max(0.,1.-age*1.15);}`
-    : `if(iB.z>=0.){float q=sat(age*2.6);p=p*(1.+q*1.4)*(1.-q);p.xz=rot(q*5.)*p.xz;p.y+=q*2.2;}`}
+    ? `if(iB.z>=0.){vec3 d=h33(floor(position*1.7)+iB.y*9.)-.5;p+=d*age*vec3(16.,12.,10.)+n*age*3.;p.y+=age*5.-age*age*13.;p*=max(0.,1.-age*mix(2.4,30.,uCalm));}`
+    : `if(iB.z>=0.){float q=sat(age*mix(2.6,16.,uCalm));p=p*(1.+q*1.4)*(1.-q);p.xz=rot(q*5.)*p.xz;p.y+=q*2.2;}`}
   p*=iB.x;
   float cy=cos(a.w),sy=sin(a.w);
   p.xz=vec2(p.x*cy+p.z*sy,-p.x*sy+p.z*cy);n.xz=vec2(n.x*cy+n.z*sy,-n.x*sy+n.z*cy);
@@ -144,8 +150,9 @@ void main(){
     `${fragmentHead(o)}${lib}
 void skinF(inout Surf o){${frag}}
 void main(){${SURF_INIT}${NORMAL(o.flat ?? false)}o.fog=.72;skinF(o);vec3 N=normalize(o.n);vec3 c=light(o,N,o.v);
+  // What has been hit glows for a moment, but it still has to look like what it was, and in calm mode it hardly glows at all.
   ${hazard === true
-    ? `float rim=pow(1.-sat(dot(N,o.v)),2.2);c+=uHaz*(rim*1.5+.07)*(.85+.15*uBeat.x*(1.-uCalm));if(vSd.y>=0.){c+=uHaz*4.*(1.-sat(vSd.y*2.));}`
+    ? `float rim=pow(1.-sat(dot(N,o.v)),2.2);c+=uHaz*(rim*1.5+.07)*(.85+.15*uBeat.x*(1.-uCalm));if(vSd.y>=0.)c=mix(c,c*.45,uCalm)+uHaz*mix(.6,0.,uCalm)*(1.-sat(vSd.y*2.));`
     : `float rim=pow(1.-sat(dot(N,o.v)),2.);c+=o.alb*rim*.6;`}
   ${OUT(o.blend ?? 'opaque')}}`,
     extra,

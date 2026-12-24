@@ -3,11 +3,17 @@ import { Loom } from './loom';
 import type { Quality } from './quality';
 import type { Stock, World } from './world';
 
-/** One thing to have in store. `make` builds its shell, which fills the shelf. */
+/**
+ * One thing to have in store. `make` builds its shell, which fills the shelf. `key` has to name everything that decides about shapes and shaders:
+ * the dream, its changes, the seed (a passer-by is rolled with it), the car, whether a ghost drives along, and what has been conjured up.
+ */
 export interface Recipe {
   key: string;
   make: (shelf: Stock) => World;
 }
+
+/** Dreams and film sets whose shaders are kept: a night with its films, and a few more. */
+const KEEP = 14;
 
 /**
  * A night in store. A phone and Firefox cannot translate a shader beside the game: each stops the picture for 50 to 166 ms, and a
@@ -16,10 +22,17 @@ export interface Recipe {
  * shaders. The dream itself then finds everything waiting.
  */
 export class Pantry {
+  /** How many dreams and sets have their shaders kept, for tests. */
+  get stored(): number {
+    return this.kept.size;
+  }
+
   private loom: Loom;
   private kept = new Map<string, THREE.Material[]>();
   private shelves = new Map<string, Stock>();
   private wanted: Recipe[] = [];
+  /** Everything the next run needs. The rest is kept as long as there is room, because people like to go again. */
+  private needed = new Set<string>();
   private shell: { key: string; world: World; shelf: Stock } | null = null;
   private of = 0;
   private restAt = 0;
@@ -31,6 +44,7 @@ export class Pantry {
   /** From now on these, in this order. What is there already is left out. */
   want(list: readonly Recipe[]): void {
     const seen = new Set<string>();
+    this.needed = new Set(list.map((d) => d.key));
     // What was meant for another run only takes up room.
     for (const k of this.shelves.keys()) if (!list.some((d) => d.key === k)) this.shelves.delete(k);
     this.wanted = list.filter((d) => !this.shelves.has(d.key) && d.key !== this.shell?.key && !seen.has(d.key) && seen.add(d.key));
@@ -75,9 +89,17 @@ export class Pantry {
     if (!this.shell.world.ready) return;
     this.shelves.set(this.shell.key, this.shell.shelf);
     const old = this.kept.get(this.shell.key);
+    this.kept.delete(this.shell.key);
     this.kept.set(this.shell.key, this.shell.world.shed());
     for (const m of old ?? []) m.dispose();
     this.shell = null;
+    // The longest unused first. A shader lives as long as a material that uses it, so without this an evening on a phone would never let go of one.
+    for (const [key, list] of this.kept) {
+      if (this.kept.size <= KEEP) break;
+      if (this.needed.has(key)) continue;
+      for (const m of list) m.dispose();
+      this.kept.delete(key);
+    }
   }
 
   /** The quality has changed, and with it every shader. */
