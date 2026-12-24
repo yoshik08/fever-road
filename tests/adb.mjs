@@ -1,4 +1,4 @@
-// One night on a real Android phone over USB, frame by frame: node tests/adb.mjs [night] [seconds] [--burst=home,iris] [--dir=dist] [--salt=1]
+// One night on a real Android phone over USB, frame by frame: node tests/adb.mjs [night] [seconds] [--burst=home,iris] [--ratios=0.36,0.72,1] [--dir=dist] [--salt=1]
 // Read tests/usb.mjs first: it is somebody's own phone, and it needs their word every time. --salt makes every shader new to the phone, as on a first visit.
 import { onPhone, sh } from './usb.mjs';
 import { sleep } from './harness.mjs';
@@ -36,7 +36,7 @@ await onPhone(async ({ run, until, picture, heat }) => {
   }, wait));
   await picture(`adb-night${night}`);
   // Frames back to back, the last one waited for: what a picture really costs, whatever pace the screen has.
-  for (const id of (opt.burst ?? '').split(',').filter(Boolean)) for (const ratio of [0.36, 0.72, 1]) console.log(await run(async ({ id, ratio }) => {
+  for (const id of (opt.burst ?? '').split(',').filter(Boolean)) for (const ratio of (opt.ratios ?? '0.36,0.72,1').split(',').map(Number)) console.log(await run(async ({ id, ratio }) => {
     const d = window.__FEVER_DEBUG__;
     const g = d.game;
     const gl = g.renderer.getContext();
