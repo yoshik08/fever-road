@@ -12,6 +12,10 @@ export interface MatOptions {
   blend?: Blend;
   double?: boolean;
   flat?: boolean;
+  /** The sun throws real shadows in this world. */
+  shade?: boolean;
+  /** Lies under everything, so it is not in the map of the shadows itself. */
+  ground?: boolean;
 }
 
 const VARY = /* glsl */ `
@@ -43,7 +47,7 @@ function make(o: MatOptions, vertexShader: string, fragmentShader: string, extra
   const m = new THREE.ShaderMaterial({
     vertexShader: SALT ? vertexShader.replace(/\}\s*$/, `gl_Position.x+=${SALT}*1e-10;}`) : vertexShader,
     fragmentShader: SALT ? fragmentShader.replace(/\}\s*$/, `gl_FragColor.r+=${SALT}*1e-10;}`) : fragmentShader,
-    defines: { QL: o.level },
+    defines: { QL: o.level, ...(o.shade && blend !== 'add' ? { SUNMAP: 1, FINE: 1 } : {}), ...(o.ground ? { GROUND: 1 } : {}) },
     side: o.double || blend !== 'opaque' ? THREE.DoubleSide : THREE.FrontSide,
     transparent: blend !== 'opaque',
     depthWrite: blend === 'opaque',
@@ -257,7 +261,7 @@ const CAR_PARTS = /* glsl */ `
 /** The road itself: top, sides and underside in one strip that follows the car. */
 export function roadMaterial(o: MatOptions, surface: string, lib: string, extra: Uniforms): THREE.ShaderMaterial {
   return make(
-    { ...o, double: true },
+    { ...o, double: true, ground: true },
     `${vertexHead(o)}
 attribute vec4 aProf;attribute float aRow;uniform vec2 uStep;
 varying vec3 vT;varying float vTop;
@@ -327,7 +331,7 @@ void main(){
 /** Ground on both sides of the road. */
 export function terrainMaterial(o: MatOptions, height: string, surface: string, lib: string, extra: Uniforms): THREE.ShaderMaterial {
   return make(
-    { ...o, double: true },
+    { ...o, double: true, ground: true },
     `${vertexHead(o)}
 attribute vec2 aGrid;uniform vec3 uStep; // row spacing, half width, sink under the road
 ${lib}

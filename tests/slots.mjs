@@ -95,6 +95,7 @@ export async function slot(alone) {
       }
     }
     told = true;
-    await wait(500 + Math.random() * 500);
+    // `FEVER_FIRST=1` is for the one everybody else waits for: it looks more often, so the next free place is its own.
+    await wait(process.env.FEVER_FIRST === '1' ? 40 : 500 + Math.random() * 500);
   }
 }

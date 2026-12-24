@@ -48,6 +48,8 @@ export interface Palette {
   sun: Hex;
   sunPower?: number;
   ambient?: number;
+  /** How dark the sun's shadows are, 0 to 1. 0 switches them off, for places without a sun. */
+  shade?: number;
   fog: Hex;
   /** 0 = fog takes the colour of the sky behind it, 1 = pure fog colour. */
   fogTint?: number;

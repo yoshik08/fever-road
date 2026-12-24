@@ -135,6 +135,34 @@ vec3 applyFog(vec3 c,vec3 w,float k){
   float f=(1.-exp(-q*sqrt(q)))*k;
   return mix(c,fogOf(d/l),f);
 }
+#ifdef SUNMAP
+uniform highp sampler2DShadow uShade;
+uniform mat4 uShadeM;
+uniform vec4 uShadeP; // points across, 1 / points across, strength, metres per point
+/** How much of the sun gets here. Nine looks weigh five by five points like a tent (Castano), without a grain. */
+float sunlit(vec3 w,vec3 N,float ndl){
+  if(uShadeP.z<=0.)return 1.;
+#ifndef GROUND
+  // The ground is not in the map and needs no room. Everything else must not fall into its own shadow.
+  w+=N*uShadeP.w*(2.6-1.6*sat(ndl))+uSunDir*uShadeP.w*1.5;
+#endif
+  vec3 q=(uShadeM*vec4(w,1.)).xyz;vec2 e=abs(q.xy-.5);float rim=smoothstep(.5,.40,max(e.x,e.y));
+  if(rim<=0.||q.z>=1.)return 1.;
+  vec2 uv=q.xy*uShadeP.x,b=floor(uv+.5),f=uv+.5-b;b=(b-.5)*uShadeP.y;
+#if QL>1 || defined(FINE)
+  vec3 U=vec3(4.-3.*f.x,7.,1.+3.*f.x),W=vec3(4.-3.*f.y,7.,1.+3.*f.y);
+  vec3 u=(vec3(3.-2.*f.x,3.+f.x,f.x)/U+vec3(-2.,0.,2.))*uShadeP.y,v=(vec3(3.-2.*f.y,3.+f.y,f.y)/W+vec3(-2.,0.,2.))*uShadeP.y;
+#define SH(i,j) U[i]*W[j]*texture(uShade,vec3(b+vec2(u[i],v[j]),q.z))
+  float s=(SH(0,0)+SH(1,0)+SH(2,0)+SH(0,1)+SH(1,1)+SH(2,1)+SH(0,2)+SH(1,2)+SH(2,2))/144.;
+#else
+  vec2 U=vec2(3.-2.*f.x,1.+2.*f.x),W=vec2(3.-2.*f.y,1.+2.*f.y);
+  vec2 u=(vec2(2.-f.x,f.x)/U+vec2(-1.,1.))*uShadeP.y,v=(vec2(2.-f.y,f.y)/W+vec2(-1.,1.))*uShadeP.y;
+#define SH(i,j) U[i]*W[j]*texture(uShade,vec3(b+vec2(u[i],v[j]),q.z))
+  float s=(SH(0,0)+SH(1,0)+SH(0,1)+SH(1,1))/16.;
+#endif
+  return mix(1.,s,rim*uShadeP.z);
+}
+#endif
 vec3 light(Surf o,vec3 N,vec3 V){
   float nv=sat(dot(N,V));
   vec3 R=reflect(-V,N);
@@ -149,7 +177,21 @@ vec3 light(Surf o,vec3 N,vec3 V){
   float a=max(o.rough*o.rough,.004);float nh=max(dot(N,H),0.);
   float dd=nh*nh*(a*a-1.)+1.;
   float spec=min(a*a/(PI*dd*dd)*.25*sat(ndl*4.),40.);
-  return o.alb*(1.-o.metal)*(irr+uSun*wrap)*o.ao+envL(R,o.rough)*F*mix(1.,o.ao,.6)+uSun*spec*F+o.emi;
+  vec3 sun=uSun;float sky=1.;
+#ifdef SUNMAP
+#ifdef GROUND
+  float sh=sunlit(o.w,N,ndl);
+#else
+  // Round the back, where the sun does not reach anyway, light may still seep over the edge.
+  float sh=ndl>-.05?mix(1.,sunlit(o.w,N,ndl),smoothstep(-.05,.2,ndl)):1.;
+#endif
+  // Whatever hides the sun hides the bright sky around it as well. Dark asphalt shows nothing but that sky.
+  sun*=sh;irr*=.58+.42*sh;
+#ifdef GROUND
+  sky=.42+.58*sh;
+#endif
+#endif
+  return o.alb*(1.-o.metal)*(irr+sun*wrap)*o.ao+envL(R,o.rough)*F*mix(1.,o.ao,.6)*sky+sun*spec*F+o.emi;
 }
 /** Holds HDR in a range the bloom chain can digest and swallows NaN. */
 vec3 safe(vec3 c){return min(max(c,vec3(0.)),vec3(48.));}

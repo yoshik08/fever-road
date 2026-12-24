@@ -18,6 +18,7 @@ import { canAsk } from './render/ready';
 import { Gauge } from './render/gauge';
 import { learnQuality } from './render/pick';
 import { HIT, Post } from './render/post';
+import { Shade } from './render/shade';
 import { Toys } from './render/toys';
 import { QUALITIES, type Quality, type QualityId } from './render/quality';
 import { colorOf, World, type Stock } from './render/world';
@@ -72,6 +73,7 @@ export class Game {
   falseWake = 0;
   onFalseWake: (on: boolean) => void = () => {};
   post!: Post;
+  shade: Shade | null = null;
   loom!: Loom;
   world!: World;
   home!: World;
@@ -257,6 +259,8 @@ export class Game {
     this.renderScale = 1;
     this.loom?.dispose();
     this.post?.dispose();
+    this.shade?.dispose();
+    this.shade = this.quality.shade > 0 ? new Shade(this.quality.shade) : null;
     this.phantom?.dispose();
     for (const w of new Set([this.world, this.home, this.room, this.next, ...(this.reel?.worlds ?? [])])) w?.dispose();
     const reel = this.reel?.film;
@@ -1390,6 +1394,7 @@ export class Game {
     if (this.phase !== 'over' && !g.awake) p.lids = damp(p.lids, heavy, 5, dt);
 
     w.probe(this.renderer);
+    this.shade?.draw(this.renderer, w);
     p.render(Math.max(dt, 1e-4), this.time);
     this.beat = [0, 0, 0, 0];
   }

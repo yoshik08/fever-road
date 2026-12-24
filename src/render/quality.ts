@@ -15,10 +15,12 @@ export interface Quality {
   bloomLevels: number;
   /** Most points on the screen the last pass fills, in millions. */
   show: number;
+  /** Points across the map of the sun's shadows. 0 has none. */
+  shade: number;
 }
 
 export const QUALITIES: Record<QualityId, Quality> = {
-  low: { id: 'low', level: 0, density: 0.45, pixelRatio: 0.72, msaa: 0, env: 64, mirror: 70, cinematic: false, bloomLevels: 5, show: 2.8 },
-  high: { id: 'high', level: 1, density: 1, pixelRatio: 1, msaa: 4, env: 128, mirror: 32, cinematic: false, bloomLevels: 7, show: 4.2 },
-  ultra: { id: 'ultra', level: 2, density: 1.4, pixelRatio: 1.5, msaa: 4, env: 256, mirror: 15, cinematic: true, bloomLevels: 8, show: 8.4 },
+  low: { id: 'low', level: 0, density: 0.45, pixelRatio: 0.72, msaa: 0, env: 64, mirror: 70, cinematic: false, bloomLevels: 5, show: 2.8, shade: 0 },
+  high: { id: 'high', level: 1, density: 1, pixelRatio: 1, msaa: 4, env: 128, mirror: 32, cinematic: false, bloomLevels: 7, show: 4.2, shade: 2048 },
+  ultra: { id: 'ultra', level: 2, density: 1.4, pixelRatio: 1.5, msaa: 4, env: 256, mirror: 15, cinematic: true, bloomLevels: 8, show: 8.4, shade: 3072 },
 };

@@ -16,6 +16,7 @@ import { Path } from './path';
 import { Puppet, type Skeleton } from './puppet';
 import { invite, type Guest } from './visitors';
 import type { Quality } from './quality';
+import { caster, SHADE_UNIFORMS, type Caster } from './shade';
 
 export const v3 = (x = 0, y = 0, z = 0): THREE.IUniform<THREE.Vector3> => ({ value: new THREE.Vector3(x, y, z) });
 export const v4 = (x = 0, y = 0, z = 0, w = 0): THREE.IUniform<THREE.Vector4> => ({ value: new THREE.Vector4(x, y, z, w) });
@@ -50,6 +51,8 @@ export interface PropSpec {
   steady?: boolean;
   /** Keep the count on every quality level, for things that carry the composition. */
   fixed?: boolean;
+  /** Throws a shadow. On by default for solid things that stand; off for what surrounds the road or gives light. */
+  cast?: boolean;
 }
 
 export interface SkinSpec {
@@ -63,6 +66,8 @@ export interface SkinSpec {
   uniforms?: Uniforms;
   /** Y rotation per entity from its seed. */
   yaw?: (seed: number, tag: number) => number;
+  /** Throws a shadow. By default everything that hurts, and ramps. */
+  cast?: boolean;
 }
 
 export interface WeatherSpec {
@@ -185,6 +190,8 @@ export class World {
   compiling = 0;
   /** Per-frame work added by decorations. */
   extras: ((dt: number) => void)[] = [];
+  /** Everything the sun throws a shadow of. */
+  casters: Caster[] = [];
   guest: Guest | null = null;
   /** The running simulation, for flips whose look follows their own rules. */
   sim: Sim | null = null;
@@ -229,7 +236,9 @@ export class World {
       uGround: v4(0, 1, 0.9, 1),
     };
     this.mem = this.u['uMem']!.value as THREE.Vector4;
-    this.mat = { uniforms: this.u, level: quality.level, roadY: def.road.height ? def.road.height.glsl : 'return 0.;' };
+    const shade = quality.shade > 0 && def.kind !== 'scene' && (p.shade ?? 1) > 0;
+    if (shade) Object.assign(this.u, SHADE_UNIFORMS);
+    this.mat = { uniforms: this.u, level: quality.level, shade, roadY: def.road.height ? def.road.height.glsl : 'return 0.;' };
     this.carUniforms = { parts: v4(), morph: { value: 1 }, ghost: { value: 0 } };
     this.fx = new Fx(this);
 
@@ -282,6 +291,11 @@ export class World {
     return m;
   }
 
+  /** From now on the sun sees it, too. */
+  private throws(m: THREE.Mesh, on = true): void {
+    if (on && this.mat.shade && !this.shell) this.casters.push(caster(m));
+  }
+
   // ---------------------------------------------------------------- authoring API for flips
 
   /** Repeating scenery. */
@@ -311,7 +325,8 @@ export class World {
         spec.vert ?? '', spec.frag ?? '', spec.lib ?? '',
         { uLoop: { value: new THREE.Vector2(loop, spec.behind ?? 40) }, ...spec.uniforms },
       );
-      this.addMesh(geo, mat, spec.order ?? ((spec.blend ?? 'opaque') === 'opaque' ? 0 : 20));
+      const m = this.addMesh(geo, mat, spec.order ?? ((spec.blend ?? 'opaque') === 'opaque' ? 0 : 20));
+      this.throws(m, spec.cast ?? ((spec.blend ?? 'opaque') === 'opaque' && !spec.bendy));
     });
   }
 
@@ -402,7 +417,7 @@ export class World {
   }
 
   /** A single free-standing mesh with its own matrix. */
-  object(spec: { geo: (k: Kit) => void; vert?: string; frag?: string; lib?: string; blend?: Blend; double?: boolean; flat?: boolean; uniforms?: Uniforms; order?: number; ready?: (m: THREE.Mesh) => void }): void {
+  object(spec: { geo: (k: Kit) => void; vert?: string; frag?: string; lib?: string; blend?: Blend; double?: boolean; flat?: boolean; uniforms?: Uniforms; order?: number; cast?: boolean; ready?: (m: THREE.Mesh) => void }): void {
     this.job('object', () => {
       const shape = this.made(spec.geo);
       const mat = objectMaterial(
@@ -410,6 +425,7 @@ export class World {
         spec.vert ?? '', spec.frag ?? '', spec.lib ?? '', spec.uniforms ?? {},
       );
       const m = this.addMesh(shape, mat, spec.order ?? 0);
+      this.throws(m, spec.cast ?? (spec.blend ?? 'opaque') === 'opaque');
       spec.ready?.(m);
     });
   }
@@ -541,6 +557,7 @@ export class World {
       uParts: this.carUniforms.parts, uMorph: this.carUniforms.morph, uGhost: this.carUniforms.ghost,
     });
     this.car = this.addMesh(geo, mat, -5);
+    this.throws(this.car);
     this.echo = [0, 1, 2].map(() => {
       const m = objectMaterial({ ...this.mat, blend: 'add' }, true, vert ?? '', 'float nv=abs(dot(normalize(o.n),o.v));o.alb=vec3(0.);o.metal=0.;o.rough=1.;o.irid=0.;o.emi=mix(vec3(.24,.13,1.),vec3(.55,.86,1.),pow(1.-nv,2.))*(pow(1.-nv,1.6)*2.2+.10)*uFade;', 'uniform float uFade;', {
         uParts: this.carUniforms.parts, uMorph: { value: 1 }, uGhost: { value: 0 }, uFade: { value: 0 },
@@ -575,6 +592,10 @@ export class World {
       this.drawables.splice(this.drawables.indexOf(e.mesh), 1);
       (e.mesh.material as THREE.Material).dispose();
     }
+    this.casters = this.casters.filter((c) => {
+      if (c.mesh === this.car) (c.twin.material as THREE.Material).dispose();
+      return c.mesh !== this.car;
+    });
     for (const old of [this.car, this.ghost]) {
       if (!old) continue;
       this.scene.remove(old);
@@ -610,6 +631,7 @@ export class World {
       spec.vert ?? '', spec.frag ?? '', spec.lib ?? '', { uLoop: { value: new THREE.Vector2(1, 0) }, ...spec.uniforms },
     );
     const mesh = this.addMesh(geo, mat, (spec.blend ?? 'opaque') === 'opaque' ? -2 : 22);
+    this.throws(mesh, spec.cast ?? ((spec.blend ?? 'opaque') === 'opaque' && (isHazard(kind) || kind === 'ramp' || kind === 'bounce' || kind === 'memory')));
     this.batches.set(kind, { kind, mesh, geo, a, b, cap, n: 0, ...(spec.yaw ? { yaw: spec.yaw } : {}) });
   }
 
@@ -783,6 +805,8 @@ export class World {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
     }
+    for (const c of this.casters) (c.twin.material as THREE.Material).dispose();
+    this.casters.length = 0;
     this.scene.clear();
     this.envScene.clear();
     this.drawables.length = 0;
