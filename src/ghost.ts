@@ -1,8 +1,15 @@
+import { mod } from './core/math';
+import type { RoadSpec } from './flips/types';
 import type { Sim } from './sim/sim';
 
 const EVERY = 12; // simulation steps, i.e. ten samples a second
 const KEY = 'fever-road-ghost';
 const MAX = 4800; // eight minutes
+/** Ghosts from before the road had dice of its own drove on another one. */
+const VERSION = 2;
+
+/** In a tube the short way round. Otherwise a car that goes round and round leaves the range of what is kept. */
+const turn = (x: number, { edge, halfWidth: hw }: RoadSpec): number => (edge === 'wrap' ? mod(x + hw, 2 * hw) - hw : x);
 
 export interface Ghost {
   code: string;
@@ -36,7 +43,7 @@ export class Haunting {
   record(g: Sim): void {
     if (g.tick % EVERY !== 0 || this.n >= MAX) return;
     const c = g.car;
-    this.buf.set([g.flip.plan.index, c.s, c.x, c.y], this.n * 4);
+    this.buf.set([g.flip.plan.index, c.s, turn(c.x, g.flip.def.road), c.y], this.n * 4);
     this.n++;
   }
 
@@ -52,19 +59,21 @@ export class Haunting {
     }
   }
 
-  /** Where the other you was at this moment, or null if it was in another dream by then. */
-  at(g: Sim, ahead: number): GhostPose | null {
+  /** Where the other you was at this moment, `k` of the way from the last step but one to the last, or null if it was in another dream by then. */
+  at(g: Sim, k: number): GhostPose | null {
     const h = this.current;
     if (!h) return null;
-    const f = (g.tick + ahead) / EVERY - 1;
+    const f = (g.tick - 1 + k) / EVERY - 1;
     const i = Math.floor(f);
     if (i < 0 || i + 1 >= h.count) return null;
     const a = i * 4;
     const d = h.data;
     if (d[a] !== g.flip.plan.index || d[a + 4] !== d[a]) return null;
     const t = f - i;
-    const mix = (k: number): number => (d[a + k] as number) + ((d[a + 4 + k] as number) - (d[a + k] as number)) * t;
-    return { s: mix(1), x: mix(2), y: mix(3) };
+    const mix = (n: number): number => (d[a + n] as number) + ((d[a + 4 + n] as number) - (d[a + n] as number)) * t;
+    const road = g.flip.def.road;
+    const x = (d[a + 2] as number) + turn((d[a + 6] as number) - (d[a + 2] as number), road) * t;
+    return { s: mix(1), x: g.car.x + turn(x - g.car.x, road), y: mix(3) };
   }
 }
 
@@ -81,7 +90,7 @@ function store(g: Ghost): void {
     const bytes = new Uint8Array(q.buffer);
     let s = '';
     for (let i = 0; i < bytes.length; i += 4096) s += String.fromCharCode(...bytes.subarray(i, i + 4096));
-    localStorage.setItem(KEY, JSON.stringify({ v: 1, code: g.code, score: g.score, data: btoa(s) }));
+    localStorage.setItem(KEY, JSON.stringify({ v: VERSION, code: g.code, score: g.score, data: btoa(s) }));
   } catch {
     // No room for ghosts tonight.
   }
@@ -90,12 +99,13 @@ function store(g: Ghost): void {
 function load(): Ghost | null {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { v?: number; code?: string; score?: number; data?: string } | null;
-    if (!raw || raw.v !== 1 || typeof raw.code !== 'string' || typeof raw.data !== 'string') return null;
+    if (!raw || raw.v !== VERSION || typeof raw.code !== 'string' || typeof raw.data !== 'string') return null;
     const bytes = Uint8Array.from(atob(raw.data), (c) => c.charCodeAt(0));
     const q = new Int16Array(bytes.buffer, 0, Math.floor(bytes.length / 2));
     const count = Math.floor(q.length / 4);
     const data = new Float32Array(count * 4);
-    for (let i = 0; i < count; i++) data.set([q[i * 4] as number, (q[i * 4 + 1] as number) / 4, (q[i * 4 + 2] as number) / 100, (q[i * 4 + 3] as number) / 100], i * 4);
+    // Nobody drives backwards, so the sign is worth another eight kilometres.
+    for (let i = 0; i < count; i++) data.set([q[i * 4] as number, ((q[i * 4 + 1] as number) & 0xffff) / 4, (q[i * 4 + 2] as number) / 100, (q[i * 4 + 3] as number) / 100], i * 4);
     return { code: raw.code, score: Number(raw.score) || 0, data, count };
   } catch {
     return null;
