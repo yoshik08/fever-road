@@ -1,6 +1,6 @@
 import { Rng } from '../core/rng';
 import type { MusicSpec, ScaleId } from '../flips/types';
-import { hiss, hz, kick, snare, tone, VOICES } from './voices';
+import { Dial, gain, hiss, hz, kick, snare, tone, VOICES } from './voices';
 
 export const SCALES: Record<ScaleId, number[]> = {
   minor: [0, 2, 3, 5, 7, 8, 10], major: [0, 2, 4, 5, 7, 9, 11], dorian: [0, 2, 3, 5, 7, 9, 10], phrygian: [0, 1, 3, 5, 7, 8, 10], lydian: [0, 2, 4, 6, 7, 9, 11],
@@ -36,6 +36,9 @@ export class Song {
   readonly rhythm: GainNode;
   readonly melody: GainNode;
   readonly sparkle: GainNode;
+  /** How loud the fever layer and the drums are, from outside. */
+  readonly fevered: Dial;
+  readonly drummed: Dial;
   private next: number;
   private step = 0;
   private bar = 0;
@@ -69,19 +72,16 @@ export class Song {
     this.bus.gain.setTargetAtTime(1, t + 0.05, 0.28);
     this.bus.connect(out);
     const part = (v: number, send: number): GainNode => {
-      const g = ctx.createGain();
-      g.gain.value = v;
-      g.connect(this.bus);
-      const s = ctx.createGain();
-      s.gain.value = send * (spec.reverb ?? 0.3);
-      g.connect(s);
-      s.connect(this.wet);
+      const g = gain(ctx, this.bus, v);
+      g.connect(gain(ctx, this.wet, send * (spec.reverb ?? 0.3)));
       return g;
     };
     this.pads = part(0.9, 0.9);
     this.rhythm = part(0.9, 0.12);
     this.melody = part(0.85, 0.8);
     this.sparkle = part(0.25, 0.8);
+    this.fevered = new Dial(this.sparkle.gain);
+    this.drummed = new Dial(this.rhythm.gain);
     const kit = KITS[spec.drums];
     this.steps = kit.steps ?? 16;
     this.secs = 60 / bpm / 4;

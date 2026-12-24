@@ -9,7 +9,7 @@ import { HIT } from '../render/post';
 import { EngineSound } from './engine';
 import { Foley } from './foley';
 import { Song } from './song';
-import { hiss, hz, kick, noiseBuffer, roomImpulse, tone, VOICES } from './voices';
+import { Dial, filter, gain, hiss, hz, kick, noiseBuffer, roomImpulse, tone, VOICES } from './voices';
 
 /** The clipper never lets anything past -1 dBFS. */
 const CEILING = 0.89;
@@ -26,6 +26,9 @@ export class Sound {
   private fade!: GainNode;
   private music!: GainNode;
   private tone!: BiquadFilterNode;
+  private open!: Dial;
+  /** From far left to far right. Made once: a new one for every effect would have to be cleared away again. */
+  private seats: StereoPannerNode[] = [];
   private sfx!: GainNode;
   private room!: GainNode;
   private noise!: AudioBuffer;
@@ -43,6 +46,7 @@ export class Sound {
   private sawNaN = false;
   private rms = 0;
   private lastSkid = 0;
+  private heard = -1;
 
   constructor(
     private game: Game,
@@ -56,12 +60,6 @@ export class Sound {
       return;
     }
     const ctx = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
-    const g = (v: number, to?: AudioNode): GainNode => {
-      const n = ctx.createGain();
-      n.gain.value = v;
-      if (to) n.connect(to);
-      return n;
-    };
     const clip = ctx.createWaveShaper();
     const curve = new Float32Array(2049);
     for (let i = 0; i < curve.length; i++) {
@@ -81,27 +79,21 @@ export class Sound {
     this.tap.fftSize = 16384;
     this.tapData = new Float32Array(this.tap.fftSize);
     comp.connect(this.tap);
-    this.fade = g(0, comp);
-    this.pre = g(HEADROOM, this.fade);
+    this.fade = gain(ctx, comp);
+    this.pre = gain(ctx, this.fade, HEADROOM);
     this.fade.gain.setTargetAtTime(1, ctx.currentTime, 0.4);
-    this.tone = ctx.createBiquadFilter();
-    this.tone.type = 'lowpass';
-    this.tone.frequency.value = 14000;
-    this.tone.Q.value = 0.4;
-    this.music = g(0, this.pre);
-    this.tone.connect(this.music);
-    this.sfx = g(0, this.pre);
+    this.music = gain(ctx, this.pre);
+    this.tone = filter(ctx, 'lowpass', 14000, 0.4, this.music);
+    this.open = new Dial(this.tone.frequency);
+    this.sfx = gain(ctx, this.pre);
     const verb = ctx.createConvolver();
-    // The room is heavy to build. It can join a moment later, when nothing is waiting for it.
-    setTimeout(() => {
-      verb.buffer = roomImpulse(ctx, 1.9);
-    }, 700);
-    this.room = g(0.55);
-    this.room.connect(verb);
+    this.room = gain(ctx, verb, 0.55);
     verb.connect(this.tone);
+    // The room can join a moment later, when nothing is waiting for it.
+    setTimeout(() => void roomImpulse(ctx, 1.9).then((b) => (verb.buffer = b)), 700);
     this.noise = noiseBuffer(ctx);
     this.engine = new EngineSound(ctx, this.sfx, this.noise);
-    this.foley = new Foley(ctx, this.sfx, this.music, this.room);
+    this.foley = new Foley(ctx, this.noise, this.sfx, this.music, this.room);
     this.volumes();
     setInterval(() => this.pump(), 40);
     document.addEventListener('visibilitychange', () => {
@@ -222,6 +214,11 @@ export class Sound {
   update(): void {
     const g = this.game;
     if (!this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    if (this.song) g.beat = this.song.pulse();
+    // Ears are slower than eyes: thirty times a second is plenty for everything that glides.
+    if (now - this.heard < 0.03) return;
+    this.heard = now;
     const s = g.sim;
     const c = s.car;
     if (g.lounge !== this.resting) this.bedside(g.lounge);
@@ -235,29 +232,29 @@ export class Sound {
     const v = CARS[g.world.carId].voice;
     if (g.phase === 'film') this.engine.update('motor', this.filmCar > 0 ? 34 : 12, 0, 0, this.filmCar);
     else this.engine.update(v, c.speed, c.boosting ? 1 : 0, c.grounded ? 0 : 1, live && !g.attract ? 1 : 0);
-    const now = this.ctx.currentTime;
     const heat = s.delirium > 0 ? 1 : clamp((s.fever - 37) / 5, 0, 1);
     if (this.song) {
       this.song.wild = s.delirium > 0;
-      if (!this.song.stopped) {
-        this.song.sparkle.gain.setTargetAtTime(g.attract ? 0.3 : 0.12 + Math.max(heat * 0.85, clamp(s.chain / 20, 0, 1) * 0.8), now, 0.3);
-        this.song.rhythm.gain.setTargetAtTime(g.attract ? 0.35 : 0.9, now, 0.3);
-      }
-      g.beat = this.song.pulse();
+      this.song.fevered.to(g.attract ? 0.3 : 0.12 + Math.max(heat * 0.85, clamp(s.chain / 20, 0, 1) * 0.8), now, 0.3);
+      this.song.drummed.to(g.attract ? 0.35 : 0.9, now, 0.3);
     }
     const spec = s.flip.def.music;
     const open = (spec.tone ?? 13000) * (0.75 + heat * 0.35 + (c.boosting ? 0.25 : 0)) * (g.slow < 0.9 ? 0.45 : 1);
     const cut = g.phase === 'pause' ? 480 : g.phase === 'over' ? 900 : g.phase === 'ending' ? 2400 : g.attract ? 3800 : open;
-    this.tone.frequency.setTargetAtTime(clamp(cut, 200, 16000), now, 0.09);
+    this.open.to(clamp(cut, 200, 16000), now, 0.09);
   }
 
   // ---------------------------------------------------------------- effects
 
-  private pan(x: number, to: AudioNode = this.sfx): AudioNode {
-    const p = (this.ctx as AudioContext).createStereoPanner();
-    p.pan.value = clamp(x / 9, -0.8, 0.8);
-    p.connect(to);
-    setTimeout(() => p.disconnect(), 4000);
+  /** Somewhere between left and right, for something `x` metres beside the car. */
+  private pan(x: number): AudioNode {
+    const i = Math.round(clamp(x / 9, -0.8, 0.8) * 10);
+    let p = this.seats[i + 8];
+    if (!p) {
+      p = this.seats[i + 8] = (this.ctx as AudioContext).createStereoPanner();
+      p.pan.value = i / 10;
+      p.connect(this.sfx);
+    }
     return p;
   }
 

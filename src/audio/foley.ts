@@ -1,5 +1,5 @@
 import type { Who } from '../scenes/film';
-import { hiss, hz, kick, noiseBuffer, tone, VOICES } from './voices';
+import { hiss, hz, kick, tone, VOICES } from './voices';
 
 /**
  * Wren's tune. She hums it at the bedside and stops where the two of them always stopped, one note early.
@@ -16,16 +16,14 @@ type Bed = 'rain' | 'drone' | 'deep' | 'room' | 'dawn';
 /** Sound for the films: weather that stays, noises that happen, voices that nearly speak. */
 export class Foley {
   private beds = new Map<Bed, GainNode>();
-  private noise: AudioBuffer;
 
   constructor(
     private ctx: AudioContext,
+    private noise: AudioBuffer,
     private out: AudioNode,
     private music: AudioNode,
     private wet: AudioNode,
-  ) {
-    this.noise = noiseBuffer(ctx);
-  }
+  ) {}
 
   private gain(v: number, to: AudioNode): GainNode {
     const g = this.ctx.createGain();

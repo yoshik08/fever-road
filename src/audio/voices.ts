@@ -4,7 +4,7 @@ const TINY = 0.0001;
 
 export const hz = (midi: number): number => 440 * Math.pow(2, (midi - 69) / 12);
 
-/** One second of white noise, shared by everything that hisses. */
+/** Two seconds of white noise, shared by everything that hisses. */
 export function noiseBuffer(ctx: BaseAudioContext): AudioBuffer {
   const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = b.getChannelData(0);
@@ -18,8 +18,8 @@ export function noiseBuffer(ctx: BaseAudioContext): AudioBuffer {
   return b;
 }
 
-/** Decaying stereo noise: a room made of arithmetic. */
-export function roomImpulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+/** Decaying stereo noise: a room made of arithmetic. In one go it would cost a phone several frames, so it is made in small bites. */
+export async function roomImpulse(ctx: BaseAudioContext, seconds: number): Promise<AudioBuffer> {
   const n = Math.floor(ctx.sampleRate * seconds);
   const b = ctx.createBuffer(2, n, ctx.sampleRate);
   let s = 0x9e3779b9;
@@ -27,6 +27,7 @@ export function roomImpulse(ctx: BaseAudioContext, seconds: number): AudioBuffer
     const d = b.getChannelData(c);
     let lp = 0;
     for (let i = 0; i < n; i++) {
+      if (i % 9000 === 0) await new Promise((r) => setTimeout(r));
       s ^= s << 13;
       s ^= s >>> 17;
       s ^= s << 5;
@@ -39,6 +40,19 @@ export function roomImpulse(ctx: BaseAudioContext, seconds: number): AudioBuffer
     }
   }
   return b;
+}
+
+/** A knob that is only turned when it has somewhere to go. A curve that has arrived costs nothing. */
+export class Dial {
+  private at = NaN;
+
+  constructor(private p: AudioParam) {}
+
+  to(x: number, now: number, k: number): void {
+    if (Math.abs(x - this.at) <= Math.abs(this.at) * 0.002 + 1e-6) return;
+    this.at = x;
+    this.p.setTargetAtTime(x, now, k);
+  }
 }
 
 export interface Note {
@@ -76,16 +90,18 @@ const osc = (ctx: BaseAudioContext, type: OscillatorType, f: number, n: Note, to
   return o;
 };
 
-const gain = (ctx: BaseAudioContext, to: AudioNode, v = 0): GainNode => {
+export const gain = (ctx: BaseAudioContext, to: AudioNode, v = 0): GainNode => {
   const g = ctx.createGain();
   g.gain.value = v;
   g.connect(to);
   return g;
 };
 
-const filter = (ctx: BaseAudioContext, type: BiquadFilterType, f: number, q: number, to: AudioNode): BiquadFilterNode => {
+/** Its curve is followed once in 128 samples. Nobody hears the difference to every sample, and that would cost a sine and a cosine each time. */
+export const filter = (ctx: BaseAudioContext, type: BiquadFilterType, f: number, q: number, to: AudioNode): BiquadFilterNode => {
   const b = ctx.createBiquadFilter();
   b.type = type;
+  b.frequency.automationRate = 'k-rate';
   b.frequency.value = Math.min(f, 16000);
   b.Q.value = q;
   b.connect(to);
