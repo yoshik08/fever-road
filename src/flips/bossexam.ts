@@ -134,11 +134,11 @@ export default defineFlip({
       vert: 'a.z+=max(0.,sin(uTime*1.4+a.x*.05+a.y*.2)-.8)*5.;p.xy=rot(max(0.,sin(uTime*1.4+a.x*.05+a.y*.2)-.8)*.6)*p.xy;',
     });
     w.weather({ count: 200, size: 0.3, box: [60, 26, 80], vel: [1.6, -1.2, 0.4], color: 0xffffff, power: 1, frag: 'vec2 p=rot(r.w*6.+uTime*(1.+r.x*2.))*q;p.x/=max(abs(cos(uTime*2.+r.y*20.)),.15);float a=smoothstep(.03,-.03,max(abs(p.x)-.5,abs(p.y)-.7));float g=step(abs(length(p-vec2(.1,.3))-.2),.035);vec3 c=mix(vec3(.92,.90,.82),vec3(.9,.1,.1),g);return vec4(c*a*.85,a);' });
-    // Answer boards: the car drives through the arch below
+    // Answer boards: the car drives through the arch below. The number of an answer arrives as 2.9999999 on some chips, so it is rounded.
     w.skin('pad', {
       geo: (k) => { k.box(5, 2.2, 0.24, { p: [0, 5.4, 0], c: 0xffffff, m: M.matte }); for (const s of [-1, 1]) k.box(0.2, 5, 0.2, { p: [s * 2.4, 2.4, 0], c: 0xf4f0dc, m: M.satin }); k.box(4.6, 0.06, 4, { p: [0, 0.06, 1], c: 0x5affa0, m: M.glow(1) }); },
       lib: 'uniform sampler2D tAns;',
-      frag: 'if(o.l.y>4.2){float n=o.sd.z-9.;vec2 uv=vec2((o.l.x+2.5)/5.,(o.l.y-4.3)/2.2);uv=vec2((mod(n,3.)+uv.x)*.333,1.-(floor(n/3.)+1.-uv.y)*.16602);vec3 t=pow(texture2D(tAns,uv).rgb,vec3(2.2));o.alb=t;o.emi=t*.55;}else if(vM.z>.5){float v=fract(o.l.z*.4-uTime*1.6+abs(o.l.x)*.25);o.emi*=step(.5,v)*1.6;o.alb=vec3(.02);}',
+      frag: 'if(o.l.y>4.2){float n=floor(o.sd.z-8.5);vec2 uv=vec2((o.l.x+2.5)/5.,(o.l.y-4.3)/2.2);uv=vec2((mod(n,3.)+uv.x)*.333,1.-(floor(n/3.)+1.-uv.y)*.16602);vec3 t=pow(texture2D(tAns,uv).rgb,vec3(2.2));o.alb=t;o.emi=t*.55;}else if(vM.z>.5){float v=fract(o.l.z*.4-uTime*1.6+abs(o.l.x)*.25);o.emi*=step(.5,v)*1.6;o.alb=vec3(.02);}',
       uniforms: { tAns: answers },
     });
     w.skin('tower', { geo: (k) => { k.cyl(0.36, 0.36, 6.4, { p: [0, 3.2, 0], c: 0xffc83a, m: M.gloss }, 6); k.cone(0.36, 1.1, { p: [0, 6.95, 0], c: 0xf2dcb0, m: M.matte }, 6); k.cone(0.14, 0.44, { p: [0, 7.3, 0], c: 0x15161c }, 6); k.cyl(0.38, 0.38, 0.5, { p: [0, 0.6, 0], c: 0xc8ccd6, m: M.chrome }, 12); k.cyl(0.38, 0.38, 0.4, { p: [0, 0.2, 0], c: 0xff4a3a, m: M.glow(1) }, 12); }, flat: true });

@@ -60,13 +60,13 @@ export default defineFlip({
     g.flip.force = 0;
   },
   build(w) {
-    // The land is a bar chart
+    // The land is a bar chart. Heights are whole numbers, but on the way to a pixel some chips turn 2 into 1.9999999, and that is water: hence the rounding.
     w.props({
       count: 1100, loop: 480, fixed: true,
       geo: (k) => k.box(4, 30, 4, { p: [0, -15, 0] }),
       place: (i) => { const cols = 22; const c = i % cols; const row = Math.floor(i / cols); const side = c < cols / 2 ? -1 : 1; return { s: row * 9.6, x: side * (11.2 + (c % (cols / 2)) * 4.0 * (1 + (c % (cols / 2)) * 0.13)), k: 1 }; },
       vert: 'float q=abs(a.y);p.xz*=vec2(1.+q*.012,2.42);float h=floor(fbm(vec2(a.y*.028,a.x*.018))*9.*smoothstep(8.,50.,q))*2.+floor(smoothstep(40.,80.,q)*4.)*2.;h+=step(.985,sd.x)*4.;a.z=h-1.6;u=vec4(h,sd.x,0.,0.);',
-      frag: 'float t=o.l.y+0.;vec2 px=floor(vec2(abs(o.n.y)>.5?o.r.x:o.r.x+o.r.z,abs(o.n.y)>.5?o.r.z:o.r.y)/.5);float n=h21(px);float h=o.u.x;vec3 top=h<2.?vec3(.10,.42,.85):h<6.?vec3(.95,.82,.45):h<13.?vec3(.20,.75,.28):vec3(.95,.95,1.);vec3 side=h<2.?vec3(.05,.28,.70):vec3(.48,.28,.20);o.alb=(o.n.y>.5||t>-.6?top:side)*(.8+.3*n);o.rough=.9;if(h<2.)o.emi=vec3(.3,.7,1.)*step(.93,h21(px+floor(uTime*3.)))*.7;',
+      frag: 'float t=o.l.y+0.;vec2 px=floor(vec2(abs(o.n.y)>.5?o.r.x:o.r.x+o.r.z,abs(o.n.y)>.5?o.r.z:o.r.y)/.5);float n=h21(px);float h=floor(o.u.x+.5);vec3 top=h<2.?vec3(.10,.42,.85):h<6.?vec3(.95,.82,.45):h<13.?vec3(.20,.75,.28):vec3(.95,.95,1.);vec3 side=h<2.?vec3(.05,.28,.70):vec3(.48,.28,.20);o.alb=(o.n.y>.5||t>-.6?top:side)*(.8+.3*n);o.rough=.9;if(h<2.)o.emi=vec3(.3,.7,1.)*step(.93,h21(px+floor(uTime*3.)))*.7;',
     });
     // Trees and castles from the same three cubes
     w.props({
