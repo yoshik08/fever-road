@@ -106,13 +106,15 @@ export function bank(save: Save, g: Sim, before = save.shards): Result {
   save.totals.sheep += st.sheep;
   const record = !save.best || run.score > save.best.score;
   if (record) save.best = run;
-  const today = dailyCode(new Date());
+  // A drive that began before midnight belongs to the night it began in. The whole code has to be right: at another depth it is another dream.
+  const now = new Date();
+  const nights = [now, new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)].map((d) => dailyCode(d).text);
   const daily = g.code.words.startsWith('NIGHT-OF-');
   let dailyRecord = false;
-  if (daily && g.code.words === today.words) {
-    const old = save.daily[today.words];
+  if (nights.includes(g.code.text)) {
+    const old = save.daily[g.code.words];
     dailyRecord = !old || run.score > old.score;
-    if (dailyRecord) save.daily[today.words] = run;
+    if (dailyRecord) save.daily[g.code.words] = run;
   }
   return { score: run.score, record, daily, dailyRecord, unlocked: unlockedSince(save, before), best: save.best as Best };
 }

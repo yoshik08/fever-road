@@ -100,6 +100,7 @@ export class FlipDirector {
       flip = this.bossBag.pop() ?? this.draw();
     } else if (index > 3 && secret < 0.05 && secrets.length > 0) {
       flip = r.pick(secrets);
+      if (flip.id === this.last) flip = secrets.find((f) => f.id !== this.last) ?? flip;
     } else {
       flip = this.draw();
     }

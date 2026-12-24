@@ -14,10 +14,13 @@ export const SPELLS: Record<Spell, string> = {
   insomnia: 'No home, no warm-up. Straight in.',
 };
 
-/** Longest suffix of what was typed that means something: a spell, or the name of a dream. */
+const WORDS: readonly string[] = [...Object.keys(SPELLS), ...DREAMS.map((f) => f.id), 'monday'];
+
+/** The word at the end of what was typed: a spell, or the name of a dream. */
 export function hear(typed: string): { spell: Spell } | { flip: Flip } | null {
-  for (const s of Object.keys(SPELLS) as Spell[]) if (typed.endsWith(s)) return { spell: s };
-  for (const f of DREAMS) if (f.id.length > 2 && typed.endsWith(f.id)) return { flip: f };
-  if (typed.endsWith('monday')) return { flip: flipById('commute') as Flip };
-  return null;
+  const word = WORDS.find((w) => typed.endsWith(w));
+  if (!word) return null;
+  // "magice" ends in ice, but may be on its way to the magic eye.
+  for (const w of WORDS) for (let n = word.length + 1; n < w.length; n++) if (typed.endsWith(w.slice(0, n))) return null;
+  return word in SPELLS ? { spell: word as Spell } : { flip: flipById(word === 'monday' ? 'commute' : word) as Flip };
 }

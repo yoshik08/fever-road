@@ -106,8 +106,9 @@ export interface DreamCode {
   text: string;
 }
 
+/** Whatever a chat or a phone has made of the hyphens and accents, it is the same dream. */
 export function makeCode(words: string, depth: number): DreamCode {
-  const clean = words.trim().toUpperCase().replace(/\s+/g, '-').slice(0, 40) || 'NOTHING';
+  const clean = words.trim().toUpperCase().normalize('NFC').replace(/[\u2010-\u2015\u2212]/g, '-').replace(/\s+/g, '-').slice(0, 40) || 'NOTHING';
   return { words: clean, depth, seed: hashString(clean), text: `${clean}:${depth}` };
 }
 
